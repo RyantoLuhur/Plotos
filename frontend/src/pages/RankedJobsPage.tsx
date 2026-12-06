@@ -26,7 +26,11 @@ interface RankedJobsPageProps {
   selectedJobId: string;
   onSelectJobId: (jobId: string) => void;
   onNavigateStep: (step: 1 | 2 | 3 | 4 | 5) => void;
-  onSearchJobs?: (targetRole: string, locationPreference: string) => void | Promise<void>;
+  onSearchJobs?: (
+    targetRole: string,
+    locationPreference: string,
+    searchMode?: "standard" | "freelance",
+  ) => void | Promise<void>;
   searchBusy?: boolean;
   searchStatus?: string;
   searchError?: string;
@@ -45,6 +49,23 @@ interface RankedJobsPageProps {
   emptyResultsMessage?: string;
   curriculumOnly?: boolean;
   onAddCv?: () => void;
+}
+
+function formatEngineLabel(engine?: string) {
+  switch ((engine ?? "").toLowerCase()) {
+    case "google_jobs":
+      return "Google Jobs";
+    case "glassdoor_jobs":
+      return "Glassdoor";
+    case "indeed_jobs":
+      return "Indeed";
+    case "upwork_jobs":
+      return "Upwork";
+    case "tavily":
+      return "Tavily";
+    default:
+      return engine || "";
+  }
 }
 
 function dateValue(value: string) {
@@ -74,13 +95,11 @@ function prefersReducedMotion(): boolean {
 
 function AnimatedScore({
   value,
-  delta = 0,
   color,
   subtitle,
   title,
 }: {
   value: number;
-  delta?: number;
   color: string;
   subtitle: string;
   title: string;
@@ -117,50 +136,37 @@ function AnimatedScore({
 
   return (
     <div className="flex flex-col items-end shrink-0 pl-2">
-      <div className="flex items-center gap-2">
-        {delta > 0 && (
-          <span
-            className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full tabular-nums"
+      <div className="relative flex items-center justify-center w-10 h-10">
+        <svg className="w-10 h-10 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
+          <circle
+            cx="20"
+            cy="20"
+            r={radius}
+            fill="none"
+            stroke="var(--color-fog)"
+            strokeWidth="2.5"
+          />
+          <circle
+            cx="20"
+            cy="20"
+            r={radius}
+            fill="none"
+            stroke={color}
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={strokeOffset}
             style={{
-              backgroundColor: "var(--color-positive-50)",
-              color: "var(--color-positive)",
+              transition: "stroke-dashoffset 420ms cubic-bezier(0.22, 1, 0.36, 1)",
             }}
-          >
-            +{delta}%
-          </span>
-        )}
-        <div className="relative flex items-center justify-center w-10 h-10">
-          <svg className="w-10 h-10 -rotate-90" viewBox="0 0 40 40" aria-hidden="true">
-            <circle
-              cx="20"
-              cy="20"
-              r={radius}
-              fill="none"
-              stroke="var(--color-fog)"
-              strokeWidth="2.5"
-            />
-            <circle
-              cx="20"
-              cy="20"
-              r={radius}
-              fill="none"
-              stroke={color}
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={circumference}
-              strokeDashoffset={strokeOffset}
-              style={{
-                transition: "stroke-dashoffset 420ms cubic-bezier(0.22, 1, 0.36, 1)",
-              }}
-            />
-          </svg>
-          <span
-            className="absolute text-[11px] font-semibold tabular-nums leading-none"
-            style={{ color }}
-          >
-            {displayValue}%
-          </span>
-        </div>
+          />
+        </svg>
+        <span
+          className="absolute text-[11px] font-semibold tabular-nums leading-none"
+          style={{ color }}
+        >
+          {displayValue}%
+        </span>
       </div>
       <div
         className="text-[11px] mt-1 whitespace-nowrap"
@@ -255,13 +261,13 @@ export function RankedJobsPage({
 }: RankedJobsPageProps) {
   const [roleInput, setRoleInput] = useState(targetRole ?? "");
   const [locationInput, setLocationInput] = useState(locationPreference ?? "");
+  const [searchMode, setSearchMode] = useState<"standard" | "freelance">("standard");
   const [hasManuallyToggledVerified, setHasManuallyToggledVerified] = useState(false);
   const [savedIds, setSavedIds] = useState<string[]>([]);
   const [hiddenIds, setHiddenIds] = useState<string[]>([]);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [expandedSkillIds, setExpandedSkillIds] = useState<Record<string, boolean>>({});
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [simulatedSkills, setSimulatedSkills] = useState<string[]>([]);
   const [activeSkillFilter, setActiveSkillFilter] = useState<string | null>(null);
   const cardRefs = useRef<Map<string, HTMLElement>>(new Map());
   const prevRectsRef = useRef<Map<string, DOMRect>>(new Map());
@@ -272,17 +278,6 @@ export function RankedJobsPage({
       rects.set(id, el.getBoundingClientRect());
     }
     prevRectsRef.current = rects;
-  };
-
-  const toggleSimulatedSkill = (skillName: string) => {
-    if (curriculumOnly) return;
-    captureCardPositions();
-    const key = skillName.trim().toLowerCase();
-    setSimulatedSkills((prev) =>
-      prev.some((s) => s.trim().toLowerCase() === key)
-        ? prev.filter((s) => s.trim().toLowerCase() !== key)
-        : [...prev, skillName],
-    );
   };
 
   const toggleSkillFilter = (skillName: string | null) => {
@@ -370,7 +365,15 @@ export function RankedJobsPage({
     e.preventDefault();
     if (!canSearch || !onSearchJobs) return;
     setHasManuallyToggledVerified(false);
-    void onSearchJobs(roleInput.trim(), locationInput.trim());
+    void onSearchJobs(roleInput.trim(), locationInput.trim(), searchMode);
+  };
+
+  const triggerFreelanceMode = () => {
+    setSearchMode("freelance");
+    if (canSearch && onSearchJobs) {
+      setHasManuallyToggledVerified(false);
+      void onSearchJobs(roleInput.trim(), locationInput.trim() || "Remote", "freelance");
+    }
   };
 
   const computedJobs = useMemo(() => {
@@ -412,55 +415,9 @@ export function RankedJobsPage({
     return { topUnconfirmedSkill: bestLabel, topUnconfirmedCount: bestCount };
   }, [computedJobs]);
 
-  const baseRankMap = useMemo(() => {
-    const map = new Map<string, number>();
-    computedJobs.forEach((j, idx) => map.set(j.id, idx));
-    return map;
-  }, [computedJobs]);
-
-  const { simulatedJobs, scoreDeltaMap } = useMemo(() => {
-    const deltaMap = new Map<string, number>();
-    if (curriculumOnly || simulatedSkills.length === 0) {
-      return { simulatedJobs: computedJobs, scoreDeltaMap: deltaMap };
-    }
-    const simSet = new Set(simulatedSkills.map((s) => s.trim().toLowerCase()));
-    const nextJobs = computedJobs.map((job) => {
-      const gainedFromMissing = job.missingSkills.filter((s) => simSet.has(s.trim().toLowerCase()));
-      const gainedFromUnconfirmed = job.unconfirmedSkills.filter((s) => simSet.has(s.trim().toLowerCase()));
-      const totalGained = gainedFromMissing.length + gainedFromUnconfirmed.length;
-      if (totalGained === 0) {
-        deltaMap.set(job.id, 0);
-        return job;
-      }
-      const nextMatched = [...job.matchedSkills, ...gainedFromUnconfirmed, ...gainedFromMissing];
-      const nextUnconfirmed = job.unconfirmedSkills.filter((s) => !simSet.has(s.trim().toLowerCase()));
-      const nextMissing = job.missingSkills.filter((s) => !simSet.has(s.trim().toLowerCase()));
-      const totalReqs = Math.max(1, nextMatched.length + nextUnconfirmed.length + nextMissing.length);
-      const recalculated = Math.min(100, Math.round(((nextMatched.length + nextUnconfirmed.length * 0.35) / totalReqs) * 100));
-      const newScore = Math.max(job.matchScore, recalculated);
-      deltaMap.set(job.id, newScore - job.matchScore);
-      return {
-        ...job,
-        matchScore: newScore,
-        matchedSkills: nextMatched,
-        unconfirmedSkills: nextUnconfirmed,
-        missingSkills: nextMissing,
-      };
-    });
-    nextJobs.sort(
-      (a, b) =>
-        Number(b.validationStatus === "Verified active") -
-          Number(a.validationStatus === "Verified active") ||
-        b.matchScore - a.matchScore ||
-        dateValue(b.dateFound) - dateValue(a.dateFound) ||
-        a.title.localeCompare(b.title),
-    );
-    return { simulatedJobs: nextJobs, scoreDeltaMap: deltaMap };
-  }, [computedJobs, simulatedSkills, curriculumOnly]);
-
   const baseVisibleJobs = onlyVerified
-    ? simulatedJobs.filter((j) => j.validationStatus === "Verified active")
-    : simulatedJobs;
+    ? computedJobs.filter((j) => j.validationStatus === "Verified active")
+    : computedJobs;
 
   const activeFilterKey = activeSkillFilter ? activeSkillFilter.trim().toLowerCase() : null;
   const visibleJobs = baseVisibleJobs.filter((j) => {
@@ -474,7 +431,7 @@ export function RankedJobsPage({
   });
 
   const selectedJob =
-    visibleJobs.find((j) => j.id === selectedJobId) ?? visibleJobs[0] ?? simulatedJobs[0] ?? null;
+    visibleJobs.find((j) => j.id === selectedJobId) ?? visibleJobs[0] ?? computedJobs[0] ?? null;
 
   const visibleOrderKey = visibleJobs.map((j) => j.id).join(",");
   useLayoutEffect(() => {
@@ -776,6 +733,52 @@ export function RankedJobsPage({
                       )}
                     </button>
                   </div>
+                </div>
+
+                {/* Search mode toggle: Standard Deep Search vs Explicit Freelance (Upwork) */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="inline-flex items-center gap-1 rounded-[10px] p-0.5 border" style={{ backgroundColor: "var(--color-fog)", borderColor: "var(--color-mist)" }}>
+                    <button
+                      type="button"
+                      onClick={() => setSearchMode("standard")}
+                      disabled={searchBusy}
+                      className="px-2.5 py-1 text-[11px] font-semibold rounded-[8px] transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: searchMode === "standard" ? "var(--color-paper)" : "transparent",
+                        color: searchMode === "standard" ? "var(--color-ink)" : "var(--color-graphite)",
+                      }}
+                    >
+                      Standard Deep Search
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSearchMode("freelance")}
+                      disabled={searchBusy}
+                      className="px-2.5 py-1 text-[11px] font-semibold rounded-[8px] transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: searchMode === "freelance" ? "var(--color-paper)" : "transparent",
+                        color: searchMode === "freelance" ? "var(--color-ember-deep)" : "var(--color-graphite)",
+                      }}
+                    >
+                      Freelance (Upwork)
+                    </button>
+                  </div>
+
+                  {searchMode === "standard" && /\bfreelance\b/i.test(roleInput) && (
+                    <button
+                      type="button"
+                      onClick={triggerFreelanceMode}
+                      disabled={searchBusy}
+                      className="text-[11px] font-semibold px-2.5 py-1 rounded-[8px] border cursor-pointer transition-colors"
+                      style={{
+                        backgroundColor: "var(--color-ember-50)",
+                        borderColor: "var(--color-ember-200)",
+                        color: "var(--color-ember-deep)",
+                      }}
+                    >
+                      Switch to Freelance (Upwork) mode →
+                    </button>
+                  )}
                 </div>
 
                 {(searchBusy && searchStatus) || bookmarkError || searchError ? (
@@ -1080,34 +1083,43 @@ export function RankedJobsPage({
                         ? "The original posting could not be opened under the source's terms."
                         : "The original posting could not be verified; it is excluded from demand.";
                     const domain = hostnameOf(job.originalUrl);
+                    const isPartialEvidence = job.evidenceLevel === "partial";
+                    const engineBadge = formatEngineLabel(job.sourceEngine);
 
                     const orderedPills: Array<{
                       key: string;
-                      tone: "positive" | "warning" | "danger";
+                      tone: "positive" | "warning" | "danger" | "neutral";
                       label: string;
                       title?: string;
-                    }> = [
-                      ...job.matchedSkills.map((s) => ({
-                        key: `m-${s}`,
-                        tone: "positive" as const,
-                        label: s,
-                        title: curriculumOnly ? `Covered by courses: ${s}` : `Matched: ${s}`,
-                      })),
-                      ...job.unconfirmedSkills.map((s) => ({
-                        key: `u-${s}`,
-                        tone: "warning" as const,
-                        label: s,
-                        title: curriculumOnly
-                          ? `Scheduled later: ${s} (appears in a later academic year or unclear from course titles alone)`
-                          : `Needs proof: ${s} (listed on your CV without a confirmed skill or project link)`,
-                      })),
-                      ...job.missingSkills.map((s) => ({
-                        key: `x-${s}`,
-                        tone: "danger" as const,
-                        label: s,
-                        title: curriculumOnly ? `Not in curriculum: ${s}` : `Missing: ${s}`,
-                      })),
-                    ];
+                    }> = isPartialEvidence && (job.platformTags?.length ?? 0) > 0
+                      ? (job.platformTags ?? []).map((tag) => ({
+                          key: `hint-${tag}`,
+                          tone: "neutral" as const,
+                          label: tag,
+                          title: `Platform skill hint (unverified): ${tag}`,
+                        }))
+                      : [
+                          ...job.matchedSkills.map((s) => ({
+                            key: `m-${s}`,
+                            tone: "positive" as const,
+                            label: s,
+                            title: curriculumOnly ? `Covered by courses: ${s}` : `Matched: ${s}`,
+                          })),
+                          ...job.unconfirmedSkills.map((s) => ({
+                            key: `u-${s}`,
+                            tone: "warning" as const,
+                            label: s,
+                            title: curriculumOnly
+                              ? `Scheduled later: ${s} (appears in a later academic year or unclear from course titles alone)`
+                              : `Needs proof: ${s} (listed on your CV without a confirmed skill or project link)`,
+                          })),
+                          ...job.missingSkills.map((s) => ({
+                            key: `x-${s}`,
+                            tone: "danger" as const,
+                            label: s,
+                            title: curriculumOnly ? `Not in curriculum: ${s}` : `Missing: ${s}`,
+                          })),
+                        ];
                     const isExpanded = Boolean(expandedSkillIds[job.id]);
                     const visiblePills = isExpanded ? orderedPills : orderedPills.slice(0, 3);
                     const hiddenSkillCount = Math.max(0, orderedPills.length - 3);
@@ -1117,10 +1129,6 @@ export function RankedJobsPage({
                         : job.matchScore >= 40
                           ? "var(--color-ink)"
                           : "var(--color-graphite)";
-
-                    const scoreDelta = scoreDeltaMap.get(job.id) ?? 0;
-                    const baseRank = baseRankMap.get(job.id) ?? idx;
-                    const rankDelta = !activeFilterKey ? baseRank - idx : 0;
 
                     return (
                       <article
@@ -1158,18 +1166,6 @@ export function RankedJobsPage({
                                   >
                                     #{idx + 1}
                                   </span>
-                                  {rankDelta > 0 && (
-                                    <span
-                                      className="text-[11px] font-semibold tabular-nums px-1.5 py-0.5 rounded-full shrink-0"
-                                      style={{
-                                        backgroundColor: "var(--color-positive-50)",
-                                        color: "var(--color-positive)",
-                                      }}
-                                      title={`Climbed ${rankDelta} rank(s) with simulated skills`}
-                                    >
-                                      ↑{rankDelta}
-                                    </span>
-                                  )}
                                   <h2
                                     className="text-base sm:text-[17px] font-semibold leading-snug"
                                     style={{ color: "var(--color-ink)", letterSpacing: "-0.01em" }}
@@ -1187,7 +1183,14 @@ export function RankedJobsPage({
                                   ) && (
                                     <StatusBadge tone="brand">New</StatusBadge>
                                   )}
-                                  {isUnverifiable ? (
+                                  {isPartialEvidence ? (
+                                    <StatusBadge
+                                      tone="warning"
+                                      title="Snippet-only platform listing. Included in market snapshot, excluded from match score."
+                                    >
+                                      Limited evidence
+                                    </StatusBadge>
+                                  ) : isUnverifiable ? (
                                     <StatusBadge
                                       tone="danger"
                                       title={validationTitle}
@@ -1206,10 +1209,25 @@ export function RankedJobsPage({
                                       {market.byFixture ? "Static sample" : "Saved run"}
                                     </StatusBadge>
                                   ) : null}
+                                  {engineBadge && (
+                                    <StatusBadge tone="neutral" title={`Source engine: ${engineBadge}`}>
+                                      {engineBadge}
+                                    </StatusBadge>
+                                  )}
+                                  {job.isOlder && (
+                                    <StatusBadge tone="neutral" title="Posted more than 30 days ago or date unverified">
+                                      Older (&gt;30d)
+                                    </StatusBadge>
+                                  )}
                                 </div>
 
                                 <p className="text-xs font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
                                   {job.company}{" "}
+                                  {typeof job.companyRating === "number" && (
+                                    <span style={{ color: "var(--color-ember-deep)" }}>
+                                      ★ {job.companyRating.toFixed(1)}{" "}
+                                    </span>
+                                  )}
                                   <span className="font-normal" style={{ color: "var(--color-graphite)" }}>
                                     · {job.location || "Location not listed"}
                                     {job.workMode ? ` (${job.workMode})` : ""}
@@ -1224,17 +1242,27 @@ export function RankedJobsPage({
                               </div>
                             </div>
 
-                            <AnimatedScore
-                              value={job.matchScore}
-                              delta={scoreDelta}
-                              color={scoreColor}
-                              subtitle={curriculumOnly ? "curriculum coverage" : "profile match"}
-                              title={
-                                curriculumOnly
-                                  ? "Curriculum-to-requirement coverage based on uploaded course titles, not personal mastery."
-                                  : "Profile-to-requirement match, not hiring probability."
-                              }
-                            />
+                            {isPartialEvidence ? (
+                              <div className="shrink-0 text-right">
+                                <span className="text-xs font-semibold" style={{ color: "var(--color-warning)" }}>
+                                  Market sample
+                                </span>
+                                <p className="text-[10px]" style={{ color: "var(--color-pewter)" }}>
+                                  snippet only
+                                </p>
+                              </div>
+                            ) : (
+                              <AnimatedScore
+                                value={job.matchScore}
+                                color={scoreColor}
+                                subtitle={curriculumOnly ? "curriculum coverage" : "profile match"}
+                                title={
+                                  curriculumOnly
+                                    ? "Curriculum-to-requirement coverage based on uploaded course titles, not personal mastery."
+                                    : "Profile-to-requirement match, not hiring probability."
+                                }
+                              />
+                            )}
                           </div>
                         </button>
 
@@ -1327,13 +1355,13 @@ export function RankedJobsPage({
                                   />
                                 </svg>
                               </button>
-                              {isSelected && !curriculumOnly && onAnalyzeGaps && (
+                              {isSelected && onAnalyzeGaps && (
                                 <button
                                   type="button"
                                   onClick={() => onAnalyzeGaps(job)}
                                   className="btn-glass-primary inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-[10px] cursor-pointer ml-1"
                                 >
-                                  <span>Analyze gaps</span>
+                                  <span>{curriculumOnly ? "Check curriculum" : "Analyze gaps"}</span>
                                   <span aria-hidden="true">→</span>
                                 </button>
                               )}
@@ -1365,10 +1393,10 @@ export function RankedJobsPage({
                         </p>
                         <span
                           className="text-[11px] font-semibold px-2 py-0.5 rounded-[6px] tabular-nums cursor-help shrink-0"
-                          title={`Below ${LOW_SAMPLE_THRESHOLD} listings is treated as low confidence.`}
+                          title={`Below ${LOW_SAMPLE_THRESHOLD} full-evidence listings is treated as low confidence. Total analyzed sample: ${market.analyzedListings ?? market.totalListings} unique postings.`}
                           style={{ backgroundColor: "var(--color-fog)", color: "var(--color-graphite)" }}
                         >
-                          N = {market.totalListings}
+                          N = {market.analyzedListings ?? market.totalListings} unique (sample)
                         </span>
                       </div>
                       <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>
@@ -1412,41 +1440,11 @@ export function RankedJobsPage({
                           </div>
                         )}
 
-                        {!curriculumOnly && simulatedSkills.length > 0 && (
-                          <div
-                            className="rounded-[10px] px-3 py-2 flex items-center justify-between gap-2 text-xs border"
-                            style={{
-                              backgroundColor: "var(--color-positive-50)",
-                              borderColor: "var(--color-positive-100)",
-                              color: "var(--color-positive)",
-                            }}
-                          >
-                            <span className="font-medium truncate">
-                              Simulating +{simulatedSkills.length}{" "}
-                              {simulatedSkills.length === 1 ? "skill" : "skills"} ({simulatedSkills.join(", ")})
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                captureCardPositions();
-                                setSimulatedSkills([]);
-                              }}
-                              className="font-semibold underline underline-offset-2 shrink-0 cursor-pointer"
-                            >
-                              Reset
-                            </button>
-                          </div>
-                        )}
-
                         <div className="max-h-[320px] overflow-y-auto pr-2 space-y-2.5">
                           {market.stats.map((stat) => {
-                            const isSim = simulatedSkills.some(
-                              (s) => s.trim().toLowerCase() === stat.skill.trim().toLowerCase(),
-                            );
                             const isFiltered =
                               activeFilterKey === stat.skill.trim().toLowerCase();
-                            const tone = isSim ? "positive" : toneForMarketStatus(stat.status);
-                            const canSimulate = !curriculumOnly && stat.status !== "matched";
+                            const tone = toneForMarketStatus(stat.status);
 
                             return (
                               <div
@@ -1455,9 +1453,7 @@ export function RankedJobsPage({
                                 style={{
                                   backgroundColor: isFiltered
                                     ? "var(--color-ember-50)"
-                                    : isSim
-                                      ? "var(--color-positive-50)"
-                                      : "transparent",
+                                    : "transparent",
                                 }}
                               >
                                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -1481,22 +1477,6 @@ export function RankedJobsPage({
                                     )}
                                   </button>
                                   <div className="flex items-center gap-2 shrink-0">
-                                    {canSimulate && (
-                                      <button
-                                        type="button"
-                                        onClick={() => toggleSimulatedSkill(stat.skill)}
-                                        aria-pressed={isSim}
-                                        title={isSim ? "Remove from What-If simulation" : `Simulate learning ${stat.skill}`}
-                                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded-[6px] border cursor-pointer transition-colors"
-                                        style={{
-                                          backgroundColor: isSim ? "var(--color-positive)" : "var(--color-paper)",
-                                          borderColor: isSim ? "var(--color-positive)" : "var(--color-mist)",
-                                          color: isSim ? "#FFFFFF" : "var(--color-graphite)",
-                                        }}
-                                      >
-                                        {isSim ? "✓ Simulated" : "+ What-if"}
-                                      </button>
-                                    )}
                                     <span className="tabular-nums" style={{ color: "var(--color-graphite)" }}>
                                       <strong style={{ color: "var(--color-ink)" }}>{stat.demandPct}%</strong>{" "}
                                       <span style={{ color: "var(--color-pewter)" }}>
@@ -1641,7 +1621,7 @@ export function RankedJobsPage({
               </p>
               {curriculumOnly && (
                 <p className="text-[11px]" style={{ color: "var(--color-graphite)" }}>
-                  Curriculum-only mode stops here. Coverage is estimated from course titles and does not measure personal mastery.
+                  Select any posting above to run an on-demand LLM curriculum check for that specific role.
                 </p>
               )}
             </div>
@@ -1660,23 +1640,28 @@ export function RankedJobsPage({
                 Back to Confirmation
               </button>
 
-              {curriculumOnly ? (
+              {curriculumOnly && (
                 <button
                   type="button"
                   onClick={() => (onAddCv ? onAddCv() : onNavigateStep(1))}
-                  className="btn-glass-primary px-5 py-2 text-sm font-semibold rounded-[10px] cursor-pointer"
+                  className="px-4 py-2 text-sm font-medium rounded-[10px] border transition-colors cursor-pointer"
+                  style={{
+                    backgroundColor: "var(--color-paper)",
+                    borderColor: "var(--color-mist)",
+                    color: "var(--color-ink)",
+                  }}
                 >
-                  Add CV for personal gaps &amp; roadmap
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onAnalyzeGaps?.(selectedJob)}
-                  className="btn-glass-primary px-5 py-2 text-sm font-semibold rounded-[10px] cursor-pointer"
-                >
-                  Analyze gaps for this job
+                  Add CV
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={() => onAnalyzeGaps?.(selectedJob)}
+                className="btn-glass-primary px-5 py-2 text-sm font-semibold rounded-[10px] cursor-pointer"
+              >
+                {curriculumOnly ? "Check curriculum for this job" : "Analyze gaps for this job"}
+              </button>
             </div>
           </div>
             </>
@@ -1696,8 +1681,6 @@ export function RankedJobsPage({
         onAnalyzeGaps={onAnalyzeGaps}
         onOpenRoadmap={onOpenRoadmap}
         onAddCv={() => (onAddCv ? onAddCv() : onNavigateStep(1))}
-        simulatedSkills={simulatedSkills}
-        scoreDelta={selectedJob ? (scoreDeltaMap.get(selectedJob.id) ?? 0) : 0}
       />
     </div>
   );

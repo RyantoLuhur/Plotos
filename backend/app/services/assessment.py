@@ -189,11 +189,14 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         # discover_postings is async; this function runs in a worker thread.
         import asyncio
 
+        search_mode = str((run.result or {}).get("searchMode") or "standard").strip().lower()
         discovery = asyncio.run(
             discover_postings(
                 role_family,
                 search_location,
                 query_label=(user.target_role or "").strip() or None,
+                search_mode=search_mode,
+                user_id=user.id,
             )
         )
 
@@ -208,6 +211,9 @@ def run_assessment(run_id: str) -> dict[str, Any]:
 
         stored: list[JobListing] = []
         for posting in discovery.postings:
+            evidence_level = str(posting.get("evidenceLevel") or "full").strip().lower()
+            if evidence_level == "minimal":
+                continue
             validation = validate_job_posting(posting)
             if discovery.by_fixture and not discovery.is_static_fixture:
                 # Saved fallback links were not reopened in this run. Do not
@@ -224,11 +230,18 @@ def run_assessment(run_id: str) -> dict[str, Any]:
                     "employmentType",
                     "workMode",
                     "salaryRange",
+                    "salaryInfo",
                     "postedAgo",
                     "jobHighlights",
                     "applyOptions",
+                    "evidenceLevel",
+                    "sourceEngine",
+                    "companyRating",
+                    "platformTags",
+                    "retrievedAt",
+                    "isOlder",
                 )
-                if posting.get(key)
+                if posting.get(key) is not None and posting.get(key) != [] and posting.get(key) != ""
             }
             job = JobListing(
                 run_id=run.id,
@@ -250,19 +263,20 @@ def run_assessment(run_id: str) -> dict[str, Any]:
             )
             db.add(job)
             db.flush()
-            for requirement in normalise_requirements(posting):
-                db.add(
-                    JobRequirement(
-                        job_id=job.id,
-                        skill_name=requirement["skill"],
-                        requirement_type=requirement["type"],
-                        text_original=requirement.get("text_original"),
-                        canonical_name=requirement.get("canonical_name"),
-                        kind=str(requirement.get("kind") or "skill"),
-                        level_hint=requirement.get("level_hint"),
-                        evidence_quote=requirement.get("evidence_quote"),
+            if evidence_level == "full":
+                for requirement in normalise_requirements(posting):
+                    db.add(
+                        JobRequirement(
+                            job_id=job.id,
+                            skill_name=requirement["skill"],
+                            requirement_type=requirement["type"],
+                            text_original=requirement.get("text_original"),
+                            canonical_name=requirement.get("canonical_name"),
+                            kind=str(requirement.get("kind") or "skill"),
+                            level_hint=requirement.get("level_hint"),
+                            evidence_quote=requirement.get("evidence_quote"),
+                        )
                     )
-                )
             stored.append(job)
         db.commit()
 
@@ -273,6 +287,19 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         ).all()
 
         for job in jobs:
+            job_evidence = str((job.details_json or {}).get("evidenceLevel") or "full").strip().lower()
+            if job_evidence != "full" or not job.requirements:
+                db.add(
+                    JobMatch(
+                        user_id=user.id,
+                        job_id=job.id,
+                        match_score=0,
+                        matched=[],
+                        missing=[],
+                        unconfirmed=[],
+                    )
+                )
+                continue
             match = calculate_job_match(
                 job.requirements,
                 user.skills,
@@ -380,6 +407,8 @@ def run_assessment(run_id: str) -> dict[str, Any]:
                 "missingUrls": len(missing_urls),
             },
             "newPostings": new_postings,
+            "searchTelemetry": discovery.telemetry or {},
+            "searchMode": search_mode,
         }
 
         run.result = result
@@ -439,88 +468,11 @@ def map_curriculum_for_run(run_id: str) -> dict[str, Any]:
         if not courses:
             return {"mode": "cv_only", "mapped": 0, "statuses": {}}
 
-        requirements = db.scalars(
-            select(JobRequirement)
-            .join(JobListing, JobRequirement.job_id == JobListing.id)
-            .where(JobListing.run_id == run_id)
-        ).all()
-        requirement_ids = [requirement.id for requirement in requirements]
-        if requirement_ids:
-            db.execute(
-                delete(CurriculumMapping).where(
-                    CurriculumMapping.requirement_id.in_(requirement_ids)
-                )
-            )
-
-        statuses: dict[str, int] = {}
-        mapped = 0
-        from app.services.llm_coverage import map_requirements_to_courses
-
-        llm_mappings = map_requirements_to_courses(
-            [
-                {
-                    "id": requirement.id,
-                    "skill": requirement.skill_name,
-                    "canonical_name": requirement.canonical_name or requirement.skill_name,
-                }
-                for requirement in requirements
-            ],
-            courses,
-        )
-
-        llm_settings = get_settings()
-        llm_enabled = llm_settings.llm_provider != "none" and bool(llm_settings.llm_api_key)
-
-        for requirement in requirements:
-            proposal = llm_mappings.get(requirement.id)
-            if proposal:
-                course = next((c for c in courses if c["id"] == proposal["course_id"]), None)
-                if course:
-                    later = bool(user.current_year) and (
-                        year_number(course.get("year")) > year_number(user.current_year)
-                    )
-                    coverage = Coverage(
-                        status=SCHEDULED if later else COVERED,
-                        confidence=proposal["confidence"],
-                        course_id=course["id"],
-                        course_name=course["courseName"],
-                        year=course.get("year"),
-                        reason=proposal["rationale"],
-                    )
-                else:
-                    coverage = None
-            else:
-                coverage = None
-            if coverage is None:
-                if llm_enabled:
-                    coverage = Coverage(
-                        status=NOT_FOUND,
-                        confidence="Low",
-                        reason="No course in the uploaded curriculum covers this requirement.",
-                    )
-                else:
-                    coverage = classify_coverage_mapping(
-                        {"skill": requirement.skill_name, "courses": courses},
-                        user.current_year,
-                    )
-                    if coverage.confidence == "Medium":
-                        coverage.confidence = "Low"
-            statuses[coverage.status] = statuses.get(coverage.status, 0) + 1
-            if not coverage.course_id:
-                continue
-            db.add(
-                CurriculumMapping(
-                    course_id=coverage.course_id,
-                    requirement_id=requirement.id,
-                    coverage_status=coverage.status,
-                    confidence=coverage.confidence,
-                    evidence_excerpt=coverage.reason,
-                )
-            )
-            mapped += 1
-        db.commit()
         mode = "curriculum_only" if not user.skills else "cv_curriculum"
-        return {"mode": mode, "mapped": mapped, "statuses": statuses}
+        # Defer LLM curriculum-to-course mapping until the user selects a specific
+        # job to analyze in Step 4 (compute_gaps). This avoids burning LLM tokens
+        # mapping every job in the search batch.
+        return {"mode": mode, "mapped": 0, "deferred": True, "statuses": {}}
 
 
 def coaching_snapshot(run_id: str) -> dict[str, Any]:
@@ -530,7 +482,7 @@ def coaching_snapshot(run_id: str) -> dict[str, Any]:
         return {"headline": "No ranked jobs are available yet.", "tasks": [], "job": None}
 
     top = jobs[0]
-    analysis = compute_gaps(top["id"])
+    analysis = compute_gaps(top["id"], run_llm_curriculum=False)
     if analysis is None:
         return {"headline": "Gaps are not available yet.", "tasks": [], "job": top}
 
@@ -658,6 +610,13 @@ def ranked_jobs(run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | Non
                     "posted_ago": details.get("postedAgo"),
                     "job_highlights": details.get("jobHighlights") or [],
                     "apply_options": details.get("applyOptions") or [],
+                    "evidence_level": details.get("evidenceLevel") or "full",
+                    "source_engine": details.get("sourceEngine"),
+                    "company_rating": details.get("companyRating"),
+                    "platform_tags": details.get("platformTags") or [],
+                    "salary_info": details.get("salaryInfo"),
+                    "retrieved_at": details.get("retrievedAt"),
+                    "is_older": bool(details.get("isOlder", False)),
                 }
             )
         items = list(rank_job_matches(items))
@@ -721,6 +680,13 @@ def get_job(job_id: str) -> dict[str, Any] | None:
             "posted_ago": details.get("postedAgo"),
             "job_highlights": details.get("jobHighlights") or [],
             "apply_options": details.get("applyOptions") or [],
+            "evidence_level": details.get("evidenceLevel") or "full",
+            "source_engine": details.get("sourceEngine"),
+            "company_rating": details.get("companyRating"),
+            "platform_tags": details.get("platformTags") or [],
+            "salary_info": details.get("salaryInfo"),
+            "retrieved_at": details.get("retrievedAt"),
+            "is_older": bool(details.get("isOlder", False)),
             "requirements": [
                 {"skill": requirement.skill_name, "type": requirement.requirement_type}
                 for requirement in job.requirements
@@ -757,7 +723,7 @@ _PREREQUISITE_FOR: dict[str, set[str]] = {
 }
 
 
-def compute_gaps(job_id: str) -> dict[str, Any] | None:
+def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, Any] | None:
     with SessionLocal() as db:
         job = db.get(JobListing, job_id)
         if job is None or job.run_id is None:
@@ -800,7 +766,7 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
 
         llm_settings = get_settings()
         llm_enabled = llm_settings.llm_provider != "none" and bool(llm_settings.llm_api_key)
-        if courses_mapping and llm_enabled and job.requirements and not any(req.mappings for req in job.requirements):
+        if run_llm_curriculum and courses_mapping and llm_enabled and job.requirements and not any(req.mappings for req in job.requirements):
             from app.services.llm_coverage import map_requirements_to_courses
 
             llm_mappings = map_requirements_to_courses(

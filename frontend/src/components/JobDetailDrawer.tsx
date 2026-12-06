@@ -13,8 +13,6 @@ interface JobDetailDrawerProps {
   onAnalyzeGaps?: (job: JobPostingItem) => void;
   onOpenRoadmap?: (jobId: string, skill: string) => void;
   onAddCv?: () => void;
-  simulatedSkills?: string[];
-  scoreDelta?: number;
 }
 
 const HIGHLIGHT_ORDER: Record<string, number> = {
@@ -92,8 +90,6 @@ export function JobDetailDrawer({
   onAnalyzeGaps,
   onOpenRoadmap,
   onAddCv,
-  simulatedSkills = [],
-  scoreDelta = 0,
 }: JobDetailDrawerProps) {
   const [descExpanded, setDescExpanded] = useState(false);
   const [confirmSkill, setConfirmSkill] = useState<string | null>(null);
@@ -135,7 +131,6 @@ export function JobDetailDrawer({
 
   const descriptionText = (job.description ?? "").trim();
   const canToggleDesc = descriptionText.length > 220 || descriptionText.includes("\n");
-  const simulatedSet = new Set(simulatedSkills.map((s) => s.trim().toLowerCase()));
 
   return (
     <div
@@ -186,8 +181,17 @@ export function JobDetailDrawer({
                   · {job.location || "Location not listed"}
                 </span>
               </p>
-              <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
-                via {job.source}
+              <p className="text-[11px] flex flex-wrap items-center gap-1.5" style={{ color: "var(--color-pewter)" }}>
+                <span>via {job.source}</span>
+                {typeof job.companyRating === "number" && (
+                  <span style={{ color: "var(--color-ink)" }}>· ★ {job.companyRating.toFixed(1)}</span>
+                )}
+                {job.evidenceLevel === "partial" && (
+                  <StatusBadge tone="warning">Limited evidence</StatusBadge>
+                )}
+                {job.isOlder && (
+                  <StatusBadge tone="neutral">Older (&gt;30d)</StatusBadge>
+                )}
               </p>
             </div>
           </div>
@@ -307,31 +311,43 @@ export function JobDetailDrawer({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ember)" }}>
-                  {curriculumOnly ? "Curriculum Coverage" : "Profile Match"}
+                  {job.evidenceLevel === "partial"
+                    ? "Market Sample (Limited Evidence)"
+                    : curriculumOnly
+                      ? "Curriculum Coverage"
+                      : "Profile Match"}
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: "var(--color-graphite)" }}>
-                  {curriculumOnly
-                    ? "Estimated from your uploaded course titles, not personal mastery."
-                    : "Profile-to-requirement match, not hiring probability."}
+                  {job.evidenceLevel === "partial"
+                    ? "Snippet-only platform listing. Used for market insights, not match scoring."
+                    : curriculumOnly
+                      ? "Estimated from your uploaded course titles, not personal mastery."
+                      : "Profile-to-requirement match, not hiring probability."}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {scoreDelta > 0 && (
-                  <span
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
-                    style={{
-                      backgroundColor: "var(--color-positive-50)",
-                      color: "var(--color-positive)",
-                    }}
-                  >
-                    +{scoreDelta}% simulated
-                  </span>
-                )}
-                <div className="text-2xl font-semibold tabular-nums" style={{ color: scoreColor }}>
+              {job.evidenceLevel === "partial" ? (
+                <StatusBadge tone="warning">Limited evidence</StatusBadge>
+              ) : (
+                <div className="text-2xl font-semibold tabular-nums shrink-0" style={{ color: scoreColor }}>
                   {job.matchScore}%
                 </div>
-              </div>
+              )}
             </div>
+
+            {job.platformTags && job.platformTags.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
+                <p className="text-[11px] font-semibold" style={{ color: "var(--color-graphite)" }}>
+                  Platform skill hints (unverified)
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {job.platformTags.map((tag) => (
+                    <StatusBadge key={`pt-${tag}`} tone="neutral">
+                      {tag}
+                    </StatusBadge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
               {job.matchedSkills.length > 0 && (
@@ -342,7 +358,7 @@ export function JobDetailDrawer({
                   <div className="flex flex-wrap gap-1.5">
                     {job.matchedSkills.map((s) => (
                       <StatusBadge key={`dm-${s}`} tone="positive">
-                        {simulatedSet.has(s.trim().toLowerCase()) ? `✓ ${s} (simulated)` : s}
+                        {s}
                       </StatusBadge>
                     ))}
                   </div>
@@ -595,18 +611,7 @@ export function JobDetailDrawer({
             </span>
           )}
 
-          {curriculumOnly ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                if (onAddCv) onAddCv();
-              }}
-              className="btn-glass-primary px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
-            >
-              Add CV for gaps &amp; roadmap
-            </button>
-          ) : onAnalyzeGaps ? (
+          {onAnalyzeGaps ? (
             <button
               type="button"
               onClick={() => {
@@ -615,8 +620,19 @@ export function JobDetailDrawer({
               }}
               className="btn-glass-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
             >
-              <span>Analyze skill gaps</span>
+              <span>{curriculumOnly ? "Check curriculum" : "Analyze skill gaps"}</span>
               <span aria-hidden="true">→</span>
+            </button>
+          ) : curriculumOnly && onAddCv ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onAddCv();
+              }}
+              className="btn-glass-primary px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
+            >
+              Add CV for gaps &amp; roadmap
             </button>
           ) : null}
         </footer>

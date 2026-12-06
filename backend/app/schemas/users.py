@@ -164,6 +164,7 @@ class TargetRoleRequest(CamelModel):
     role_family: RoleFamily | None = Field(default=None, max_length=64)
     location_preference: str = Field(min_length=1, max_length=160)
     start_assessment: bool = True
+    search_mode: Literal["standard", "freelance"] = "standard"
 
 
 class ReassessRequest(CamelModel):

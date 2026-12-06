@@ -481,7 +481,11 @@ export function App() {
     }
   };
 
-  const searchRankedJobs = async (targetRole: string, locationPreference: string) => {
+  const searchRankedJobs = async (
+    targetRole: string,
+    locationPreference: string,
+    searchMode: "standard" | "freelance" = "standard",
+  ) => {
     const trimmedRole = targetRole.trim();
     const trimmedLocation = locationPreference.trim();
     if (!trimmedRole || !trimmedLocation) {
@@ -518,6 +522,7 @@ export function App() {
           roleFamily: trimmedRole.slice(0, 64),
           locationPreference: trimmedLocation,
           startAssessment: true,
+          searchMode,
         }),
       });
       if (!run?.id) throw new Error("The backend did not return an assessment run.");
@@ -619,6 +624,12 @@ export function App() {
       missingSkills: (job.missingSkills as string[] | undefined) ?? [],
       unconfirmedSkills: (job.unconfirmedSkills as string[] | undefined) ?? [],
       experienceNote: String(job.experienceNote ?? ""),
+      evidenceLevel: job.evidenceLevel ? (String(job.evidenceLevel) as JobPostingItem["evidenceLevel"]) : "full",
+      sourceEngine: job.sourceEngine ? String(job.sourceEngine) : undefined,
+      companyRating: typeof job.companyRating === "number" ? job.companyRating : null,
+      platformTags: Array.isArray(job.platformTags) ? job.platformTags.map(String) : undefined,
+      retrievedAt: job.retrievedAt ? String(job.retrievedAt) : undefined,
+      isOlder: Boolean(job.isOlder),
     }));
     setBackendJobs(jobs);
     const meta = result.result;
@@ -646,6 +657,7 @@ export function App() {
       roleFamily: String(meta.roleFamily ?? jobs[0]?.roleFamily ?? intake?.targetRole ?? ""),
       roleLabel: String(meta.roleLabel ?? intake?.targetRole ?? ""),
       totalListings: Number(meta.validPostings ?? sample.n ?? 0),
+      analyzedListings: Number(meta.jobCount ?? jobs.length),
       source: provider || String(sample.source ?? "Live search"),
       period: searchedAt,
       scope: searchLocation,
@@ -653,6 +665,7 @@ export function App() {
       curriculumOnly: Boolean(meta.curriculumOnly),
       validatorConfidence: validator.confidence ? String(validator.confidence) : undefined,
       validatorWarnings: Array.isArray(validator.warnings) ? validator.warnings.map(String) : [],
+      searchTelemetry: meta.searchTelemetry as MarketSnapshotMeta["searchTelemetry"],
       stats: rawDemand.map((stat) => {
         const skillName = String(stat.skill ?? "");
         const lower = skillName.trim().toLowerCase();

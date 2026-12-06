@@ -32,6 +32,13 @@ class RankedJob(CamelModel):
     posted_ago: str | None = None
     job_highlights: list[dict[str, Any]] = Field(default_factory=list)
     apply_options: list[dict[str, str]] = Field(default_factory=list)
+    evidence_level: str = "full"
+    source_engine: str | None = None
+    company_rating: float | None = None
+    platform_tags: list[str] = Field(default_factory=list)
+    salary_info: dict[str, Any] | None = None
+    retrieved_at: str | None = None
+    is_older: bool = False
 
 
 class RequirementRead(CamelModel):

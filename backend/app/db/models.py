@@ -581,3 +581,72 @@ class SkillAlias(TimestampMixin, Base):
     model: Mapped[str] = mapped_column(String(80), nullable=False)
     confidence: Mapped[str] = mapped_column(String(16), default="low", nullable=False)
 
+
+class SerpApiCache(TimestampMixin, Base):
+    """Global privacy-safe cache of SerpApi job searches (keyed without user/CV data)."""
+
+    __tablename__ = "serpapi_cache"
+    __table_args__ = (
+        Index("ix_serpapi_cache_expires", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    cache_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    engine: Mapped[str] = mapped_column(String(32), nullable=False)
+    query_norm: Mapped[str] = mapped_column(String(200), nullable=False)
+    location_norm: Mapped[str] = mapped_column(String(160), nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    is_empty: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class SerpApiCreditLedger(Base):
+    """Per-call credit & telemetry ledger for SerpApi budget guard and tuning."""
+
+    __tablename__ = "serpapi_credit_ledger"
+    __table_args__ = (
+        Index("ix_serpapi_ledger_month", "billing_month"),
+        Index("ix_serpapi_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    billing_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    engine: Mapped[str] = mapped_column(String(32), nullable=False)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    credits: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_full: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_partial: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_minimal: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    duplicates_removed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+
+class RequirementExtractionCache(TimestampMixin, Base):
+    """7-day cache for LLM job requirement extraction keyed by posting fingerprint."""
+
+    __tablename__ = "requirement_extraction_cache"
+    __table_args__ = (
+        Index("ix_req_extract_cache_expires", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    requirements_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    model: Mapped[str] = mapped_column(String(80), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+

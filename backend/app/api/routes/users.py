@@ -226,7 +226,7 @@ async def set_target_role(
 
     if not payload.start_assessment:
         return None
-    return start_run(db, user, "full_assessment")
+    return start_run(db, user, "full_assessment", search_mode=payload.search_mode)
 
 
 @router.post("/{user_id}/reassess", response_model=RunRead)

@@ -92,6 +92,7 @@ class DiscoveryResult:
     cached: bool = False
     location: str = ""
     is_static_fixture: bool = False
+    telemetry: dict[str, Any] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- #
@@ -1404,8 +1405,12 @@ async def discover_postings(
     role_family: str,
     location: str | None = None,
     query_label: str | None = None,
+    *,
+    search_mode: str = "standard",
+    user_id: str | None = None,
+    is_demo: bool = False,
 ) -> DiscoveryResult:
-    """Discover postings for ``role_family``.
+    """Discover postings for ``role_family`` using SerpApi Deep Search -> Tavily -> stale cache.
 
     ``query_label`` (for example a free-text target role) only changes the
     search phrase; fixtures, saved runs and labels stay keyed by role family.
@@ -1418,6 +1423,9 @@ async def discover_postings(
     query = query_for(label, location)
 
     use_serpapi = bool(settings.serpapi_api_key)
+    use_deep = use_serpapi and (
+        settings.serpapi_strategy.strip().lower() == "deep" or search_mode == "freelance"
+    )
     if not use_serpapi and not settings.search_api_key:
         return _fallback(
             role_family,
@@ -1427,31 +1435,98 @@ async def discover_postings(
             query_label=label,
         )
 
-    provider = "Google Jobs (SerpApi)" if use_serpapi else f"{settings.search_provider.title()} live search"
+    # 1) Deep Search orchestrator (handles its own global DB cache, credit guard & 4 engines)
+    deep_telemetry: dict[str, Any] = {}
+    serpapi_error: Exception | None = None
+    postings: list[dict[str, Any]] = []
+    provider = "Deep Search (SerpApi)" if use_deep else (
+        "Google Jobs (SerpApi)" if use_serpapi else f"{settings.search_provider.title()} live search"
+    )
+
+    if use_deep:
+        from app.services.deep_search import read_stale_serpapi_cache, run_deep_search
+
+        try:
+            deep = await asyncio.to_thread(
+                run_deep_search,
+                label,
+                location,
+                search_mode=search_mode,
+                user_id=user_id,
+                is_demo=is_demo,
+                settings=settings,
+                today=today,
+            )
+            postings = list(deep.postings)
+            provider = deep.provider
+            deep_telemetry = dict(deep.telemetry or {})
+
+            # Run LLM requirement extraction only on full-evidence postings (top 15, 7-day cached).
+            full_postings = [p for p in postings if p.get("evidenceLevel") == "full"]
+            if full_postings:
+                try:
+                    from app.services.llm_requirements import extract_requirements
+
+                    mapped = await asyncio.to_thread(extract_requirements, full_postings)
+                    for posting in full_postings:
+                        extracted = mapped.get(str(posting.get("originalUrl") or ""))
+                        if extracted:
+                            posting["requirements"] = extracted
+                except Exception:
+                    logger.warning("LLM requirement extraction unavailable for Deep Search postings; keeping deterministic skills")
+
+            from app.tools import validate_job_posting
+
+            valid = [posting for posting in postings if validate_job_posting(posting)["valid"]]
+            save_last_run(
+                role_family,
+                provider=provider,
+                searched_at=deep.searched_at or today.isoformat(),
+                postings=postings,
+                location=location,
+            )
+            return DiscoveryResult(
+                postings=postings,
+                provider=provider,
+                by_fixture=False,
+                searched_at=deep.searched_at or today.isoformat(),
+                query=query,
+                cached=deep.cached,
+                location=deep.location or location,
+                telemetry=deep_telemetry,
+                warnings=list(deep.warnings)
+                or [
+                    f"Deep Search run on {deep.searched_at or today.isoformat()} for {location}; "
+                    f"{len(valid)} of {len(postings)} unique posting(s) have full evidence."
+                ],
+            )
+        except Exception as exc:  # noqa: BLE001
+            serpapi_error = exc
+            logger.info("SerpApi Deep Search fallback triggered (%s)", exc)
+
     key = _query_key(settings, label, location)
-    cached = read_cache(key, settings.search_cache_ttl_minutes)
-    if cached and cached.get("postings"):
-        cached_provider = str(cached.get("provider") or provider)
-        if "cached" not in cached_provider.lower():
-            cached_provider = f"{cached_provider} (cached)"
-        return DiscoveryResult(
-            postings=dedupe_postings(list(cached["postings"])),
-            provider=cached_provider,
-            by_fixture=False,
-            searched_at=str(cached.get("searchedAt") or today.isoformat()),
-            query=query,
-            cached=True,
-            location=str(cached.get("location") or location),
-            warnings=[
-                f"Search results reused from the per-query cache; original search run on "
-                f"{cached.get('searchedAt') or 'an earlier date'}."
-            ],
-        )
+    if not use_deep:
+        cached = read_cache(key, settings.search_cache_ttl_minutes)
+        if cached and cached.get("postings"):
+            cached_provider = str(cached.get("provider") or provider)
+            if "cached" not in cached_provider.lower():
+                cached_provider = f"{cached_provider} (cached)"
+            return DiscoveryResult(
+                postings=dedupe_postings(list(cached["postings"])),
+                provider=cached_provider,
+                by_fixture=False,
+                searched_at=str(cached.get("searchedAt") or today.isoformat()),
+                query=query,
+                cached=True,
+                location=str(cached.get("location") or location),
+                warnings=[
+                    f"Search results reused from the per-query cache; original search run on "
+                    f"{cached.get('searchedAt') or 'an earlier date'}."
+                ],
+            )
 
     try:
-        postings: list[dict[str, Any]] = []
-        serpapi_error: Exception | None = None
-        if use_serpapi:
+        if use_serpapi and not use_deep:
             try:
                 postings = await _serpapi_google_jobs(settings, role_family, today, location, label)
             except Exception as exc:  # noqa: BLE001
@@ -1476,6 +1551,10 @@ async def discover_postings(
             except Exception:
                 logger.info("Query planner unavailable; using deterministic query", exc_info=True)
             postings = await _live_discovery(settings, role_family, today, location, label, queries)
+            for item in postings:
+                item.setdefault("sourceEngine", settings.search_provider)
+                item.setdefault("evidenceLevel", "partial")
+                item.setdefault("retrievedAt", today.isoformat())
             if use_serpapi and serpapi_error is not None:
                 provider = f"{settings.search_provider.title()} live search (SerpApi fallback)"
         if not postings:
@@ -1487,9 +1566,6 @@ async def discover_postings(
 
         valid = [posting for posting in postings if validate_job_posting(posting)["valid"]]
 
-        # A live run is still useful when every opened page is expired or
-        # inaccessible: keep those postings and flag them instead of hiding the
-        # result behind the fallback.
         write_cache(
             key,
             provider=provider,
@@ -1511,13 +1587,33 @@ async def discover_postings(
             searched_at=today.isoformat(),
             query=query,
             location=location,
+            telemetry={"enginesCalled": [settings.search_provider], "fallbackUsed": True},
             warnings=[
                 f"Live search run on {today.isoformat()} for {location}; {len(valid)} of "
                 f"{len(postings)} opened posting(s) are verified active. "
-                "Expired, inaccessible or unverifiable postings are kept and flagged."
+                "Fallback results carry lower structured evidence."
             ],
         )
-    except Exception as exc:  # noqa: BLE001 - always fall back to the saved run
+    except Exception as exc:  # noqa: BLE001 - check 7-day stale cache before saved-run fallback
+        if use_deep:
+            from app.services.deep_search import read_stale_serpapi_cache
+
+            stale = read_stale_serpapi_cache(label, location, search_mode=search_mode, max_age_days=7)
+            if stale and stale.get("postings"):
+                retrieved_date = str(stale.get("retrievedAt") or today.isoformat())
+                return DiscoveryResult(
+                    postings=list(stale["postings"]),
+                    provider=f"{stale.get('provider') or 'SerpApi'} (stale cache · {retrieved_date})",
+                    by_fixture=True,
+                    searched_at=retrieved_date,
+                    query=query,
+                    cached=True,
+                    location=location,
+                    telemetry={**dict(stale.get("telemetry") or {}), "stale": True, "cacheHit": True},
+                    warnings=[
+                        f"Live search failed ({exc}). Showing cached results retrieved {retrieved_date} (within 7-day window)."
+                    ],
+                )
         return _fallback(
             role_family,
             f"Live search failed ({exc}).",

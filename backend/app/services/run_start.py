@@ -20,6 +20,7 @@ def start_run(
     kind: str = "full_assessment",
     *,
     require_profile: bool = True,
+    search_mode: str = "standard",
 ) -> AnalysisRun:
     """Validate, persist and queue a run for ``user``.
 
@@ -60,7 +61,12 @@ def start_run(
     # so a missing runtime dependency cannot leave a permanently queued record.
     from app.services.pipeline import run_assessment_pipeline
 
-    run = AnalysisRun(user_id=user.id, kind=kind, status="queued")
+    run = AnalysisRun(
+        user_id=user.id,
+        kind=kind,
+        status="queued",
+        result={"searchMode": search_mode} if search_mode else {},
+    )
     db.add(run)
     try:
         db.commit()

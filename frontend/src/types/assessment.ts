@@ -102,6 +102,12 @@ export interface JobPostingItem {
   missingSkills: string[];
   unconfirmedSkills: string[];
   experienceNote: string;
+  evidenceLevel?: "full" | "partial" | "minimal";
+  sourceEngine?: string;
+  companyRating?: number | null;
+  platformTags?: string[];
+  retrievedAt?: string;
+  isOlder?: boolean;
 }
 
 export type MarketSkillStatus =
@@ -121,10 +127,25 @@ export interface MarketSkillStat {
   preferredCount?: number;
 }
 
+export interface SearchTelemetry {
+  enginesCalled?: string[];
+  creditsUsed?: number;
+  latencyMs?: number;
+  budgetTier?: string;
+  monthlyUsed?: number;
+  monthlyBudget?: number;
+  cacheHit?: boolean;
+  searchMode?: "standard" | "freelance";
+  freelanceSuggested?: boolean;
+  duplicatesRemoved?: number;
+  countsByEvidence?: Record<string, number>;
+}
+
 export interface MarketSnapshotMeta {
   roleFamily: RoleFamily;
   roleLabel: string;
   totalListings: number;
+  analyzedListings?: number;
   source: string;
   period: string;
   scope?: string;
@@ -132,6 +153,7 @@ export interface MarketSnapshotMeta {
   curriculumOnly?: boolean;
   validatorConfidence?: string;
   validatorWarnings?: string[];
+  searchTelemetry?: SearchTelemetry;
   stats: MarketSkillStat[];
 }
 

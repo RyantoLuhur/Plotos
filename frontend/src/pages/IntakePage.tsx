@@ -35,7 +35,7 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
     onContinue({
       mode,
       cvFile: isCurriculumMode ? null : cvFile,
-      studyStatus,
+      studyStatus: isCurriculumMode ? "graduated" : studyStatus,
       studyYear,
       curriculumFile,
       targetRole: initialData?.targetRole ?? "",
@@ -199,119 +199,129 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
                 />
               </div>
               <div className="p-6 sm:p-8 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
-                <div className="md:col-span-5 space-y-3">
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                      Academic Status
-                    </span>
-                    <span className="text-xs" style={{ color: "var(--color-pewter)" }}>
-                      Coursework timing
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {(
-                      [
-                        { id: "studying", label: "Currently Studying" },
-                        { id: "graduated", label: "Graduated" },
-                      ] as const
-                    ).map((option) => {
-                      const active = studyStatus === option.id;
-                      return (
-                        <button
-                          key={option.id}
-                          type="button"
-                          aria-pressed={active}
-                          onClick={() => setStudyStatus(option.id)}
-                          className="rounded-[12px] px-3.5 py-2.5 text-sm font-medium border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
-                          style={{
-                            backgroundColor: active ? "var(--color-carbon)" : "var(--color-fog)",
-                            borderColor: active ? "var(--color-carbon)" : "var(--color-mist)",
-                            color: active ? "var(--color-on-action)" : "var(--color-ink)",
-                            outlineColor: "var(--color-ember)",
-                          }}
-                        >
-                          {option.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--color-pewter)" }}>
-                    Helps separate completed coursework from upcoming classes. You&apos;ll choose your target role and location in Step 3.
-                  </p>
-                </div>
-
-                <div className="md:col-span-7 space-y-3">
-                  {studyStatus === "studying" ? (
-                    <>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                          Current Year
-                        </span>
-                        <span className="text-xs tabular-nums" style={{ color: "var(--color-pewter)" }}>
-                          Selected: {studyYear}
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-4 gap-2">
-                        {Array.from({ length: 8 }, (_, index) => `Year ${index + 1}`).map((year) => {
-                          const active = studyYear === year;
-                          return (
-                            <button
-                              key={year}
-                              type="button"
-                              aria-pressed={active}
-                              onClick={() => setStudyYear(year as StudyYear)}
-                              className="rounded-[12px] py-2.5 text-xs font-semibold border transition-colors cursor-pointer"
-                              style={{
-                                backgroundColor: active ? "var(--color-ember-50)" : "var(--color-paper)",
-                                borderColor: active ? "var(--color-ember)" : "var(--color-mist)",
-                                color: active ? "var(--color-ember)" : "var(--color-graphite)",
-                              }}
-                            >
-                              {year}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </>
-                  ) : (
-                    <div
-                      className="rounded-[12px] p-4 border space-y-1"
-                      style={{
-                        backgroundColor: "var(--color-fog)",
-                        borderColor: "var(--color-mist)",
-                      }}
-                    >
-                      <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                        Graduated Profile
-                      </p>
-                      <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                        All extracted skills and any uploaded coursework will be treated as completed when scoring job matches.
-                      </p>
+              {!isCurriculumMode && (
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+                  <div className="md:col-span-5 space-y-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                        Academic Status
+                      </span>
+                      <span className="text-xs" style={{ color: "var(--color-pewter)" }}>
+                        Coursework timing
+                      </span>
                     </div>
-                  )}
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {(
+                        [
+                          { id: "studying", label: "Currently Studying" },
+                          { id: "graduated", label: "Graduated" },
+                        ] as const
+                      ).map((option) => {
+                        const active = studyStatus === option.id;
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setStudyStatus(option.id)}
+                            className="rounded-[12px] px-3.5 py-2.5 text-sm font-medium border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+                            style={{
+                              backgroundColor: active ? "var(--color-carbon)" : "var(--color-fog)",
+                              borderColor: active ? "var(--color-carbon)" : "var(--color-mist)",
+                              color: active ? "var(--color-on-action)" : "var(--color-ink)",
+                              outlineColor: "var(--color-ember)",
+                            }}
+                          >
+                            {option.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: "var(--color-pewter)" }}>
+                      Helps separate completed coursework from upcoming classes. You&apos;ll choose your target role and location in Step 3.
+                    </p>
+                  </div>
+
+                  <div className="md:col-span-7 space-y-3">
+                    {studyStatus === "studying" ? (
+                      <>
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="block text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                            Current Year
+                          </span>
+                          <span className="text-xs tabular-nums" style={{ color: "var(--color-pewter)" }}>
+                            Selected: {studyYear}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-4 gap-2">
+                          {Array.from({ length: 8 }, (_, index) => `Year ${index + 1}`).map((year) => {
+                            const active = studyYear === year;
+                            return (
+                              <button
+                                key={year}
+                                type="button"
+                                aria-pressed={active}
+                                onClick={() => setStudyYear(year as StudyYear)}
+                                className="rounded-[12px] py-2.5 text-xs font-semibold border transition-colors cursor-pointer"
+                                style={{
+                                  backgroundColor: active ? "var(--color-ember-50)" : "var(--color-paper)",
+                                  borderColor: active ? "var(--color-ember)" : "var(--color-mist)",
+                                  color: active ? "var(--color-ember)" : "var(--color-graphite)",
+                                }}
+                              >
+                                {year}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <div
+                        className="rounded-[12px] p-4 border space-y-1"
+                        style={{
+                          backgroundColor: "var(--color-fog)",
+                          borderColor: "var(--color-mist)",
+                        }}
+                      >
+                        <p className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                          Graduated Profile
+                        </p>
+                        <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                          All extracted skills and any uploaded coursework will be treated as completed when scoring job matches.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Submit Row */}
               <div
-                className="pt-5 border-t flex flex-wrap items-center justify-between gap-3"
-                style={{ borderColor: "var(--color-mist)" }}
+                className={`${isCurriculumMode ? "" : "pt-5 border-t "}flex flex-wrap items-center justify-between gap-3`}
+                style={isCurriculumMode ? undefined : { borderColor: "var(--color-mist)" }}
               >
                 <span
                   className="text-xs font-medium"
                   style={{ color: canContinue ? "var(--color-ink)" : "var(--color-pewter)" }}
                 >
                   {canContinue
-                    ? "Ready: Review and edit extracted skills in Step 2."
-                    : "Upload your CV (PDF) to continue."}
+                    ? isCurriculumMode
+                      ? "Ready: Review and confirm extracted courses in Step 2."
+                      : "Ready: Review and edit extracted skills in Step 2."
+                    : isCurriculumMode
+                      ? "Upload a university curriculum (PDF) to continue."
+                      : "Upload your CV (PDF) to continue."}
                 </span>
                 <button
                   type="submit"
                   disabled={!canContinue || busy}
                   className="btn-glass-primary px-6 py-2.5 text-sm font-semibold rounded-[12px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {busy ? "Analyzing your files…" : "Continue to Confirmation"}
+                  {busy
+                    ? "Analyzing your files…"
+                    : isCurriculumMode
+                      ? "Continue to Confirm Courses"
+                      : "Continue to Confirmation"}
                 </button>
               </div>
               {error && (

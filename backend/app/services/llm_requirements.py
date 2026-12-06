@@ -221,22 +221,117 @@ def normalize_skill_terms(terms: list[str]) -> dict[str, str]:
     return result
 
 
+def _compact_posting_text(posting: dict[str, Any]) -> str:
+    """Prioritize Google job_highlights (Qualifications/Responsibilities) + 3,000-char description."""
+    parts: list[str] = []
+    highlights = posting.get("jobHighlights") or []
+    for block in highlights:
+        if not isinstance(block, dict):
+            continue
+        heading = str(block.get("title") or "").strip()
+        if heading.lower() in {"qualifications", "responsibilities", "requirements", "skills"}:
+            items = [str(x).strip() for x in (block.get("items") or []) if str(x).strip()]
+            if items:
+                parts.append(f"{heading}: " + "; ".join(items[:12]))
+    desc = str(posting.get("description") or "").strip()[:3000]
+    if desc:
+        parts.append(desc)
+    tags = [str(t).strip() for t in (posting.get("platformTags") or []) if str(t).strip()]
+    if tags:
+        parts.append(
+            "Platform hints (verify against text only, do not treat blindly as requirements): "
+            + ", ".join(tags[:12])
+        )
+    return "\n".join(parts).strip()[:3800]
+
+
+def _posting_fingerprint(posting: dict[str, Any], text: str, model: str) -> str:
+    import hashlib
+    import re
+
+    company_norm = re.sub(r"\W+", " ", str(posting.get("company") or "").lower()).strip()
+    title_norm = re.sub(r"\W+", " ", str(posting.get("title") or "").lower()).strip()
+    city = str(posting.get("location") or "").split(",")[0].strip().lower()
+    desc_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+    raw = f"{company_norm}|{title_norm}|{city}|{desc_hash}|{PROMPT_VERSION}|{model}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Return {url: [requirement dicts]} from compact parallel structured LLM chunks."""
+    """Return {url: [requirement dicts]} for top 15 full-evidence postings with 7-day DB cache."""
     if not postings:
         return {}
-    payload = [
-        {
-            "url": str(posting.get("originalUrl") or ""),
-            "title": str(posting.get("title") or ""),
-            "text": str(posting.get("description") or "")[:3500],
-        }
-        for posting in postings
-    ]
-    if not any(item["text"] for item in payload):
+
+    settings = get_settings()
+    model = (settings.extraction_model or settings.llm_model or "").strip()
+
+    # Only run LLM extraction on full-evidence postings (cap at top 15 to bound cost & latency).
+    eligible = [
+        p
+        for p in postings
+        if str(p.get("evidenceLevel") or "full").strip().lower() == "full"
+    ][:15]
+    if not eligible:
         return {}
 
-    chunks = [payload[i:i + 10] for i in range(0, len(payload), 10)]
+    from datetime import timedelta
+    from sqlalchemy import select
+    from app.db.base import SessionLocal
+    from app.db.models import RequirementExtractionCache, utcnow
+
+    now = utcnow()
+    cached_results: dict[str, list[dict[str, Any]]] = {}
+    uncached_payload: list[dict[str, str]] = []
+
+    fingerprints: dict[str, str] = {}
+    for posting in eligible:
+        url = str(posting.get("originalUrl") or "").strip()
+        text = _compact_posting_text(posting)
+        if not url or not text:
+            continue
+        fp = _posting_fingerprint(posting, text, model)
+        fingerprints[url] = fp
+
+    if fingerprints:
+        try:
+            with SessionLocal() as db:
+                rows = db.scalars(
+                    select(RequirementExtractionCache).where(
+                        RequirementExtractionCache.fingerprint.in_(list(set(fingerprints.values()))),
+                        RequirementExtractionCache.expires_at > now,
+                    )
+                ).all()
+                by_fp = {row.fingerprint: list(row.requirements_json or []) for row in rows}
+            for posting in eligible:
+                url = str(posting.get("originalUrl") or "").strip()
+                fp = fingerprints.get(url)
+                if not url or not fp:
+                    continue
+                if fp in by_fp:
+                    cached_results[url] = by_fp[fp]
+                else:
+                    uncached_payload.append(
+                        {
+                            "url": url,
+                            "title": str(posting.get("title") or ""),
+                            "text": _compact_posting_text(posting),
+                        }
+                    )
+        except Exception:
+            uncached_payload = [
+                {
+                    "url": str(p.get("originalUrl") or "").strip(),
+                    "title": str(p.get("title") or ""),
+                    "text": _compact_posting_text(p),
+                }
+                for p in eligible
+                if str(p.get("originalUrl") or "").strip() and _compact_posting_text(p)
+            ]
+
+    if not uncached_payload:
+        return cached_results
+
+    chunks = [uncached_payload[i:i + 10] for i in range(0, len(uncached_payload), 10)]
 
     def _run_chunk(chunk: list[dict[str, str]]) -> RequirementBatch:
         return _generate(
@@ -258,7 +353,7 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
             for chunk_batch in pool.map(_run_chunk, chunks):
                 batches.append(chunk_batch)
 
-    texts = {item["url"]: item["text"] for item in payload}
+    texts = {item["url"]: item["text"] for item in uncached_payload}
     raw_by_url: dict[str, list[RequirementItem]] = {}
     for batch in batches:
         for item in batch.postings:
@@ -288,7 +383,7 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
         for requirement in items
     ]
     canonical = normalize_skill_terms(all_terms)
-    return {
+    fresh_results = {
         url: [
             {
                 "skill": canonical.get(requirement.canonical_name, requirement.canonical_name),
@@ -305,3 +400,35 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
         ]
         for url, items in raw_by_url.items()
     }
+
+    if fresh_results:
+        expires_at = utcnow() + timedelta(days=7)
+        try:
+            with SessionLocal() as db:
+                for url, reqs in fresh_results.items():
+                    fp = fingerprints.get(url)
+                    if not fp:
+                        continue
+                    row = db.scalar(
+                        select(RequirementExtractionCache).where(
+                            RequirementExtractionCache.fingerprint == fp
+                        )
+                    )
+                    if row is None:
+                        db.add(
+                            RequirementExtractionCache(
+                                fingerprint=fp,
+                                requirements_json=reqs,
+                                model=model or "default",
+                                prompt_version=PROMPT_VERSION,
+                                expires_at=expires_at,
+                            )
+                        )
+                    else:
+                        row.requirements_json = reqs
+                        row.expires_at = expires_at
+                db.commit()
+        except Exception:
+            logger.warning("Failed writing RequirementExtractionCache", exc_info=True)
+
+    return {**cached_results, **fresh_results}

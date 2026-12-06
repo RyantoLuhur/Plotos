@@ -29,12 +29,25 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     cors_origin_regex: str | None = r"^https://plotos(?:-[a-z0-9-]+)?\.vercel\.app$"
 
-    # Optional live search. SerpApi Google Jobs is preferred when configured;
-    # otherwise Tavily is used; with no key the saved run is used.
+    # Optional live search. SerpApi Deep Search (4 engines) is preferred when
+    # configured; otherwise Tavily is used; with no key the saved run is used.
     search_provider: str = "tavily"
     search_api_key: str | None = None
     serpapi_api_key: str | None = None
+    serpapi_engines: str = "google_jobs,glassdoor_jobs,indeed_jobs"
+    serpapi_strategy: str = "deep"
+    serpapi_deep_target: int = 25
+    serpapi_title_variants: int = 2
+    serpapi_min_desc_chars: int = 300
+    serpapi_google_max_pages: int = 2
     serpapi_max_pages: int = 1
+    serpapi_fresh_days: int = 30
+    serpapi_cache_ttl_hours: int = 24
+    serpapi_monthly_budget: int = 250
+    serpapi_engine_timeout_s: float = 10.0
+    serpapi_parallel_engines: str = "google_jobs,glassdoor_jobs"
+    serpapi_freelance_enabled: bool = True
+    serpapi_user_daily_miss_limit: int = 5
     # Only these domains may be queried/opened. LinkedIn and Glassdoor are
     # included, but they are accessed only through channels their terms allow
     # (official API, partner feed or search result pages) and are still subject

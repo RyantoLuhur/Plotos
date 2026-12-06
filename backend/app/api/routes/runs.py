@@ -48,7 +48,7 @@ async def create_run(
     ):
         db.commit()
 
-    return start_run(db, user, payload.kind)
+    return start_run(db, user, payload.kind, search_mode=payload.search_mode)
 
 
 @router.get("/{run_id}", response_model=RunDetail)
