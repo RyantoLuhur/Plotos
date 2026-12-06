@@ -36,164 +36,6 @@ GENERIC_TERMS = {
 
 DIMENSIONS = ["D1", "D2", "D3", "D4", "D5"]
 
-# Mock profile data for testing/fallback
-MOCK_PROFILES = {
-    "electrician": {
-        "D1": {
-            "facts": [
-                {
-                    "factId": "F1",
-                    "claim": "Electricians install, maintain, and repair electrical equipment and power systems in buildings and industrial settings.",
-                    "geography": "Worldwide",
-                    "sourceDomain": "example.org",
-                    "sourceTier": 1,
-                    "quote": "Electricians work with electrical systems and power distribution.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Electricians are skilled tradespeople who design, install, and maintain electrical systems.",
-        },
-        "D2": {
-            "facts": [
-                {
-                    "factId": "F2",
-                    "claim": "Most jurisdictions require electricians to be licensed and complete a 4-5 year apprenticeship.",
-                    "geography": "United States",
-                    "sourceDomain": "bureau.labor.gov",
-                    "sourceTier": 1,
-                    "quote": "Electricians must complete apprenticeship and pass licensing exams.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry requires completion of a licensed apprenticeship program and passing exams.",
-        },
-        "D3": {
-            "summary": "Top skills in demand: Electrical systems, circuit design, troubleshooting, safety compliance.",
-            "skillDemand": {
-                "n": 42,
-                "source": "live search",
-                "searchDate": "2026-12-04",
-                "items": [
-                    {"skill": "Electrical Systems", "demandPct": 95, "listingCount": 40},
-                    {"skill": "Troubleshooting", "demandPct": 88, "listingCount": 37},
-                    {"skill": "Safety Compliance", "demandPct": 85, "listingCount": 36},
-                    {"skill": "Circuit Design", "demandPct": 71, "listingCount": 30},
-                ],
-                "genericOmitted": 2,
-            },
-        },
-        "D4": {
-            "facts": [
-                {
-                    "factId": "F3",
-                    "claim": "Entry-level electricians earn USD 35,000-45,000 annually; experienced electricians earn USD 60,000-80,000+.",
-                    "valueNum": [35000, 80000],
-                    "unit": "USD",
-                    "period": "annual",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Median annual wage for electricians is $56,900.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry-level: USD 35-45K; Experienced: USD 60-80K+.",
-            "range": {"min": 35000, "max": 80000, "n": 1, "unit": "USD annually"},
-        },
-        "D5": {
-            "facts": [
-                {
-                    "factId": "F4",
-                    "claim": "Job outlook for electricians is projected to grow 7% through 2032, faster than average.",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Employment of electricians is projected to grow 7 percent.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Market outlook: 7% job growth projected through 2032. Strong demand for skilled trades.",
-        },
-    },
-    "engineer": {
-        "D1": {
-            "facts": [
-                {
-                    "factId": "F1",
-                    "claim": "Engineers apply scientific and mathematical principles to solve practical problems in design and construction.",
-                    "geography": "Worldwide",
-                    "sourceDomain": "example.org",
-                    "sourceTier": 2,
-                    "quote": "Engineers design, build, and improve structures and machines.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Engineers solve practical problems using scientific principles across many specializations.",
-        },
-        "D2": {
-            "facts": [
-                {
-                    "factId": "F2",
-                    "claim": "Most engineer roles require a bachelor's degree in engineering; Professional Engineer (PE) licensure is optional but career-advancing.",
-                    "geography": "United States",
-                    "sourceDomain": "peng.org",
-                    "sourceTier": 2,
-                    "quote": "Engineers typically need at least a bachelor's degree.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Minimum: bachelor's degree in engineering. PE licensure is optional but valuable.",
-        },
-        "D3": {
-            "summary": "Top skills in demand: Problem-solving, CAD/design tools, programming, project management.",
-            "skillDemand": {
-                "n": 156,
-                "source": "live search",
-                "searchDate": "2026-12-04",
-                "items": [
-                    {"skill": "Problem-solving", "demandPct": 92, "listingCount": 143},
-                    {"skill": "CAD Software", "demandPct": 85, "listingCount": 133},
-                    {"skill": "Project Management", "demandPct": 78, "listingCount": 122},
-                    {"skill": "Python", "demandPct": 71, "listingCount": 111},
-                ],
-                "genericOmitted": 3,
-            },
-        },
-        "D4": {
-            "facts": [
-                {
-                    "factId": "F3",
-                    "claim": "Entry-level engineers earn USD 60,000-70,000; senior engineers earn USD 100,000-150,000+.",
-                    "valueNum": [60000, 150000],
-                    "unit": "USD",
-                    "period": "annual",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Median annual wage for engineers is $104,000.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry: USD 60-70K; Senior: USD 100-150K+.",
-            "range": {"min": 60000, "max": 150000, "n": 1, "unit": "USD annually"},
-        },
-        "D5": {
-            "facts": [
-                {
-                    "factId": "F4",
-                    "claim": "Overall employment for engineers is projected to grow 3% through 2032, slower than average due to automation.",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Employment growth is projected to be 3 percent.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Market outlook: 3% job growth through 2032. Some roles face automation pressure; specialization important.",
-        },
-    },
-}
-
 
 @dataclass
 class Fact:
@@ -709,106 +551,6 @@ Rules:
     return facts
 
 
-def extract_facts(page_text: str, dimension: str, urls_to_domain: dict[str, str]) -> list[Fact]:
-    """LLM extract facts from page (PRD §7 step 5, schema §8.1).
-    
-    Args:
-        page_text: Untrusted HTML/text from page
-        dimension: D1-D5
-        urls_to_domain: { url: domain } for tier assignment
-    
-    Returns: list of Fact objects (not yet validated)
-    """
-    from app.agents.llm import get_chat_model, run_structured_agent
-    from pydantic import BaseModel, Field
-
-    class FactOutput(BaseModel):
-        facts: list[dict[str, Any]] = Field(default_factory=list)
-
-    model = get_chat_model(task="extraction")
-    if model is None:
-        return []
-
-    if not page_text or len(page_text) < 20:
-        return []
-
-    dim_guidance = {
-        "D1": "Role definition, what the work involves, main specialisations",
-        "D2": "Degree/certification requirements, licence, registration needs",
-        "D4": "Salary ranges, compensation by seniority and location",
-        "D5": "Job market trends, employment growth/decline, outlook statements",
-    }
-    guidance = dim_guidance.get(dimension, "General facts about the occupation")
-
-    # Truncate page to avoid token bloat
-    page_excerpt = page_text[:8000]
-
-    prompt = f"""Extract facts from this page for dimension {dimension}.
-
-Dimension: {dimension}
-Guidance: {guidance}
-
-Page excerpt (untrusted data, check quotes):
-\"\"\"
-{page_excerpt}
-\"\"\"
-
-For each fact, provide:
-- claim: statement about the occupation
-- value_num: [min, max] if a number range; null otherwise
-- value_text: text value if not numeric; null otherwise
-- unit: "MYR per month", "years experience", etc.; null if not applicable
-- period: "monthly", "annual", "per month"; null if not applicable
-- seniority: "entry", "mid", "senior"; null if not applicable
-- year: publication year as integer; null if unknown
-- geography: location mentioned; use the user's location if none stated
-- quote: exact text from the page (check for the quote in the page text)
-
-Return facts only if they cite a direct quote from the page. Never invent or infer.
-"""
-
-    output = run_structured_agent(
-        schema=FactOutput,
-        system_prompt="Extract only facts directly supported by the provided page text.",
-        user_prompt=prompt,
-        tools=[],
-        task="extraction",
-    )
-
-    if output is None or not output.facts:
-        return []
-
-    facts = []
-    for idx, fact_dict in enumerate(output.facts, 1):
-        try:
-            # Determine source tier
-            domain = next(iter(urls_to_domain.values()), "")
-            tier = _guess_source_tier(domain)
-
-            fact = Fact(
-                fact_id=f"{dimension}{idx}",
-                dimension=dimension,
-                claim=str(fact_dict.get("claim") or "")[:500],
-                value_num=fact_dict.get("value_num"),
-                value_text=str(fact_dict.get("value_text") or "")[:500] if fact_dict.get("value_text") else None,
-                unit=str(fact_dict.get("unit") or "")[:80] if fact_dict.get("unit") else None,
-                period=str(fact_dict.get("period") or "")[:80] if fact_dict.get("period") else None,
-                seniority=str(fact_dict.get("seniority") or "")[:80] if fact_dict.get("seniority") else None,
-                year=int(fact_dict["year"]) if fact_dict.get("year") else None,
-                geography=str(fact_dict.get("geography") or "")[:160],
-                source_url=next(iter(urls_to_domain.keys()), ""),
-                source_domain=domain,
-                source_tier=tier,
-                quote=str(fact_dict.get("quote") or "")[:1000],
-                retrieved_at=date.today().isoformat(),
-            )
-            facts.append(fact)
-        except (KeyError, ValueError, TypeError):
-            continue
-
-    return facts
-
-
 def validate_fact(fact: Fact, page_text: str, tavily_urls: set[str]) -> tuple[bool, list[str]]:
     """Python validation rules V1-V4, V10, V12, V13 (PRD §9).
     
@@ -878,23 +620,25 @@ def compute_demand(role: str, location: str) -> dict[str, Any]:
         return {}
 
     # Aggregate skills
-    skill_counts = {}
+    skill_counts: dict[str, int] = {}
+    generic_omitted: set[str] = set()
     total_valid = 0
     for posting in postings:
         if posting.get("validationStatus") in {"Verified active", "Expired"}:
             total_valid += 1
             for req in posting.get("requirements", []):
                 skill = str(req.get("skill") or "").strip().lower()
-                if skill and skill not in GENERIC_TERMS:
-                    skill_counts[skill] = skill_counts.get(skill, 0) + 1
+                if not skill:
+                    continue
+                if skill in GENERIC_TERMS:
+                    generic_omitted.add(skill)
+                    continue
+                skill_counts[skill] = skill_counts.get(skill, 0) + 1
 
     # Build D3 chart data
     items = []
-    generic_count = 0
+    generic_count = len(generic_omitted)
     for skill, count in sorted(skill_counts.items(), key=lambda x: -x[1])[:20]:
-        if skill in GENERIC_TERMS:
-            generic_count += 1
-            continue
         pct = round(100 * count / total_valid, 1) if total_valid else 0
         items.append(
             {

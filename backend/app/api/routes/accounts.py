@@ -8,9 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, SecretStr
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.auth import create_access_token, token_digest
+from app.core.config import get_settings
 from app.core.rate_limit import enforce_rate_limit
 from app.db.base import get_db
 from app.db.models import (
@@ -106,11 +107,6 @@ class ProfileUpdate(BaseModel):
     skills: list[ProfileSkillPatch] | None = None
 
 
-class CapstoneReviewRequest(BaseModel):
-    repoUrl: str = Field(min_length=8, max_length=700)
-    notes: str | None = Field(default=None, max_length=1000)
-
-
 @router.get("/users/{user_id}/library")
 def library(user_id: str, db: Session = Depends(get_db)):
     user = db.get(User, user_id)
@@ -155,6 +151,22 @@ def library(user_id: str, db: Session = Depends(get_db)):
         .order_by(Roadmap.updated_at.desc())
     ).all()
 
+    needed_job_ids = {rm.job_id for rm in roadmap_rows if rm.job_id} | {
+        str(j["id"]) for j in jobs if j.get("id")
+    }
+    listings_by_id = (
+        {
+            row.id: row
+            for row in db.scalars(
+                select(JobListing)
+                .where(JobListing.id.in_(needed_job_ids))
+                .options(selectinload(JobListing.requirements))
+            ).all()
+        }
+        if needed_job_ids
+        else {}
+    )
+
     roadmaps = []
     total_steps = 0
     completed_steps = 0
@@ -163,7 +175,7 @@ def library(user_id: str, db: Session = Depends(get_db)):
     proofs: list[dict[str, Any]] = []
 
     for rm in roadmap_rows:
-        job = db.get(JobListing, rm.job_id)
+        job = listings_by_id.get(rm.job_id)
         tasks = sorted(rm.tasks, key=lambda t: (t.order_index, t.id))
         rm_total = len(tasks)
         rm_done = sum(1 for t in tasks if t.status in DONE_TASK_STATUSES)
@@ -242,7 +254,7 @@ def library(user_id: str, db: Session = Depends(get_db)):
         skill_label = active_roadmap["skill"] or active_roadmap["title"]
         matched_saved = 0
         for j in jobs:
-            listing = db.get(JobListing, j["id"])
+            listing = listings_by_id.get(j["id"])
             if listing and any(
                 (r.skill_name or "").strip().lower() == skill_label.strip().lower()
                 for r in listing.requirements
@@ -285,13 +297,13 @@ def library(user_id: str, db: Session = Depends(get_db)):
     # History: 3 newest items across ExploreRun & AnalysisRun
     explore_rows = db.scalars(
         select(ExploreRun)
-        .where(ExploreRun.user_id == user_id, ExploreRun.status == "done")
+        .where(ExploreRun.user_id == user_id, ExploreRun.status.in_(["completed", "done"]))
         .order_by(ExploreRun.created_at.desc())
         .limit(3)
     ).all()
     assessment_rows = db.scalars(
         select(AnalysisRun)
-        .where(AnalysisRun.user_id == user_id, AnalysisRun.status == "done")
+        .where(AnalysisRun.user_id == user_id, AnalysisRun.status.in_(["completed", "done"]))
         .order_by(AnalysisRun.created_at.desc())
         .limit(3)
     ).all()
@@ -431,56 +443,11 @@ def update_user_profile(
     }
 
 
-@router.post("/users/{user_id}/roadmaps/{roadmap_id}/review-capstone")
-def review_capstone(
-    user_id: str,
-    roadmap_id: str,
-    payload: CapstoneReviewRequest,
-    db: Session = Depends(get_db),
-):
-    roadmap = db.get(Roadmap, roadmap_id)
-    if roadmap is None or roadmap.user_id != user_id:
-        raise HTTPException(404, "Roadmap not found.")
-
-    repo_url = payload.repoUrl.strip()
-    if not (repo_url.startswith("http://") or repo_url.startswith("https://")):
-        raise HTTPException(400, "Provide a valid http(s) repository or project URL.")
-
-    skill_name = roadmap.skill_name or "target skill"
-    tasks = sorted(roadmap.tasks, key=lambda t: (t.order_index, t.id))
-    target_task = tasks[-1] if tasks else None
-    if target_task is not None:
-        target_task.evidence_link = repo_url
-        target_task.status = "completed_evidence_linked"
-        if payload.notes:
-            target_task.note = payload.notes.strip()[:500]
-        db.commit()
-
-    is_github = "github.com/" in repo_url.lower()
-    strengths = [
-        f"Public project link attached as verifiable evidence for {skill_name}.",
-        "Capstone step marked completed with evidence link.",
-    ]
-    improvements = [
-        f"Ensure your README clearly documents problem statement, architecture, and how {skill_name} was applied.",
-        "Include setup instructions and at least one reproducible test or screenshot of the output.",
-    ]
-    if not is_github:
-        improvements.append("Consider hosting source code on GitHub so recruiters can inspect commit history.")
-
-    return {
-        "roadmapId": roadmap.id,
-        "skill": skill_name,
-        "repoUrl": repo_url,
-        "verdict": "Evidence linked & capstone checklist verified",
-        "strengths": strengths,
-        "improvements": improvements,
-    }
-
-
 @router.post("/users/{user_id}/seed-demo")
 def seed_demo_workspace(user_id: str, db: Session = Depends(get_db)):
     """Populate a clean sample workspace in SQLite so users can test every feature offline."""
+    if get_settings().environment.strip().lower() == "production":
+        raise HTTPException(404, "Not found.")
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(404, "User not found.")

@@ -116,9 +116,18 @@ async def _run_explore_graph(explore_id: str) -> None:
             logger.error(f"[explore/{explore_id}] Failed to persist error: {db_exc}")
 
     finally:
-        # Close but keep the channel so late subscribers can replay history.
+        # Close now so live streams finish cleanly, then drop after a brief
+        # replay window so finished Explore channels do not accumulate in RAM.
         if not channel.closed:
             channel.close()
+        cleanup_task = asyncio.create_task(_drop_channel_later(explore_id))
+        _EXPLORE_TASKS.add(cleanup_task)
+        cleanup_task.add_done_callback(_EXPLORE_TASKS.discard)
+
+
+async def _drop_channel_later(explore_id: str, delay_seconds: float = 120.0) -> None:
+    await asyncio.sleep(delay_seconds)
+    registry.drop(explore_id)
 
 
 class ExploreStartSchema(BaseModel):
@@ -290,7 +299,12 @@ async def create_explore(
         raise
     except Exception as e:
         logger.error(f"POST /explore error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Explore failed: {str(e)}")
+        detail = (
+            f"Explore failed: {str(e)}"
+            if get_settings().environment.strip().lower() == "development"
+            else "Explore failed due to an internal error."
+        )
+        raise HTTPException(status_code=500, detail=detail)
 
 
 @router.get("/{explore_id}/events")

@@ -8,17 +8,22 @@ import time
 
 from fastapi import HTTPException, Request, status
 
+from app.core.config import get_settings
+
 _LOCK = threading.Lock()
 _BUCKETS: dict[tuple[str, str], deque[float]] = {}
 _WINDOW_SECONDS = 60.0
+_MAX_BUCKETS = 10_000
 
 
 def client_identifier(request: Request) -> str:
     forwarded = request.headers.get("x-forwarded-for", "").strip()
     if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+        # Reverse proxies append the connecting client IP to the rightmost hop.
+        # Taking the rightmost non-empty IP avoids trivial leftmost-header spoofing.
+        parts = [part.strip() for part in forwarded.split(",") if part.strip()]
+        if parts:
+            return parts[-1]
     if request.client and request.client.host:
         return str(request.client.host)
     return "unknown"
@@ -34,15 +39,30 @@ def enforce_rate_limit(
     if limit_per_minute <= 0:
         return
 
-    client = client_identifier(request)
-    if client == "testclient":
+    forwarded = request.headers.get("x-forwarded-for", "").strip()
+    raw_host = str(request.client.host) if request.client and request.client.host else ""
+    if (
+        not forwarded
+        and raw_host == "testclient"
+        and get_settings().environment.strip().lower() != "production"
+    ):
         return
 
+    client = client_identifier(request)
     now = time.monotonic()
     cutoff = now - _WINDOW_SECONDS
     key = (bucket, client)
 
     with _LOCK:
+        if len(_BUCKETS) >= _MAX_BUCKETS:
+            stale_keys = [
+                bucket_key
+                for bucket_key, queue in _BUCKETS.items()
+                if not queue or queue[-1] <= cutoff
+            ]
+            for stale_key in stale_keys:
+                del _BUCKETS[stale_key]
+
         timestamps = _BUCKETS.setdefault(key, deque())
         while timestamps and timestamps[0] <= cutoff:
             timestamps.popleft()

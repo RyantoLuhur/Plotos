@@ -23,7 +23,6 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping
 
 import httpx
-import pandas as pd
 
 from app.core.config import get_settings
 from app.services import coverage as coverage_service
@@ -246,7 +245,7 @@ def rank_job_matches(
 def analyze_skill_demand(
     requirements_by_posting: Iterable[Iterable[Any]],
 ) -> list[dict[str, Any]]:
-    """Share of postings mentioning each skill, computed with Pandas.
+    """Share of postings mentioning each skill, computed deterministically.
 
     Skills are normalised via ``canonical_skill`` and tagged ``required`` or
     ``preferred`` based on how postings classify them.
@@ -256,9 +255,10 @@ def analyze_skill_demand(
     if total_postings == 0:
         return []
 
-    records: list[dict[str, Any]] = []
     display: dict[str, str] = {}
-    for posting_index, requirements in enumerate(groups):
+    # [listing_count, required_count, preferred_count]
+    counts: dict[str, list[int]] = {}
+    for requirements in groups:
         seen: dict[str, str] = {}
         for requirement in requirements:
             name = getattr(requirement, "skill_name", None) or (
@@ -280,38 +280,28 @@ def analyze_skill_demand(
             if key not in seen or norm_type == "required":
                 seen[key] = norm_type
         for key, norm_type in seen.items():
-            records.append(
-                {
-                    "posting": posting_index,
-                    "skill": key,
-                    "is_required": 1 if norm_type == "required" else 0,
-                    "is_preferred": 1 if norm_type == "preferred" else 0,
-                }
-            )
+            bucket = counts.setdefault(key, [0, 0, 0])
+            bucket[0] += 1
+            if norm_type == "required":
+                bucket[1] += 1
+            else:
+                bucket[2] += 1
 
-    if not records:
+    if not counts:
         return []
 
-    frame = pd.DataFrame(records)
-    grouped = frame.groupby("skill").agg(
-        listing_count=("posting", "nunique"),
-        required_count=("is_required", "sum"),
-        preferred_count=("is_preferred", "sum"),
-    )
     stats = [
         {
-            "skill": display[str(key)],
-            "listingCount": int(row["listing_count"]),
-            "demandPct": round((int(row["listing_count"]) / total_postings) * 100),
-            "requiredCount": int(row["required_count"]),
-            "preferredCount": int(row["preferred_count"]),
+            "skill": display[key],
+            "listingCount": listing_count,
+            "demandPct": round((listing_count / total_postings) * 100),
+            "requiredCount": required_count,
+            "preferredCount": preferred_count,
             "requirementType": (
-                "required"
-                if int(row["required_count"]) >= int(row["preferred_count"])
-                else "preferred"
+                "required" if required_count >= preferred_count else "preferred"
             ),
         }
-        for key, row in grouped.iterrows()
+        for key, (listing_count, required_count, preferred_count) in counts.items()
     ]
     stats.sort(key=lambda row: (-row["demandPct"], row["skill"]))
     return stats

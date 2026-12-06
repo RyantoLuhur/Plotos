@@ -59,3 +59,21 @@ def test_account_library_survives_login_and_is_private(client, monkeypatch):
     assert client.delete(bookmark, headers=other).status_code == 403
     assert client.delete(bookmark, headers=headers).status_code == 204
     assert client.get(library, headers=headers).json()["jobs"] == []
+
+    # Saved roadmap deletion returns 204 and removes it from library.
+    assert client.delete(f"/api/users/{owner}/roadmaps/{plan_id}", headers=headers).status_code == 204
+    assert client.get(library, headers=headers).json()["roadmaps"] == []
+    # Completed AnalysisRun appears in library history.
+    history = client.get(library, headers=headers).json()["history"]
+    assert any(item["id"] == run_id and item["kind"] == "assessment" for item in history)
+
+
+def test_seed_demo_blocked_in_production(client, monkeypatch):
+    settings = get_settings()
+    monkeypatch.setattr(settings, "auth_enabled", True)
+    user = client.post("/api/users", json={"name": "ProdCheck"}).json()
+    headers = {"Authorization": f"Bearer {user['accessToken']}"}
+
+    monkeypatch.setattr(settings, "environment", "production")
+    resp = client.post(f"/api/users/{user['id']}/seed-demo", headers=headers)
+    assert resp.status_code == 404

@@ -83,10 +83,11 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def enforce_user_ownership(request, call_next):
-        prefix = settings.api_prefix.rstrip("/")
+        current_settings = get_settings()
+        prefix = current_settings.api_prefix.rstrip("/")
         path = request.url.path
         if (
-            not settings.requires_auth
+            not current_settings.requires_auth
             or request.method == "OPTIONS"
             or not path.startswith(prefix + "/")
             or path == f"{prefix}/health"
@@ -153,10 +154,19 @@ def create_app() -> FastAPI:
             )
         return await call_next(request)
 
+    has_explicit_prod_origin = any(
+        "localhost" not in origin and "127.0.0.1" not in origin
+        for origin in settings.cors_origin_list
+    )
+    cors_regex = (
+        None
+        if settings.environment.strip().lower() == "production" and has_explicit_prod_origin
+        else settings.cors_origin_regex
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
-        allow_origin_regex=settings.cors_origin_regex,
+        allow_origin_regex=cors_regex,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Last-Event-ID", "X-Explore-Token"],

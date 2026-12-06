@@ -38,6 +38,7 @@ if settings.is_sqlite:
     @event.listens_for(engine, "connect")
     def _configure_sqlite(dbapi_connection: Any, _connection_record: Any) -> None:
         cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=30000")
         if not settings.database_url.rstrip("/").endswith(":memory:"):
             cursor.execute("PRAGMA journal_mode=WAL")

@@ -45,8 +45,8 @@ async def _read_pdf(file: UploadFile) -> tuple[bytes, str]:
             detail="Only PDF files are accepted.",
         )
 
-    data = await file.read()
     limit = get_settings().max_upload_bytes
+    data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -55,6 +55,11 @@ async def _read_pdf(file: UploadFile) -> tuple[bytes, str]:
     if not data:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The file is empty."
+        )
+    if not data.lstrip().startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Uploaded file is not a valid PDF document.",
         )
     return data, filename
 

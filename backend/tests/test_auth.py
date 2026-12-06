@@ -70,3 +70,66 @@ def test_public_rate_limiter_enforces_minute_window():
         enforce_rate_limit(fake_req, bucket="uploads-test", limit_per_minute=2)
     assert exc_info.value.status_code == 429
     reset_rate_limits()
+
+
+def test_rate_limiter_blocks_spoofed_testclient_and_leftmost_forwarded_ip(monkeypatch):
+    from app.core import rate_limit
+    from app.core.config import get_settings
+
+    reset_rate_limits()
+    settings = get_settings()
+    monkeypatch.setattr(settings, "environment", "development")
+
+    spoofed_testclient = SimpleNamespace(
+        headers={"x-forwarded-for": "testclient"},
+        client=SimpleNamespace(host="198.51.100.5"),
+    )
+    enforce_rate_limit(spoofed_testclient, bucket="spoof-test", limit_per_minute=1)
+    with pytest.raises(HTTPException) as exc_info:
+        enforce_rate_limit(spoofed_testclient, bucket="spoof-test", limit_per_minute=1)
+    assert exc_info.value.status_code == 429
+
+    # Rightmost hop in X-Forwarded-For is the trusted proxy-appended IP, so varying
+    # leftmost attacker values must share the same bucket.
+    req_a = SimpleNamespace(
+        headers={"x-forwarded-for": "1.1.1.1, 198.51.100.7"},
+        client=SimpleNamespace(host="10.0.0.1"),
+    )
+    req_b = SimpleNamespace(
+        headers={"x-forwarded-for": "2.2.2.2, 198.51.100.7"},
+        client=SimpleNamespace(host="10.0.0.1"),
+    )
+    enforce_rate_limit(req_a, bucket="xff-test", limit_per_minute=1)
+    with pytest.raises(HTTPException):
+        enforce_rate_limit(req_b, bucket="xff-test", limit_per_minute=1)
+
+    # Genuine ASGI testclient is exempt outside production, but enforced in production.
+    genuine_tc = SimpleNamespace(headers={}, client=SimpleNamespace(host="testclient"))
+    enforce_rate_limit(genuine_tc, bucket="prod-tc", limit_per_minute=1)
+    enforce_rate_limit(genuine_tc, bucket="prod-tc", limit_per_minute=1)
+    monkeypatch.setattr(settings, "environment", "production")
+    enforce_rate_limit(genuine_tc, bucket="prod-tc", limit_per_minute=1)
+    with pytest.raises(HTTPException):
+        enforce_rate_limit(genuine_tc, bucket="prod-tc", limit_per_minute=1)
+    assert rate_limit.client_identifier(req_b) == "198.51.100.7"
+    reset_rate_limits()
+
+
+def test_create_user_endpoint_is_rate_limited(client, monkeypatch):
+    from app.core.config import get_settings
+
+    reset_rate_limits()
+    monkeypatch.setattr(get_settings(), "public_rate_limit_per_minute", 1)
+    first = client.post(
+        "/api/users",
+        json={"name": "RL1"},
+        headers={"x-forwarded-for": "198.51.100.88"},
+    )
+    assert first.status_code == 201
+    second = client.post(
+        "/api/users",
+        json={"name": "RL2"},
+        headers={"x-forwarded-for": "198.51.100.88"},
+    )
+    assert second.status_code == 429
+    reset_rate_limits()

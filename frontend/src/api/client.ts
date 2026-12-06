@@ -85,6 +85,7 @@ export function streamSse(
   const controller = new AbortController();
   let lastEventId = "";
   let retryDelay = 300;
+  let consecutiveFailures = 0;
 
   async function connect(): Promise<void> {
     while (!controller.signal.aborted) {
@@ -100,35 +101,50 @@ export function streamSse(
         if (lastEventId) headers.set("Last-Event-ID", lastEventId);
 
         const response = await fetch(sseUrl(path), { headers, signal: controller.signal });
-        if (!response.ok) throw new Error(`SSE request failed (${response.status})`);
+        if (!response.ok) {
+          const fatal = [401, 403, 404, 410].includes(response.status);
+          const err = new Error(`SSE request failed (${response.status})`);
+          if (fatal) {
+            onError(err);
+            return;
+          }
+          throw err;
+        }
         if (!response.body) throw new Error("The browser does not support streamed responses.");
 
         retryDelay = 300;
+        consecutiveFailures = 0;
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         while (!controller.signal.aborted) {
           const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-          let boundary = buffer.indexOf("\n\n");
-          while (boundary >= 0) {
-            const frame = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
-            const parsed = parseSseFrame(frame);
-            if (parsed.id) lastEventId = parsed.id;
-            if (parsed.event === "done") {
-              onDone();
-              return;
+          if (value) {
+            buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary >= 0) {
+              const frame = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              const parsed = parseSseFrame(frame);
+              if (parsed.id) lastEventId = parsed.id;
+              if (parsed.event === "done") {
+                onDone();
+                return;
+              }
+              if (parsed.event === "progress") onProgress(parsed);
+              boundary = buffer.indexOf("\n\n");
             }
-            if (parsed.event === "progress") onProgress(parsed);
-            boundary = buffer.indexOf("\n\n");
+          }
+          if (done) {
+            throw new Error("SSE stream closed unexpectedly.");
           }
         }
       } catch (cause) {
         if (controller.signal.aborted) return;
+        consecutiveFailures += 1;
         const error = cause instanceof Error ? cause : new Error(String(cause));
         onError(error);
+        if (consecutiveFailures >= 6) return;
       }
       await new Promise<void>((resolve) => window.setTimeout(resolve, retryDelay));
       retryDelay = Math.min(retryDelay * 2, 5000);

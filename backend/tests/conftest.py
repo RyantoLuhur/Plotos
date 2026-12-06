@@ -8,6 +8,10 @@ os.environ["PLOTOS_RUNTIME_DATA_DIR"] = str(_TMP_DIR / "runtime")
 os.environ["PLOTOS_PIPELINE_STAGE_DELAY"] = "0"
 os.environ["PLOTOS_ALLOW_DEMO_FIXTURE"] = "true"
 os.environ["PLOTOS_SERPAPI_API_KEY"] = ""
+os.environ["PLOTOS_SEARCH_API_KEY"] = ""
+os.environ["PLOTOS_LINK_SEARCH_API_KEY"] = ""
+os.environ["PLOTOS_LLM_PROVIDER"] = "none"
+os.environ["PLOTOS_LLM_API_KEY"] = ""
 
 os.environ["PLOTOS_AUTH_ENABLED"] = "false"
 
