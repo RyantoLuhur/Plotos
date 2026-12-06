@@ -586,6 +586,23 @@ export interface ReassessSummary {
   searchedAt?: string;
 }
 
+export type LearnerGoal = "pass_interview" | "portfolio" | "close_gap" | "exploring";
+export type LearningStyle = "video" | "docs" | "hands_on" | "interactive";
+
+export interface LearnerContext {
+  goal?: LearnerGoal | null;
+  learningStyle?: LearningStyle[];
+  hoursPerWeek?: number | null;
+  targetDate?: string | null;
+  freeOnly?: boolean;
+  focusNote?: string;
+}
+
+export interface LearnerPreferences {
+  learningStyle: LearningStyle[];
+  freeOnly: boolean;
+}
+
 export interface RoadmapLink {
   id?: string;
   title: string;
@@ -660,5 +677,6 @@ export interface SkillRoadmapState {
   warnings?: string[];
   steps: RoadmapStepItem[];
   capstoneReview?: Record<string, unknown> | null;
+  learnerContext?: LearnerContext | null;
   rawDraft?: Record<string, unknown>;
 }

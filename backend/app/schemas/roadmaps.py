@@ -1,9 +1,23 @@
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
 from app.schemas.common import CamelModel
+
+LearnerGoal = Literal["pass_interview", "portfolio", "close_gap", "exploring"]
+LearningStyle = Literal["video", "docs", "hands_on", "interactive"]
+
+
+class LearnerContext(CamelModel):
+    """Optional answers from the Roadmap Intake Sheet (PRD v7.1 §7.6.3)."""
+
+    goal: LearnerGoal | None = None
+    learning_style: list[LearningStyle] = Field(default_factory=list, max_length=2)
+    hours_per_week: float | None = Field(default=None, gt=0, le=80)
+    target_date: str | None = None
+    free_only: bool = True
+    focus_note: str = Field(default="", max_length=140)
 
 
 class RoadmapCreate(CamelModel):
@@ -17,6 +31,7 @@ class SkillRoadmapGenerate(CamelModel):
     skill_name: str = Field(min_length=1, max_length=120)
     hours_per_week: float | None = Field(default=None, gt=0, le=80)
     target_date: str | None = None
+    learner_context: LearnerContext | None = None
 
 
 class SkillRoadmapLinkDraft(CamelModel):
@@ -77,6 +92,7 @@ class SkillRoadmapDraft(CamelModel):
     source: str = "template"
     saved: bool = False
     existing_roadmap_id: str | None = None
+    learner_context: LearnerContext | None = None
 
 
 class SkillRoadmapSave(CamelModel):
@@ -85,6 +101,9 @@ class SkillRoadmapSave(CamelModel):
     replace: bool = False
     hours_per_week: float | None = Field(default=None, gt=0, le=80)
     target_date: str | None = None
+    learner_context: LearnerContext | None = None
+    replace_roadmap_id: str | None = None
+    allow_similar: bool = False
 
 
 class LearningLinkRead(CamelModel):
@@ -152,6 +171,7 @@ class RoadmapRead(CamelModel):
     created_at: datetime
     capstone_review: dict[str, Any] | None = None
     tasks: list[RoadmapTaskRead] = Field(default_factory=list)
+    learner_context: LearnerContext | None = None
 
 
 class RoadmapCreated(CamelModel):

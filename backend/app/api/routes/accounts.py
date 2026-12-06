@@ -352,6 +352,8 @@ def library(user_id: str, db: Session = Depends(get_db)):
         },
         "nextStep": next_step,
         "history": history_items[:3],
+        "learnerPreferences": user.learner_preferences_json
+        or {"learningStyle": [], "freeOnly": True},
     }
 
 

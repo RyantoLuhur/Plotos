@@ -9,3 +9,7 @@ e2e-report
 test-results
 \playwright-report
 \plotos-video
+.archify
+\demo_pic
+\dist
+\video

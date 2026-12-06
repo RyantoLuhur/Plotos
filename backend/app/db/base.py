@@ -66,6 +66,7 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "users": [
         ("location_preference", "VARCHAR(160)"),
         ("auth_token_hash", "VARCHAR(64)"),
+        ("learner_preferences_json", "JSON"),
     ],
     "job_matches": [
         ("saved", "BOOLEAN NOT NULL DEFAULT FALSE"),
@@ -84,6 +85,7 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("estimate_source", "VARCHAR(32) NOT NULL DEFAULT 'llm_estimate'"),
         ("phase_data", "JSON NOT NULL DEFAULT '[]'"),
         ("capstone_review_json", "JSON"),
+        ("learner_context_json", "JSON"),
     ],
     "roadmap_tasks": [
         ("topic", "TEXT NOT NULL DEFAULT ''"),

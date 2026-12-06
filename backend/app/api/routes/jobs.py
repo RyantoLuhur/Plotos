@@ -60,6 +60,11 @@ def generate_skill_roadmap(job_id: str, payload: SkillRoadmapGenerate) -> SkillR
             payload.skill_name,
             hours_per_week=payload.hours_per_week,
             target_date=payload.target_date,
+            learner_context=(
+                payload.learner_context.model_dump(by_alias=True)
+                if payload.learner_context is not None
+                else None
+            ),
         )
     except skill_roadmap.RoadmapScopeError as exc:
         raise HTTPException(
@@ -97,6 +102,16 @@ def save_skill_roadmap(job_id: str, payload: SkillRoadmapSave) -> RoadmapCreated
             detail={
                 "message": "A saved roadmap already exists for this skill.",
                 "roadmapId": exc.roadmap_id,
+            },
+        ) from exc
+    except skill_roadmap.RoadmapSimilar as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "similar_roadmap",
+                "message": "A similar saved roadmap already exists.",
+                "reason": exc.reason,
+                "roadmap": exc.roadmap,
             },
         ) from exc
     except skill_roadmap.RoadmapScopeError as exc:

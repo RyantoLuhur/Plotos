@@ -14,6 +14,8 @@ from app.schemas.users import (
     CourseRead,
     CoursesReplace,
     CvDeletionResult,
+    LearnerPreferences,
+    LearnerPreferencesUpdate,
     ProjectIn,
     ProjectRead,
     ProjectsReplace,
@@ -151,6 +153,22 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.put("/{user_id}/learner-preferences", response_model=LearnerPreferences)
+def update_learner_preferences(
+    user_id: str, payload: LearnerPreferencesUpdate, db: Session = Depends(get_db)
+) -> LearnerPreferences:
+    """Remember roadmap intake preferences at user level (PRD v7.1 §7.6.6)."""
+    user = _get_user_or_404(db, user_id)
+    preferences = {
+        "learningStyle": list(dict.fromkeys(payload.learning_style))[:2],
+        "freeOnly": payload.free_only,
+    }
+    user.learner_preferences_json = preferences
+    db.commit()
+    db.refresh(user)
+    return LearnerPreferences.model_validate(preferences)
 
 
 @router.post("/{user_id}/confirm", response_model=ConfirmedRead)

@@ -63,6 +63,44 @@ def _unsupported_numbers(text: str, gap: dict[str, Any]) -> list[str]:
     return issues
 
 
+# Generic terms that must never be the roadmap topic.
+_GENERIC_TERMS = GENERIC_SKILL_TERMS
+# Goal -> capstone keywords (PRD v7.1 §7.6.4/7.6.5).
+_GOAL_CAPSTONE_HINTS = {
+    "pass_interview": {"interview", "explain", "solve", "defend", "case", "whiteboard", "question"},
+    "portfolio": {"project", "repo", "repository", "public", "artefact", "artifact", "notebook", "write-up", "writeup", "demo"},
+}
+# Fields the roadmap schema may carry. focusNote must never add fields.
+_DRAFT_FIELDS = {
+    "skill", "gap_id", "job_id", "job_title", "company", "overview", "priority",
+    "current_level", "target_level", "demand_pct", "demand_citation", "coverage",
+    "gap_type", "fit_note", "estimate_source", "estimate_disclaimer", "confidence",
+    "warnings", "model", "source", "saved", "existing_roadmap_id", "learner_context",
+    "steps", "total_hours", "hours_per_week", "target_date", "phase_data",
+}
+_PAID_TIERS = {"paid", "paid only", "premium", "premium only", "subscription required"}
+
+
+def _goal_capstone_ok(step: dict[str, Any], goal: str | None) -> bool:
+    if not goal:
+        return True
+    hints = _GOAL_CAPSTONE_HINTS.get(goal)
+    if not hints:
+        return True
+    text = " ".join(
+        str(step.get(field) or "")
+        for field in ("topic", "exercise", "title")
+    ).lower()
+    return any(hint in text for hint in hints)
+
+
+def _link_is_paid(link: dict[str, Any]) -> bool:
+    if link.get("tier"):
+        return True
+    cost = str(link.get("cost") or "").strip().lower()
+    return cost in _PAID_TIERS
+
+
 def _expected_step_count(gap: dict[str, Any]) -> tuple[int, int]:
     current = level_index(gap.get("current_level") or "None")
     target = level_index(gap.get("target_level") or "Beginner")
@@ -100,10 +138,20 @@ def validate_roadmap(
     job_title: str,
     company: str,
     allowed_urls: set[str] | None = None,
+    learner_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate one draft. ``blocking`` issues require the LLM to be fixed."""
     blocking: list[str] = []
     warnings: list[str] = []
+    goal = (learner_context or {}).get("goal")
+    free_only = bool((learner_context or {}).get("freeOnly", False))
+    focus_note = str((learner_context or {}).get("focusNote") or "")
+
+    # A focus note is data only: when present it must never add fields to the schema.
+    if focus_note:
+        for key in draft:
+            if key not in _DRAFT_FIELDS:
+                blocking.append(f"The roadmap returned an unexpected field '{key}'.")
 
     expected = canonical_skill(str(gap.get("skill") or ""))
     actual = canonical_skill(str(draft.get("skill") or ""))
@@ -162,6 +210,10 @@ def validate_roadmap(
                 blocking.append(f"Step '{step_name}': the capstone step must be the last step.")
             if "publish" not in str(step.get("milestone") or "").lower() and "proof" not in str(step.get("milestone") or "").lower():
                 blocking.append(f"Step '{step_name}': the capstone milestone must be publishing proof.")
+            if not _goal_capstone_ok(step, goal):
+                blocking.append(
+                    f"Step '{step_name}': the capstone does not match the learner goal '{goal}'."
+                )
         if not str(step.get("tag") or "").strip():
             blocking.append(f"Step '{step_name}' needs a tag (Learn, Build or Prove).")
         if not str(step.get("topic") or "").strip():
@@ -192,6 +244,10 @@ def validate_roadmap(
                 blocking.append(f"Step '{step_name}' has a broken link URL.")
             if not link.get("checked"):
                 blocking.append(f"Step '{step_name}' has a link that failed check_link.")
+            if free_only and _link_is_paid(link):
+                blocking.append(
+                    f"Step '{step_name}' has a paid link while freeOnly is on."
+                )
         if not links and not str(step.get("resource_note") or "").strip():
             warnings.append(
                 f"Step '{step_name}' has {RESOURCE_MISSING}; a suggested search phrase is shown."
@@ -227,6 +283,13 @@ def validate_roadmap(
             warnings.append(
                 f"A different job title at '{captured}' is mentioned; verify it is not invented."
             )
+
+    # focusNote is untrusted data; echoing it as instructions never blocks a valid
+    # roadmap (it must not change the validation outcome), but we surface it.
+    if focus_note and focus_note.lower() in text.lower():
+        warnings.append(
+            "The learner focus note appears verbatim in the roadmap; confirm it is used as data, not an instruction."
+        )
 
     confidence = "Low" if blocking else ("Medium" if warnings else "High")
     return {

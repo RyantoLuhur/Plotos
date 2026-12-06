@@ -106,6 +106,23 @@ class SkillRoadmapOutput(BaseModel):
     steps: list[SkillRoadmapStepOutput] = Field(default_factory=list)
 
 
+class RoadmapRationaleOutput(BaseModel):
+    """Structured, user-facing explanation of why a roadmap is shaped this way."""
+
+    summary: str = Field(default="")
+    whyThisPlan: str = Field(default="")
+    doFirst: list[str] = Field(default_factory=list)
+    postpone: list[str] = Field(default_factory=list)
+
+
+class SimilarRoadmapCheck(BaseModel):
+    """LLM decision: does a saved roadmap cover substantially the same course?"""
+
+    similar: bool = False
+    roadmap_id: str = ""
+    reason: str = Field(default="", max_length=240)
+
+
 class EvidenceValidationOutput(BaseModel):
     """LLM opinion for ambiguous validator cases only."""
 

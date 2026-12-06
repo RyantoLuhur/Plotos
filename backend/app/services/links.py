@@ -38,6 +38,8 @@ def find_learning_links(
     level: str | None = None,
     topic: str | None = None,
     limit: int = 5,
+    free_only: bool = False,
+    learning_styles: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to five relevant Tavily links for one roadmap node.
 
@@ -46,18 +48,24 @@ def find_learning_links(
     """
     limit = max(1, min(int(limit or 5), 5))
     settings = get_settings()
-    query = build_link_query(skill, level=level, topic=topic)
-    key = _link_cache_key(settings, query, limit)
+    styles = [s for s in (learning_styles or []) if s in _STYLE_HINTS]
+    query = build_link_query(skill, level=level, topic=topic, learning_styles=styles)
+    key = _link_cache_key(settings, query, limit, free_only=free_only)
 
     cached = _read_link_cache(key, settings.link_cache_ttl_minutes)
     if cached and cached.get("links"):
-        return [
+        links = [
             _public(link, checked_date=str(link.get("lastChecked") or ""))
             for link in cached["links"]
             if link.get("checked")
-        ][:limit]
+        ]
+        if free_only:
+            links = [link for link in links if not _is_paid(link)]
+        return links[:limit]
 
     live = _live_links(settings, query, limit)
+    if free_only and live:
+        live = [link for link in live if not _is_paid(link)]
     ranked = _rank_links(live, skill, topic=topic, level=level) if live else []
     selected = ranked[:limit]
     # Never hand the Coach a URL that is not a valid http(s) URL.
@@ -77,7 +85,12 @@ def suggested_search(skill: str) -> str:
     return f"{skill} beginner tutorial free official documentation"
 
 
-def build_link_query(skill: str, level: str | None = None, topic: str | None = None) -> str:
+def build_link_query(
+    skill: str,
+    level: str | None = None,
+    topic: str | None = None,
+    learning_styles: list[str] | None = None,
+) -> str:
     """A single search phrase for Tavily."""
     parts: list[str] = []
     topic_text = str(topic or "").strip()
@@ -91,11 +104,17 @@ def build_link_query(skill: str, level: str | None = None, topic: str | None = N
             parts.append(skill_text)
     if level and str(level).strip().lower() not in {"none", "unknown"}:
         parts.append(str(level).strip())
+    for style in learning_styles or []:
+        hint = _STYLE_HINTS.get(style)
+        if hint:
+            parts.append(hint)
     parts.append("tutorial")
     return " ".join(parts)
 
 
-def _link_cache_key(settings: Settings, query: str, limit: int) -> str:
+def _link_cache_key(
+    settings: Settings, query: str, limit: int, *, free_only: bool = False
+) -> str:
     if settings.link_search_api_key or settings.search_api_key:
         web = "tavily"
     else:
@@ -106,9 +125,30 @@ def _link_cache_key(settings: Settings, query: str, limit: int) -> str:
             query.lower(),
             str(limit),
             web,
+            "free" if free_only else "any",
         ]
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def _is_paid(link: dict[str, Any]) -> bool:
+    """Best-effort paid detection for the freeOnly filter (PRD v7.1 §7.6.8).
+
+    Tavily marks live results as free; we only drop links that explicitly carry
+    a paid tier/cost flag so freeOnly never removes genuinely free resources.
+    """
+    if link.get("tier"):
+        return True
+    cost = str(link.get("cost") or "").strip().lower()
+    return cost in {"paid", "paid only", "premium", "premium only", "subscription required"}
+
+
+_STYLE_HINTS = {
+    "video": "video tutorial",
+    "docs": "official documentation",
+    "hands_on": "hands-on project",
+    "interactive": "interactive course",
+}
 
 
 def _read_link_cache(key: str, ttl_minutes: int) -> dict[str, Any] | None:

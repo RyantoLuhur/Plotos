@@ -65,6 +65,8 @@ class User(TimestampMixin, Base):
     curriculum_confirmed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    # User-level roadmap preferences (learning_style[], free_only). Per PRD v7.1.
+    learner_preferences_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     skills: Mapped[list[UserSkill]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
@@ -75,6 +77,10 @@ class User(TimestampMixin, Base):
     courses: Mapped[list[Course]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
+
+    @property
+    def learner_preferences(self) -> dict[str, Any] | None:
+        return self.learner_preferences_json
 
 
 class Account(Base):
@@ -375,10 +381,16 @@ class Roadmap(TimestampMixin, Base):
     )
     phase_data: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
     capstone_review_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Per-roadmap learner context (goal, learningStyle, hours, targetDate, focusNote, freeOnly).
+    learner_context_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     tasks: Mapped[list[RoadmapTask]] = relationship(
         back_populates="roadmap", cascade="all, delete-orphan", lazy="selectin"
     )
+
+    @property
+    def learner_context(self) -> dict[str, Any] | None:
+        return self.learner_context_json
 
 
 class RoadmapTask(TimestampMixin, Base):

@@ -104,6 +104,21 @@ class CourseRead(CamelModel):
     source_page: str | None = None
 
 
+LearningStylePref = Literal["video", "docs", "hands_on", "interactive"]
+
+
+class LearnerPreferences(CamelModel):
+    """User-level roadmap preferences remembered across roadmaps (PRD v7.1)."""
+
+    learning_style: list[LearningStylePref] = Field(default_factory=list)
+    free_only: bool = True
+
+
+class LearnerPreferencesUpdate(CamelModel):
+    learning_style: list[LearningStylePref] = Field(default_factory=list, max_length=2)
+    free_only: bool = True
+
+
 class UserRead(CamelModel):
     id: str
     name: str
@@ -122,6 +137,7 @@ class UserRead(CamelModel):
     skills: list[SkillRead] = Field(default_factory=list)
     projects: list[ProjectRead] = Field(default_factory=list)
     courses: list[CourseRead] = Field(default_factory=list)
+    learner_preferences: LearnerPreferences | None = None
 
 
 class UserSessionRead(UserRead):

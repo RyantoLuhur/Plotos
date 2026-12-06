@@ -1113,6 +1113,7 @@ def get_roadmap(roadmap_id: str) -> dict[str, Any] | None:
                       if isinstance(step, dict) and "est_hours" in step and "title" in step],
             "created_at": roadmap.created_at,
             "capstone_review": roadmap.capstone_review_json,
+            "learner_context": roadmap.learner_context_json,
             "tasks": [
                 {
                     "id": task.id,

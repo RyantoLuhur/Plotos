@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type ApiError } from "../api/client";
 import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/CapstoneReviewModal";
 import { DuolingoSkillTree } from "../components/DuolingoSkillTree";
+import { RoadmapIntakeSheet } from "../components/RoadmapIntakeSheet";
 import { StatusBadge } from "../components/StatusBadge";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
   INITIAL_RANKED_JOBS,
   type JobPostingItem,
+  type LearnerContext,
+  type LearnerPreferences,
   type RoadmapLink,
   type RoadmapStepItem,
   type SkillRoadmapState,
@@ -118,6 +121,7 @@ function mapDraftToState(raw: Record<string, unknown>): SkillRoadmapState {
     warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : [],
     steps,
     capstoneReview: (raw.capstoneReview as Record<string, unknown> | null | undefined) ?? null,
+    learnerContext: (raw.learnerContext as LearnerContext | null | undefined) ?? null,
     rawDraft: raw,
   };
 }
@@ -186,6 +190,7 @@ function mapSavedToState(raw: Record<string, unknown>): SkillRoadmapState {
     source: raw.model ? "llm" : "template",
     steps,
     capstoneReview: (raw.capstoneReview as Record<string, unknown> | null | undefined) ?? null,
+    learnerContext: (raw.learnerContext as LearnerContext | null | undefined) ?? null,
     rawDraft: raw,
   };
 }
@@ -382,10 +387,68 @@ export function RoadmapPage({
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [modalBusy, setModalBusy] = useState(false);
   const modalRef = useRef<HTMLDivElement | null>(null);
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeInitial, setIntakeInitial] = useState<LearnerContext | null>(null);
+  const [preferences, setPreferences] = useState<LearnerPreferences | null>(null);
+  const [showRationaleMore, setShowRationaleMore] = useState(false);
+  const [similarConflict, setSimilarConflict] = useState<{
+    roadmap: { roadmapId: string; skill: string; jobTitle: string; company: string };
+    reason: string;
+  } | null>(null);
+  const lastContextRef = useRef<LearnerContext | null>(null);
+
+  useEffect(() => {
+    if (!liveMode) return;
+    const userId = localStorage.getItem("plotos:userId");
+    if (!userId) return;
+    let cancelled = false;
+    void api<{ learnerPreferences?: LearnerPreferences }>(`/users/${userId}/library`)
+      .then((result) => {
+        if (!cancelled) setPreferences(result.learnerPreferences ?? null);
+      })
+      .catch(() => {
+        // Preferences are optional; the intake still works with its defaults.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode]);
 
   const activeTask = useMemo(
     () => roadmap?.steps.find((t) => t.id === activeTaskId) ?? null,
     [roadmap, activeTaskId],
+  );
+
+  const rememberPreferences = useCallback((context: LearnerContext | null) => {
+    if (!context) return;
+    const userId = localStorage.getItem("plotos:userId");
+    if (!liveMode || !userId) return;
+    if (!context.learningStyle?.length && context.freeOnly === undefined) return;
+    void api(`/users/${userId}/learner-preferences`, {
+      method: "PUT",
+      body: JSON.stringify({
+        learningStyle: context.learningStyle ?? [],
+        freeOnly: context.freeOnly ?? true,
+      }),
+    }).catch(() => {
+      // Remembering preferences is best-effort and never blocks generation.
+    });
+  }, [liveMode]);
+
+  const requestDraft = useCallback(
+    async (context: LearnerContext | null) => {
+      const body: Record<string, unknown> = { skillName: activeSkillName };
+      if (context) {
+        body.learnerContext = context;
+        if (context.hoursPerWeek != null) body.hoursPerWeek = context.hoursPerWeek;
+        if (context.targetDate) body.targetDate = context.targetDate;
+      }
+      return api<Record<string, unknown>>(
+        `/jobs/${encodeURIComponent(activeJobId)}/roadmap`,
+        { method: "POST", body: JSON.stringify(body) },
+      );
+    },
+    [activeJobId, activeSkillName],
   );
 
   const loadOrGenerate = useCallback(async () => {
@@ -417,40 +480,67 @@ export function RoadmapPage({
         const mapped = mapSavedToState(saved);
         setRoadmap(mapped);
         setSavedBackup(mapped);
+        lastContextRef.current = mapped.learnerContext ?? null;
+        setIntakeOpen(false);
         if (mapped.hoursPerWeek) setHoursPerWeek(String(mapped.hoursPerWeek));
         if (mapped.targetDate) setTargetDate(mapped.targetDate);
       } else {
-        const draft = await api<Record<string, unknown>>(
-          `/jobs/${encodeURIComponent(activeJobId)}/roadmap`,
-          { method: "POST", body: JSON.stringify({ skillName: activeSkillName }) },
-        );
-        setRoadmap(mapDraftToState(draft));
+        // No saved roadmap: ask the optional intake before generating (PRD v7.1 §7.6.1).
+        setRoadmap(null);
         setSavedBackup(null);
+        setIntakeInitial(lastContextRef.current);
+        setIntakeOpen(true);
       }
     } catch (reason) {
       const apiErr = reason as ApiError;
-      if (apiErr.status !== 404) {
-        setError(apiErr.message);
-        setLoading(false);
-        return;
-      }
-      try {
-        const draft = await api<Record<string, unknown>>(
-          `/jobs/${encodeURIComponent(activeJobId)}/roadmap`,
-          {
-            method: "POST",
-            body: JSON.stringify({ skillName: activeSkillName }),
-          },
-        );
-        setRoadmap(mapDraftToState(draft));
+      if (apiErr.status === 404) {
+        setRoadmap(null);
         setSavedBackup(null);
-      } catch (genErr) {
-        setError((genErr as Error).message);
+        setIntakeInitial(lastContextRef.current);
+        setIntakeOpen(true);
+      } else {
+        setError(apiErr.message);
       }
     } finally {
       setLoading(false);
     }
   }, [activeJobId, activeSkillName, activeKey, liveMode, effectiveJobTitle, effectiveCompany, libraryRoadmapId, jobId, skillName]);
+
+  const generateWithIntake = useCallback(
+    async (context: LearnerContext | null) => {
+      setBusy(true);
+      setLoading(true);
+      setError("");
+      setNotice("");
+      setConfirmReplace(false);
+      setSimilarConflict(null);
+      setIntakeOpen(false);
+      setRoadmap(null);
+      try {
+        const draft = await requestDraft(context);
+        const mapped = mapDraftToState(draft);
+        setRoadmap(mapped);
+        lastContextRef.current = context;
+        if (context?.hoursPerWeek != null) setHoursPerWeek(String(context.hoursPerWeek));
+        if (context?.targetDate) setTargetDate(context.targetDate);
+        rememberPreferences(context);
+        if (!context) {
+          setNotice("Skipped the intake; generated the standard roadmap.");
+        } else {
+          setNotice("Generated a roadmap from your intake answers. Save it to keep it.");
+        }
+      } catch (reason) {
+        setError((reason as Error).message);
+        // Reopen the sheet so the learner can adjust and retry.
+        setIntakeInitial(context);
+        setIntakeOpen(true);
+      } finally {
+        setBusy(false);
+        setLoading(false);
+      }
+    },
+    [requestDraft, rememberPreferences],
+  );
 
   useEffect(() => {
     void loadOrGenerate();
@@ -485,21 +575,12 @@ export function RoadmapPage({
     setError("");
     setNotice("");
     setConfirmReplace(false);
+    setSimilarConflict(null);
     if (roadmap?.saved) setSavedBackup(roadmap);
     setRoadmap(null);
     try {
-      const parsedHours = hoursPerWeek.trim() ? Number(hoursPerWeek) : undefined;
-      const draft = await api<Record<string, unknown>>(
-        `/jobs/${encodeURIComponent(activeJobId)}/roadmap`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            skillName: activeSkillName,
-            hoursPerWeek: parsedHours && parsedHours > 0 ? parsedHours : undefined,
-            targetDate: targetDate.trim() || undefined,
-          }),
-        },
-      );
+      const context = lastContextRef.current ?? roadmap?.learnerContext ?? null;
+      const draft = await requestDraft(context);
       setRoadmap(mapDraftToState(draft));
       setNotice("Generated a new draft. Your saved roadmap stays unchanged until you save.");
     } catch (reason) {
@@ -510,7 +591,16 @@ export function RoadmapPage({
     }
   };
 
-  const saveDraft = async (replace = false) => {
+  const changeIntakeAnswers = () => {
+    setIntakeInitial(lastContextRef.current ?? roadmap?.learnerContext ?? null);
+    setError("");
+    setIntakeOpen(true);
+  };
+
+  const saveDraft = async (
+    replace = false,
+    options?: { replaceRoadmapId?: string; allowSimilar?: boolean },
+  ) => {
     if (!roadmap) return;
     if (!liveMode) {
       const savedDemo = { ...roadmap, saved: true, id: `demo-saved-${activeKey}` };
@@ -528,6 +618,7 @@ export function RoadmapPage({
     setNotice("");
     try {
       const parsedHours = hoursPerWeek.trim() ? Number(hoursPerWeek) : undefined;
+      const context = roadmap.learnerContext ?? lastContextRef.current ?? null;
       await api(`/jobs/${encodeURIComponent(activeJobId)}/roadmap/save`, {
         method: "POST",
         body: JSON.stringify({
@@ -536,6 +627,9 @@ export function RoadmapPage({
           replace,
           hoursPerWeek: parsedHours && parsedHours > 0 ? parsedHours : undefined,
           targetDate: targetDate.trim() || undefined,
+          learnerContext: context ?? undefined,
+          replaceRoadmapId: options?.replaceRoadmapId,
+          allowSimilar: options?.allowSimilar ?? false,
         }),
       });
       const saved = await api<Record<string, unknown> | null>(
@@ -546,10 +640,27 @@ export function RoadmapPage({
       setRoadmap(mapped);
       setSavedBackup(mapped);
       setConfirmReplace(false);
+      setSimilarConflict(null);
       setNotice("Roadmap saved to your profile.");
     } catch (reason) {
       const apiErr = reason as ApiError;
-      if (apiErr.status === 409 && !replace) {
+      const detail =
+        apiErr.detail && typeof apiErr.detail === "object"
+          ? (apiErr.detail as Record<string, unknown>)
+          : null;
+      if (apiErr.status === 409 && detail?.code === "similar_roadmap") {
+        const conflict = detail.roadmap as
+          | { roadmapId: string; skill: string; jobTitle: string; company: string }
+          | undefined;
+        if (conflict) {
+          setSimilarConflict({
+            roadmap: conflict,
+            reason: String(detail.reason ?? ""),
+          });
+        } else {
+          setError(apiErr.message);
+        }
+      } else if (apiErr.status === 409 && !replace) {
         setConfirmReplace(true);
       } else {
         setError(apiErr.message);
@@ -700,6 +811,16 @@ export function RoadmapPage({
     () => Boolean(roadmap?.steps.some((t) => t.status === "completed_evidence_linked")),
     [roadmap],
   );
+
+  const rationaleText = (roadmap?.changeNote || roadmap?.fitNote || "").trim();
+  const rationaleLines = rationaleText ? rationaleText.split("\n") : [];
+  const rationaleCanExpand =
+    rationaleLines.length > 1 || rationaleText.length > 160;
+  const rationaleCollapsed = rationaleLines[0] ?? "";
+
+  useEffect(() => {
+    setShowRationaleMore(false);
+  }, [roadmap?.id, roadmap?.changeNote, roadmap?.fitNote]);
 
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-warm-fog)" }}>
@@ -936,6 +1057,65 @@ export function RoadmapPage({
                 </div>
               )}
 
+              {similarConflict && (
+                <div
+                  className="rounded-[12px] border px-4 py-3 space-y-2.5"
+                  style={{
+                    backgroundColor: "var(--color-ember-50)",
+                    borderColor: "var(--color-ember-100)",
+                  }}
+                >
+                  <div>
+                    <p className="text-xs font-semibold" style={{ color: "var(--color-ember)" }}>
+                      Similar roadmap found
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                      You already saved <strong style={{ color: "var(--color-ink)" }}>{similarConflict.roadmap.skill}</strong>
+                      {similarConflict.roadmap.jobTitle
+                        ? ` for ${similarConflict.roadmap.jobTitle}${similarConflict.roadmap.company ? ` · ${similarConflict.roadmap.company}` : ""}`
+                        : ""}.
+                      {similarConflict.reason ? ` ${similarConflict.reason}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void saveDraft(false, {
+                          replaceRoadmapId: similarConflict.roadmap.roadmapId,
+                        })
+                      }
+                      className="rounded-[10px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                      style={{ backgroundColor: "var(--color-ember)", color: "var(--color-on-action)" }}
+                    >
+                      Overwrite existing
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void saveDraft(false, { allowSimilar: true })}
+                      className="rounded-[10px] border px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
+                      style={{
+                        backgroundColor: "var(--color-paper)",
+                        borderColor: "var(--color-mist)",
+                        color: "var(--color-ink)",
+                      }}
+                    >
+                      Keep both
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSimilarConflict(null)}
+                      className="px-2 py-1.5 text-xs font-medium cursor-pointer"
+                      style={{ color: "var(--color-graphite)" }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {/* Unified Summary & View Control Bar */}
               <section
                 className="rounded-[12px] border px-5 py-3.5 space-y-3"
@@ -970,6 +1150,16 @@ export function RoadmapPage({
                           style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)", color: "var(--color-ink)" }}
                         >
                           Regenerate
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={changeIntakeAnswers}
+                          title="Reopen the intake with your last answers"
+                          className="rounded-[10px] px-2 py-1.5 text-xs font-medium cursor-pointer hover:underline underline-offset-2"
+                          style={{ color: "var(--color-ember)" }}
+                        >
+                          Change my answers
                         </button>
                         <button
                           type="button"
@@ -1070,14 +1260,53 @@ export function RoadmapPage({
                       >
                         Recalculate fit
                       </button>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={changeIntakeAnswers}
+                        title="Reopen the intake with your last answers"
+                        className="px-1 py-2 text-xs font-medium cursor-pointer hover:underline underline-offset-2"
+                        style={{ color: "var(--color-ember)" }}
+                      >
+                        Change my answers
+                      </button>
                     </div>
                   </div>
                 )}
 
-                {(roadmap.changeNote || roadmap.fitNote) && (
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                    {roadmap.changeNote || roadmap.fitNote}
-                  </p>
+                {rationaleText && (
+                  <div
+                    className="rounded-[10px] border px-3.5 py-3 space-y-1.5"
+                    style={{
+                      backgroundColor: "var(--color-canvas)",
+                      borderColor: "var(--color-mist)",
+                    }}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <p
+                        className="text-xs leading-relaxed whitespace-pre-line"
+                        style={{ color: "var(--color-graphite)" }}
+                      >
+                        {showRationaleMore ? rationaleText : rationaleCollapsed}
+                      </p>
+                      {rationaleCanExpand && (
+                        <button
+                          type="button"
+                          onClick={() => setShowRationaleMore((value) => !value)}
+                          className="shrink-0 text-[11px] font-semibold cursor-pointer hover:underline underline-offset-2"
+                          style={{ color: "var(--color-ember)" }}
+                          aria-expanded={showRationaleMore}
+                        >
+                          {showRationaleMore ? "Show less" : "View more"}
+                        </button>
+                      )}
+                    </div>
+                    {showRationaleMore && (
+                      <p className="text-[10px]" style={{ color: "var(--color-steel)" }}>
+                        Why this plan: generated from your goal, time and the computed skill gap.
+                      </p>
+                    )}
+                  </div>
                 )}
                 {prerequisiteWarning && (
                   <p
@@ -1432,6 +1661,20 @@ export function RoadmapPage({
           }}
         />
       )}
+
+      <RoadmapIntakeSheet
+        open={intakeOpen}
+        skillName={activeSkillName}
+        jobTitle={effectiveJobTitle}
+        currentLevel={roadmap?.currentLevel ?? "None"}
+        targetLevel={roadmap?.targetLevel ?? "Intermediate"}
+        initial={intakeInitial}
+        preferences={preferences}
+        busy={busy}
+        error={intakeOpen ? error : ""}
+        onSkip={() => void generateWithIntake(null)}
+        onGenerate={(context) => void generateWithIntake(context)}
+      />
     </div>
   );
 }
