@@ -390,6 +390,26 @@ def map_google_job(
     evidence = classify_evidence(description, highlights, [], min_desc_chars=min_desc_chars)
     via = re.sub(r"^via\s+", "", str(item.get("via") or "").strip(), flags=re.IGNORECASE) or None
 
+    employment_type = str(detected.get("schedule_type") or "").strip()[:60] or None
+    if not employment_type:
+        desc_lower = f"{title} {description}".lower()
+        if re.search(r"\bfull[- ]time\b", desc_lower):
+            employment_type = "Full-time"
+        elif re.search(r"\bpart[- ]time\b", desc_lower):
+            employment_type = "Part-time"
+        elif re.search(r"\bintern(ship)?\b", desc_lower):
+            employment_type = "Internship"
+        elif re.search(r"\bcontract(or)?\b", desc_lower):
+            employment_type = "Contract"
+
+    work_mode: str | None = "Remote" if detected.get("work_from_home") else None
+    if not work_mode:
+        loc_desc = f"{title} {loc} {description}".lower()
+        if re.search(r"\b(remote|remote-first|work from home|wfh)\b", loc_desc):
+            work_mode = "Remote"
+        elif re.search(r"\bhybrid\b", loc_desc):
+            work_mode = "Hybrid"
+
     return FetchedPosting(
         title=title,
         company=company,
@@ -408,8 +428,8 @@ def map_google_job(
         company_rating=None,
         platform_tags=[],
         evidence_level=evidence,
-        employment_type=str(detected.get("schedule_type") or "").strip()[:60] or None,
-        work_mode="Remote" if detected.get("work_from_home") else None,
+        employment_type=employment_type,
+        work_mode=work_mode,
         thumbnail=str(item.get("thumbnail") or "").strip()[:700] or None,
         apply_options=apply_options,
         via=via,
