@@ -6,7 +6,6 @@ import {
   TONE_SOLID,
   TONE_STYLE,
   labelForGapType,
-  toneForCoverage,
   toneForGapType,
 } from "../components/StatusBadge";
 import {
@@ -316,8 +315,10 @@ export function GapsPage({
       const technical = mapped.filter((g) => g.category === "technical");
       return {
         prove: technical.filter((g) => g.gapType === "prove"),
-        learn: technical.filter((g) => g.gapType === "learn" || g.gapType === "unclear"),
-        scheduled: technical.filter((g) => g.gapType === "scheduled"),
+        learn: technical.filter(
+          (g) => g.gapType === "learn" || g.gapType === "unclear" || g.gapType === "scheduled",
+        ),
+        scheduledCount: technical.filter((g) => g.gapType === "scheduled").length,
         soft: mapped.filter((g) => g.category === "soft"),
         credentials: mapped.filter((g) => g.category === "credential"),
       };
@@ -327,7 +328,7 @@ export function GapsPage({
       return {
         prove: [] as AnalyzedGap[],
         learn: [] as AnalyzedGap[],
-        scheduled: [] as AnalyzedGap[],
+        scheduledCount: 0,
         soft: [] as AnalyzedGap[],
         credentials: [] as AnalyzedGap[],
       };
@@ -465,14 +466,16 @@ export function GapsPage({
     const technical = gaps.filter((g) => g.category === "technical");
     return {
       prove: technical.filter((g) => g.gapType === "prove"),
-      learn: technical.filter((g) => g.gapType === "learn" || g.gapType === "unclear"),
-      scheduled: technical.filter((g) => g.gapType === "scheduled"),
+      learn: technical.filter(
+        (g) => g.gapType === "learn" || g.gapType === "unclear" || g.gapType === "scheduled",
+      ),
+      scheduledCount: technical.filter((g) => g.gapType === "scheduled").length,
       soft: gaps.filter((g) => g.category === "soft"),
       credentials: gaps.filter((g) => g.category === "credential"),
     };
   }, [liveMode, backendAnalysis, job, market, hasCurriculum, confirmedSkills, courses, studyYear]);
 
-  const totalGaps = analysis.prove.length + analysis.learn.length + analysis.scheduled.length;
+  const totalGaps = analysis.prove.length + analysis.learn.length;
 
   const evidenced = useMemo(() => {
     if (liveMode && backendAnalysis?.evidenced) {
@@ -529,7 +532,9 @@ export function GapsPage({
   }
 
   const renderGapCard = (gap: AnalyzedGap) => {
-    const tone = toneForGapType(gap.gapType);
+    const isScheduledLater = gap.gapType === "scheduled";
+    const displayGapType: GapType = isScheduledLater ? "learn" : gap.gapType;
+    const tone = toneForGapType(displayGapType);
     const showCourseNote =
       gap.courseNote &&
       (!gap.mappingReason || !gap.mappingReason.toLowerCase().includes(gap.courseNote.replace(/\.$/, "").toLowerCase()));
@@ -548,9 +553,14 @@ export function GapsPage({
             <h3 className="text-sm sm:text-base font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
               {gap.skill}
             </h3>
-            <StatusBadge tone={tone} className="shrink-0">
-              {labelForGapType(gap.gapType)}
-            </StatusBadge>
+            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+              {hasCurriculum && isScheduledLater && (
+                <StatusBadge tone="neutral">Coming in curriculum</StatusBadge>
+              )}
+              <StatusBadge tone={tone}>
+                {labelForGapType(displayGapType)}
+              </StatusBadge>
+            </div>
           </div>
 
           <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
@@ -875,14 +885,14 @@ export function GapsPage({
                       {analysis.learn.length}
                     </span>
                   </div>
-                  {analysis.scheduled.length > 0 && (
+                  {analysis.scheduledCount > 0 && (
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-2" style={{ color: "var(--color-graphite)" }}>
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--color-steel)" }} />
-                        Taught later
+                        Coming in curriculum
                       </span>
                       <span className="tabular-nums" style={{ color: "var(--color-ink)" }}>
-                        {analysis.scheduled.length}
+                        {analysis.scheduledCount}
                       </span>
                     </div>
                   )}
@@ -920,42 +930,6 @@ export function GapsPage({
                   <span>{liveMode ? hostnameOf(job.originalUrl) : "Static sample"}</span>
                 </div>
               </section>
-
-              {/* Taught later */}
-              {hasCurriculum && analysis.scheduled.length > 0 && (
-                <section
-                  className="rounded-[12px] p-4 border space-y-2.5"
-                  style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-xs font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ink)" }}>
-                      Coming in curriculum
-                    </h2>
-                    <span className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
-                      {analysis.scheduled.length}
-                    </span>
-                  </div>
-                  <ul className="space-y-3">
-                    {analysis.scheduled.map((gap) => (
-                      <li key={`sched-${gap.skill}`} className="text-xs space-y-1">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
-                            {gap.skill}
-                          </span>
-                          {gap.coverage && (
-                            <StatusBadge tone={toneForCoverage(gap.coverage)} className="shrink-0">
-                              Later year
-                            </StatusBadge>
-                          )}
-                        </div>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                          {gap.courseNote} · {gap.demandCitation}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               {/* Progressive disclosure: Counted in your match */}
               {evidenced.length > 0 && (

@@ -47,7 +47,7 @@ class Settings(BaseSettings):
     serpapi_engine_timeout_s: float = 10.0
     serpapi_parallel_engines: str = "google_jobs,glassdoor_jobs"
     serpapi_freelance_enabled: bool = True
-    serpapi_user_daily_miss_limit: int = 5
+    serpapi_user_daily_miss_limit: int = 0
     # Only these domains may be queried/opened. LinkedIn and Glassdoor are
     # included, but they are accessed only through channels their terms allow
     # (official API, partner feed or search result pages) and are still subject

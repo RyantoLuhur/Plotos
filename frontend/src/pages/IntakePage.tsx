@@ -12,9 +12,6 @@ interface IntakePageProps {
 }
 
 export function IntakePage({ initialData = null, onContinue, onBackHome, busy = false, error = "" }: IntakePageProps) {
-  const [mode, setMode] = useState<"find_job" | "check_curriculum">(
-    initialData?.mode ?? (!initialData?.cvFile && initialData?.curriculumFile ? "check_curriculum" : "find_job"),
-  );
   const [cvFile, setCvFile] = useState<SelectedPdfFile | null>(
     initialData?.cvFile ?? null,
   );
@@ -26,16 +23,14 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
     initialData?.curriculumFile ?? null,
   );
 
-  const isCurriculumMode = mode === "check_curriculum";
-  const canContinue = isCurriculumMode ? Boolean(curriculumFile) : Boolean(cvFile);
+  const canContinue = Boolean(cvFile);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!canContinue) return;
     onContinue({
-      mode,
-      cvFile: isCurriculumMode ? null : cvFile,
-      studyStatus: isCurriculumMode ? "graduated" : studyStatus,
+      cvFile,
+      studyStatus,
       studyYear,
       curriculumFile,
       targetRole: initialData?.targetRole ?? "",
@@ -45,7 +40,7 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
 
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
-      <WorkspaceStepper currentStep={1} onBackHome={onBackHome} curriculumOnly={isCurriculumMode} />
+      <WorkspaceStepper currentStep={1} onBackHome={onBackHome} />
 
       <main className="flex-1 py-10 sm:py-14">
         <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
@@ -58,98 +53,36 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
               className="text-3xl sm:text-4xl font-semibold leading-[1.15]"
               style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}
             >
-              {isCurriculumMode ? "Check Curriculum vs Job Market" : "Intake & Academic Context"}
+              Intake &amp; Academic Context
             </h1>
             <p className="text-base leading-relaxed max-w-[58ch]" style={{ color: "var(--color-graphite)" }}>
-              {isCurriculumMode
-                ? "Upload a public university curriculum PDF to measure how well the programme covers live job requirements — no CV required."
-                : "Upload your CV and optional university curriculum to match live job postings, analyze skill gaps, and build a roadmap."}
+              Upload your CV and optional university curriculum to match live job postings, analyze skill gaps, and build a roadmap.
             </p>
-          </div>
-
-          {/* 2-Mode Selector */}
-          <div
-            role="radiogroup"
-            aria-label="Assessment mode"
-            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
-          >
-            {(
-              [
-                {
-                  id: "find_job",
-                  title: "Find Job",
-                  desc: "Upload your CV (+ optional curriculum) for personal job matching, skill gaps, and a learning roadmap.",
-                  badge: "5 steps",
-                },
-                {
-                  id: "check_curriculum",
-                  title: "Check Curriculum",
-                  desc: "Upload a university curriculum PDF only to audit programme coverage against live job requirements.",
-                  badge: "3 steps · No CV",
-                },
-              ] as const
-            ).map((opt) => {
-              const active = mode === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  onClick={() => setMode(opt.id)}
-                  className="rounded-[12px] p-4 sm:p-5 text-left border transition-colors cursor-pointer space-y-1.5"
-                  style={{
-                    backgroundColor: active ? "var(--color-paper)" : "var(--color-fog)",
-                    borderColor: active ? "var(--color-ember)" : "var(--color-mist)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-                      {opt.title}
-                    </span>
-                    <span
-                      className="text-[11px] font-medium px-2 py-0.5 rounded-[6px]"
-                      style={{
-                        backgroundColor: active ? "rgba(255,255,255,0.08)" : "var(--color-paper)",
-                        color: active ? "var(--color-ember)" : "var(--color-graphite)",
-                      }}
-                    >
-                      {opt.badge}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                    {opt.desc}
-                  </p>
-                </button>
-              );
-            })}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Upload Cards */}
-            <div className={`grid grid-cols-1 ${isCurriculumMode ? "" : "md:grid-cols-2"} gap-6 items-stretch`}>
-              {!isCurriculumMode && (
-                <div
-                  className="rounded-[12px] p-6 sm:p-7 flex flex-col justify-between gap-4 border"
-                  style={{
-                    backgroundColor: "var(--color-paper)",
-                    borderColor: "var(--color-mist)",
-                  }}
-                >
-                  <PdfDropzone
-                    label="Upload CV"
-                    kind="cv"
-                    required
-                    helperText="We extract your skills, projects, and education for your review."
-                    value={cvFile}
-                    onChange={setCvFile}
-                  />
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--color-pewter)" }}>
-                    Use synthetic CVs or consenting team-member CVs only. Processed in memory for your
-                    session and never retained after deletion.
-                  </p>
-                </div>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
+              <div
+                className="rounded-[12px] p-6 sm:p-7 flex flex-col justify-between gap-4 border"
+                style={{
+                  backgroundColor: "var(--color-paper)",
+                  borderColor: "var(--color-mist)",
+                }}
+              >
+                <PdfDropzone
+                  label="Upload CV"
+                  kind="cv"
+                  required
+                  helperText="We extract your skills, projects, and education for your review."
+                  value={cvFile}
+                  onChange={setCvFile}
+                />
+                <p className="text-xs leading-relaxed" style={{ color: "var(--color-pewter)" }}>
+                  Use synthetic CVs or consenting team-member CVs only. Processed in memory for your
+                  session and never retained after deletion.
+                </p>
+              </div>
 
               <div
                 className="rounded-[12px] p-6 sm:p-7 flex flex-col justify-between gap-4 border"
@@ -161,12 +94,7 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
                 <PdfDropzone
                   label="University Curriculum"
                   kind="curriculum"
-                  required={isCurriculumMode}
-                  helperText={
-                    isCurriculumMode
-                      ? "Text-based PDF. We extract course titles and academic years to measure job-market coverage."
-                      : "Text-based PDF. Separates future coursework from urgent gaps."
-                  }
+                  helperText="Optional text-based PDF. Separates future coursework from urgent gaps."
                   value={curriculumFile}
                   onChange={setCurriculumFile}
                 />
@@ -199,7 +127,6 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
                 />
               </div>
               <div className="p-6 sm:p-8 space-y-6">
-              {!isCurriculumMode && (
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
                   <div className="md:col-span-5 space-y-3">
                     <div className="flex items-baseline justify-between gap-2">
@@ -293,42 +220,33 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
                     )}
                   </div>
                 </div>
-              )}
 
-              {/* Submit Row */}
-              <div
-                className={`${isCurriculumMode ? "" : "pt-5 border-t "}flex flex-wrap items-center justify-between gap-3`}
-                style={isCurriculumMode ? undefined : { borderColor: "var(--color-mist)" }}
-              >
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: canContinue ? "var(--color-ink)" : "var(--color-pewter)" }}
+                {/* Submit Row */}
+                <div
+                  className="pt-5 border-t flex flex-wrap items-center justify-between gap-3"
+                  style={{ borderColor: "var(--color-mist)" }}
                 >
-                  {canContinue
-                    ? isCurriculumMode
-                      ? "Ready: Review and confirm extracted courses in Step 2."
-                      : "Ready: Review and edit extracted skills in Step 2."
-                    : isCurriculumMode
-                      ? "Upload a university curriculum (PDF) to continue."
+                  <span
+                    className="text-xs font-medium"
+                    style={{ color: canContinue ? "var(--color-ink)" : "var(--color-pewter)" }}
+                  >
+                    {canContinue
+                      ? "Ready: Review and edit extracted skills in Step 2."
                       : "Upload your CV (PDF) to continue."}
-                </span>
-                <button
-                  type="submit"
-                  disabled={!canContinue || busy}
-                  className="btn-glass-primary px-6 py-2.5 text-sm font-semibold rounded-[12px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  {busy
-                    ? "Analyzing your files…"
-                    : isCurriculumMode
-                      ? "Continue to Confirm Courses"
-                      : "Continue to Confirmation"}
-                </button>
-              </div>
-              {error && (
-                <p role="alert" className="text-sm font-medium" style={{ color: "var(--color-danger)" }}>
-                  {error}
-                </p>
-              )}
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={!canContinue || busy}
+                    className="btn-glass-primary px-6 py-2.5 text-sm font-semibold rounded-[12px] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {busy ? "Analyzing your files…" : "Continue to Confirmation"}
+                  </button>
+                </div>
+                {error && (
+                  <p role="alert" className="text-sm font-medium" style={{ color: "var(--color-danger)" }}>
+                    {error}
+                  </p>
+                )}
               </div>
             </div>
           </form>

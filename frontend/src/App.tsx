@@ -297,41 +297,33 @@ export function App() {
     try {
       const cvFile = payload.cvFile?.file;
       const currFile = payload.curriculumFile?.file;
-      if (!cvFile && !currFile) {
-        throw new Error("Please select a CV PDF, a curriculum PDF, or both.");
+      if (!cvFile) {
+        throw new Error("Please select a CV PDF to continue.");
       }
 
-      if (cvFile) {
-        const parsedCv = await uploadPdf<{
-          name?: string; skills?: Array<{ name: string; level?: string; evidenceType?: string; evidenceNote?: string }>;
-          education?: Array<{ title: string; subtitle?: string; detail?: string }>;
-          projects?: Array<{ title: string; subtitle?: string; detail?: string }>;
-          experience?: Array<{ title: string; subtitle?: string; detail?: string }>;
-          warnings?: string[];
-        }>("/uploads/cv", cvFile);
-        setCvName(parsedCv.name || cvFile.name.replace(/\.pdf$/i, ""));
-        setSkills((parsedCv.skills ?? []).map((skill, index) => ({
-          id: `cv-skill-${index}`,
-          name: skill.name,
-          level: ["Beginner", "Intermediate", "Advanced"].includes(skill.level ?? "")
-            ? skill.level as SkillItem["level"] : "Beginner",
-          evidenceType: skill.evidenceType === "Project evidence" || skill.evidenceType === "Self-assessed"
-            ? skill.evidenceType : "CV mention",
-          confirmed: false,
-          evidenceNote: skill.evidenceNote ?? "",
-        })));
-        const toEntries = (items: Array<{ title: string; subtitle?: string; detail?: string }> = []) =>
-          items.map((item, index) => ({ id: `cv-entry-${index}`, title: item.title, subtitle: item.subtitle ?? "", detail: item.detail ?? "" }));
-        setEducation(toEntries(parsedCv.education));
-        setProjects(toEntries(parsedCv.projects));
-        setExperience(toEntries(parsedCv.experience));
-      } else {
-        setCvName(currFile!.name.replace(/\.pdf$/i, "") || "Curriculum Audit");
-        setSkills([]);
-        setEducation([]);
-        setProjects([]);
-        setExperience([]);
-      }
+      const parsedCv = await uploadPdf<{
+        name?: string; skills?: Array<{ name: string; level?: string; evidenceType?: string; evidenceNote?: string }>;
+        education?: Array<{ title: string; subtitle?: string; detail?: string }>;
+        projects?: Array<{ title: string; subtitle?: string; detail?: string }>;
+        experience?: Array<{ title: string; subtitle?: string; detail?: string }>;
+        warnings?: string[];
+      }>("/uploads/cv", cvFile);
+      setCvName(parsedCv.name || cvFile.name.replace(/\.pdf$/i, ""));
+      setSkills((parsedCv.skills ?? []).map((skill, index) => ({
+        id: `cv-skill-${index}`,
+        name: skill.name,
+        level: ["Beginner", "Intermediate", "Advanced"].includes(skill.level ?? "")
+          ? skill.level as SkillItem["level"] : "Beginner",
+        evidenceType: skill.evidenceType === "Project evidence" || skill.evidenceType === "Self-assessed"
+          ? skill.evidenceType : "CV mention",
+        confirmed: false,
+        evidenceNote: skill.evidenceNote ?? "",
+      })));
+      const toEntries = (items: Array<{ title: string; subtitle?: string; detail?: string }> = []) =>
+        items.map((item, index) => ({ id: `cv-entry-${index}`, title: item.title, subtitle: item.subtitle ?? "", detail: item.detail ?? "" }));
+      setEducation(toEntries(parsedCv.education));
+      setProjects(toEntries(parsedCv.projects));
+      setExperience(toEntries(parsedCv.experience));
 
       const parsedCurriculum = currFile
         ? await uploadPdf<{ courses?: Array<{ courseName: string; year?: string | null; sourcePage?: string | null }> }>(
@@ -662,7 +654,6 @@ export function App() {
       period: searchedAt,
       scope: searchLocation,
       byFixture: Boolean(meta.byFixture),
-      curriculumOnly: Boolean(meta.curriculumOnly),
       validatorConfidence: validator.confidence ? String(validator.confidence) : undefined,
       validatorWarnings: Array.isArray(validator.warnings) ? validator.warnings.map(String) : [],
       searchTelemetry: meta.searchTelemetry as MarketSnapshotMeta["searchTelemetry"],
@@ -670,10 +661,8 @@ export function App() {
         const skillName = String(stat.skill ?? "");
         const lower = skillName.trim().toLowerCase();
         const foundSkill = skills.find((s) => s.name.trim().toLowerCase() === lower);
-        const backendStatStatus = String(stat.status ?? "");
-        const status = meta.curriculumOnly
-          ? (backendStatStatus === "matched" ? "matched" : backendStatStatus === "unconfirmed" ? "prove" : "learn")
-          : jobs[0]?.matchedSkills.some((s) => s.toLowerCase() === lower) || (foundSkill && deriveSkillConfidence(foundSkill) !== "Low")
+        const status =
+          jobs[0]?.matchedSkills.some((s) => s.toLowerCase() === lower) || (foundSkill && deriveSkillConfidence(foundSkill) !== "Low")
             ? "matched"
             : jobs[0]?.unconfirmedSkills.some((s) => s.toLowerCase() === lower) || Boolean(foundSkill)
               ? "prove"
@@ -937,10 +926,6 @@ export function App() {
   }
 
   if (route.view === "jobs") {
-    const isCurriculumOnly =
-      intakeData?.mode === "check_curriculum" ||
-      Boolean(backendMarket?.curriculumOnly) ||
-      (!intakeData?.cvFile && Boolean(intakeData?.curriculumFile) && skills.length === 0);
     return (
       <RankedJobsPage
         targetRole={intakeData?.targetRole}
@@ -950,8 +935,6 @@ export function App() {
         jobsOverride={liveMode || IS_DUMMY_MODE ? backendJobs : undefined}
         marketOverride={liveMode || IS_DUMMY_MODE ? backendMarket ?? undefined : undefined}
         emptyResultsMessage={liveMode ? backendSearchNotice : undefined}
-        curriculumOnly={isCurriculumOnly}
-        onAddCv={() => navigateStep(1)}
         onSelectJobId={setSelectedJobId}
         onNavigateStep={navigateStep}
         onOpenRoadmap={navigateToRoadmap}

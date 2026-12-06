@@ -258,18 +258,19 @@ def _posting_fingerprint(posting: dict[str, Any], text: str, model: str) -> str:
 
 
 def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Return {url: [requirement dicts]} for top 15 full-evidence postings with 7-day DB cache."""
+    """Return {url: [requirement dicts]} for top 15 API postings with 7-day DB cache."""
     if not postings:
         return {}
 
     settings = get_settings()
     model = (settings.extraction_model or settings.llm_model or "").strip()
 
-    # Only run LLM extraction on full-evidence postings (cap at top 15 to bound cost & latency).
+    # Prioritize full-evidence postings first, then snippet postings lacking platform tags (cap at 15).
     eligible = [
         p
         for p in postings
         if str(p.get("evidenceLevel") or "full").strip().lower() == "full"
+        or (str(p.get("evidenceLevel") or "").strip().lower() == "partial" and not p.get("platformTags"))
     ][:15]
     if not eligible:
         return {}
@@ -405,28 +406,29 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
         expires_at = utcnow() + timedelta(days=7)
         try:
             with SessionLocal() as db:
+                seen_rows: dict[str, RequirementExtractionCache] = {}
                 for url, reqs in fresh_results.items():
                     fp = fingerprints.get(url)
                     if not fp:
                         continue
-                    row = db.scalar(
+                    row = seen_rows.get(fp) or db.scalar(
                         select(RequirementExtractionCache).where(
                             RequirementExtractionCache.fingerprint == fp
                         )
                     )
                     if row is None:
-                        db.add(
-                            RequirementExtractionCache(
-                                fingerprint=fp,
-                                requirements_json=reqs,
-                                model=model or "default",
-                                prompt_version=PROMPT_VERSION,
-                                expires_at=expires_at,
-                            )
+                        row = RequirementExtractionCache(
+                            fingerprint=fp,
+                            requirements_json=reqs,
+                            model=model or "default",
+                            prompt_version=PROMPT_VERSION,
+                            expires_at=expires_at,
                         )
+                        db.add(row)
                     else:
                         row.requirements_json = reqs
                         row.expires_at = expires_at
+                    seen_rows[fp] = row
                 db.commit()
         except Exception:
             logger.warning("Failed writing RequirementExtractionCache", exc_info=True)

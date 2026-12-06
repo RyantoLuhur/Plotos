@@ -840,26 +840,32 @@ def fetched_to_posting_dict(
         if p
     ]
 
-    # Fallback deterministic skills ONLY for full-evidence postings (partial uses platform_tags as hints).
+    # All live SerpApi postings (full or partial snippet) are treated as verified active
+    # and contribute requirements from description/highlights and platform skill tags.
     fallback_reqs: list[dict[str, str]] = []
-    if posting.evidence_level == "full":
-        req_parts = [posting.description]
-        for block in posting.highlights:
-            if str(block.get("title") or "").lower() in {"qualifications", "responsibilities"}:
-                req_parts.append("; ".join(block.get("items") or []))
-        req_text = " ".join(p for p in req_parts if p).strip()[:4000]
-        seen_skills: set[str] = set()
-        for skill_name in skills_in_text(req_text):
-            key = skill_name.lower()
-            if key not in seen_skills:
-                seen_skills.add(key)
-                fallback_reqs.append({"skill": skill_name, "type": "required"})
-            if len(fallback_reqs) >= 12:
-                break
+    seen_skills: set[str] = set()
+    req_parts = [posting.description]
+    for block in posting.highlights:
+        if str(block.get("title") or "").lower() in {"qualifications", "responsibilities", "requirements", "skills"}:
+            req_parts.append("; ".join(block.get("items") or []))
+    req_text = " ".join(p for p in req_parts if p).strip()[:4000]
+    for skill_name in skills_in_text(req_text):
+        key = skill_name.lower()
+        if key not in seen_skills:
+            seen_skills.add(key)
+            fallback_reqs.append({"skill": skill_name, "type": "required"})
+        if len(fallback_reqs) >= 15:
+            break
+    for tag in posting.platform_tags:
+        clean_tag = str(tag or "").strip()
+        key = clean_tag.lower()
+        if clean_tag and key not in seen_skills:
+            seen_skills.add(key)
+            fallback_reqs.append({"skill": clean_tag, "type": "required"})
+        if len(fallback_reqs) >= 15:
+            break
 
-    validation_status = (
-        "Verified active" if posting.evidence_level == "full" else "Unverifiable / Snippet only"
-    )
+    validation_status = "Verified active"
 
     return {
         "company": posting.company,

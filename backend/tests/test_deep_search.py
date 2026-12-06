@@ -21,6 +21,7 @@ from app.services.serpapi_engines import (
     FetchedPosting,
     classify_evidence,
     dedupe_fetched_postings,
+    fetched_to_posting_dict,
     filter_postings,
     is_us_location,
     map_glassdoor_job,
@@ -105,6 +106,11 @@ class SerpApiEngineMapperTests(unittest.TestCase):
         self.assertEqual(posting.salary.period, "hourly")
         self.assertEqual(posting.salary.min, 38.0)
         self.assertEqual(posting.salary.max, 45.0)
+
+        as_dict = fetched_to_posting_dict(posting, TODAY)
+        self.assertEqual(as_dict["validationStatus"], "Verified active")
+        req_skills = {r["skill"] for r in as_dict["requirements"]}
+        self.assertTrue({"Python", "SQL", "FastAPI", "React"}.issubset(req_skills))
 
     def test_indeed_first_full_description_drops_sponsored_flags_uncertain_salary_and_old(self) -> None:
         sponsored_item = {

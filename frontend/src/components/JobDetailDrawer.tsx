@@ -6,13 +6,11 @@ interface JobDetailDrawerProps {
   job: JobPostingItem | null;
   open: boolean;
   onClose: () => void;
-  curriculumOnly?: boolean;
   isSaved?: boolean;
   bookmarkBusy?: boolean;
   onToggleSave?: (jobId: string) => void;
   onAnalyzeGaps?: (job: JobPostingItem) => void;
   onOpenRoadmap?: (jobId: string, skill: string) => void;
-  onAddCv?: () => void;
 }
 
 const HIGHLIGHT_ORDER: Record<string, number> = {
@@ -83,13 +81,11 @@ export function JobDetailDrawer({
   job,
   open,
   onClose,
-  curriculumOnly = false,
   isSaved = false,
   bookmarkBusy = false,
   onToggleSave,
   onAnalyzeGaps,
   onOpenRoadmap,
-  onAddCv,
 }: JobDetailDrawerProps) {
   const [descExpanded, setDescExpanded] = useState(false);
   const [confirmSkill, setConfirmSkill] = useState<string | null>(null);
@@ -185,9 +181,6 @@ export function JobDetailDrawer({
                 <span>via {job.source}</span>
                 {typeof job.companyRating === "number" && (
                   <span style={{ color: "var(--color-ink)" }}>· ★ {job.companyRating.toFixed(1)}</span>
-                )}
-                {job.evidenceLevel === "partial" && (
-                  <StatusBadge tone="warning">Limited evidence</StatusBadge>
                 )}
                 {job.isOlder && (
                   <StatusBadge tone="neutral">Older (&gt;30d)</StatusBadge>
@@ -311,33 +304,21 @@ export function JobDetailDrawer({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ember)" }}>
-                  {job.evidenceLevel === "partial"
-                    ? "Market Sample (Limited Evidence)"
-                    : curriculumOnly
-                      ? "Curriculum Coverage"
-                      : "Profile Match"}
+                  Profile Match
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: "var(--color-graphite)" }}>
-                  {job.evidenceLevel === "partial"
-                    ? "Snippet-only platform listing. Used for market insights, not match scoring."
-                    : curriculumOnly
-                      ? "Estimated from your uploaded course titles, not personal mastery."
-                      : "Profile-to-requirement match, not hiring probability."}
+                  Profile-to-requirement match, not hiring probability.
                 </p>
               </div>
-              {job.evidenceLevel === "partial" ? (
-                <StatusBadge tone="warning">Limited evidence</StatusBadge>
-              ) : (
-                <div className="text-2xl font-semibold tabular-nums shrink-0" style={{ color: scoreColor }}>
-                  {job.matchScore}%
-                </div>
-              )}
+              <div className="text-2xl font-semibold tabular-nums shrink-0" style={{ color: scoreColor }}>
+                {job.matchScore}%
+              </div>
             </div>
 
             {job.platformTags && job.platformTags.length > 0 && (
               <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
                 <p className="text-[11px] font-semibold" style={{ color: "var(--color-graphite)" }}>
-                  Platform skill hints (unverified)
+                  Platform listed skills
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {job.platformTags.map((tag) => (
@@ -353,7 +334,7 @@ export function JobDetailDrawer({
               {job.matchedSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-positive)" }}>
-                    {curriculumOnly ? "Covered by courses" : "Matched skills"} ({job.matchedSkills.length})
+                    Matched skills ({job.matchedSkills.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {job.matchedSkills.map((s) => (
@@ -368,11 +349,11 @@ export function JobDetailDrawer({
               {job.unconfirmedSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-warning)" }}>
-                    {curriculumOnly ? "Scheduled later" : "Needs proof"} ({job.unconfirmedSkills.length})
+                    Needs proof ({job.unconfirmedSkills.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {job.unconfirmedSkills.map((s) =>
-                      onOpenRoadmap && !curriculumOnly ? (
+                      onOpenRoadmap ? (
                         <button
                           key={`du-${s}`}
                           type="button"
@@ -395,8 +376,8 @@ export function JobDetailDrawer({
               {job.missingSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-danger)" }}>
-                    {curriculumOnly ? "Not in curriculum" : "Missing skills"} ({job.missingSkills.length})
-                    {onOpenRoadmap && !curriculumOnly && (
+                    Missing skills ({job.missingSkills.length})
+                    {onOpenRoadmap && (
                       <span className="ml-1.5 font-normal" style={{ color: "var(--color-pewter)" }}>
                         · click a skill to start its roadmap
                       </span>
@@ -404,7 +385,7 @@ export function JobDetailDrawer({
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {job.missingSkills.map((s) =>
-                      onOpenRoadmap && !curriculumOnly ? (
+                      onOpenRoadmap ? (
                         <button
                           key={`dx-${s}`}
                           type="button"
@@ -620,19 +601,8 @@ export function JobDetailDrawer({
               }}
               className="btn-glass-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
             >
-              <span>{curriculumOnly ? "Check curriculum" : "Analyze skill gaps"}</span>
+              <span>Analyze skill gaps</span>
               <span aria-hidden="true">→</span>
-            </button>
-          ) : curriculumOnly && onAddCv ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onAddCv();
-              }}
-              className="btn-glass-primary px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
-            >
-              Add CV for gaps &amp; roadmap
             </button>
           ) : null}
         </footer>

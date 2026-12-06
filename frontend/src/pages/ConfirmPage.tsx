@@ -52,10 +52,7 @@ export function ConfirmPage({
   extractionNotice = null,
   sampleNotice = null,
 }: ConfirmPageProps) {
-  const isCurriculumOnly =
-    intake.mode === "check_curriculum" ||
-    (!intake.cvFile && courses.length > 0 && skills.length === 0);
-  const [activeTab, setActiveTab] = useState<ProfileTab>(isCurriculumOnly ? "courses" : "skills");
+  const [activeTab, setActiveTab] = useState<ProfileTab>("skills");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const hasEmptySkillName = skills.some((s) => s.name.trim().length === 0);
@@ -208,7 +205,6 @@ export function ConfirmPage({
         currentStep={2}
         onNavigateStep={onNavigateStep}
         onBackHome={onBackHome}
-        curriculumOnly={isCurriculumOnly}
       />
 
       <main className="flex-1 py-10 sm:py-14">
@@ -222,7 +218,7 @@ export function ConfirmPage({
               className="text-3xl sm:text-4xl font-semibold leading-[1.15]"
               style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}
             >
-              {isCurriculumOnly ? "Confirm Extracted Courses" : "Confirm Your Profile & Courses"}
+              Confirm Your Profile &amp; Courses
             </h1>
             <p className="text-base leading-relaxed max-w-[66ch]" style={{ color: "var(--color-graphite)" }}>
               {intake.cvFile ? (
@@ -232,11 +228,7 @@ export function ConfirmPage({
                   or confirm CV mentions to move them to <strong style={{ color: "var(--color-ink)" }}>Medium</strong>.
                 </>
               ) : (
-                <>
-                  Review extracted courses from{" "}
-                  <strong style={{ color: "var(--color-ink)" }}>{intake.curriculumFile?.name ?? "your curriculum"}</strong>.
-                  Curriculum-only mode compares your programme against live job postings in Step 3.
-                </>
+                <>Review your profile and curriculum before searching live job postings.</>
               )}
             </p>
           </div>
@@ -278,10 +270,9 @@ export function ConfirmPage({
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>
-                {isCurriculumOnly ? "Extracted Curriculum Courses" : "Extracted Profile Editor"}
+                Extracted Profile Editor
               </h2>
 
-              {!isCurriculumOnly && (
               <div
                 role="tablist"
                 aria-label="Profile and curriculum sections"
@@ -321,7 +312,6 @@ export function ConfirmPage({
                   );
                 })}
               </div>
-              )}
             </div>
 
             {activeTab === "skills" && (
@@ -592,7 +582,7 @@ export function ConfirmPage({
               >
                 Back to Intake
               </button>
-              {!isCurriculumOnly && onDeleteCvData && (
+              {onDeleteCvData && (
                 <button
                   type="button"
                   onClick={() => void onDeleteCvData()}

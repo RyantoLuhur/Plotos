@@ -123,6 +123,7 @@ export function AccountPage() {
   const [draftSkills, setDraftSkills] = useState<WorkspaceProfile["skills"]>([]);
   const [newSkillName, setNewSkillName] = useState("");
   const [capstoneTarget, setCapstoneTarget] = useState<SavedRoadmapSummary | null>(null);
+  const [deleteRoadmapTarget, setDeleteRoadmapTarget] = useState<SavedRoadmapSummary | null>(null);
   const [showProofs, setShowProofs] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1086,6 +1087,15 @@ export function AccountPage() {
                                 >
                                   {plan.capstoneReview ? "View review" : "Review capstone"}
                                 </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setDeleteRoadmapTarget(plan)}
+                                  className="ml-auto text-xs font-medium px-2 py-1.5 cursor-pointer hover:underline underline-offset-2 disabled:opacity-45"
+                                  style={{ color: "var(--color-danger)" }}
+                                >
+                                  Remove
+                                </button>
                               </div>
                             </li>
                           );
@@ -1295,6 +1305,82 @@ export function AccountPage() {
                 className="btn-glass-primary rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-45"
               >
                 Save profile
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Saved Roadmap Confirmation Modal */}
+      {deleteRoadmapTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-roadmap-title"
+          onClick={(e) => {
+            if (!busy && e.target === e.currentTarget) setDeleteRoadmapTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md rounded-[16px] border p-6 space-y-4 shadow-xl"
+            style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+          >
+            <div className="space-y-1.5">
+              <p
+                className="text-[11px] font-semibold uppercase tracking-[0.06em]"
+                style={{ color: "var(--color-danger)" }}
+              >
+                Confirm removal
+              </p>
+              <h2
+                id="delete-roadmap-title"
+                className="text-lg font-semibold leading-snug"
+                style={{ color: "var(--color-ink)" }}
+              >
+                Delete saved roadmap for {deleteRoadmapTarget.skill || deleteRoadmapTarget.title}?
+              </h2>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                This will permanently remove the{" "}
+                <strong style={{ color: "var(--color-ink)" }}>
+                  {deleteRoadmapTarget.title}
+                  {deleteRoadmapTarget.company ? ` · ${deleteRoadmapTarget.company}` : ""}
+                </strong>{" "}
+                roadmap along with its {deleteRoadmapTarget.totalSteps} step(s), notes, and completed progress.
+              </p>
+            </div>
+
+            <div
+              className="flex items-center justify-end gap-2 pt-3 border-t"
+              style={{ borderColor: "var(--color-fog)" }}
+            >
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setDeleteRoadmapTarget(null)}
+                className="rounded-[10px] border px-4 py-2 text-xs font-medium cursor-pointer disabled:opacity-45"
+                style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const target = deleteRoadmapTarget;
+                  void action(async () => {
+                    await api(`/users/${account}/roadmaps/${target.id}`, { method: "DELETE" });
+                    setDeleteRoadmapTarget(null);
+                    setRefresh((n) => n + 1);
+                  });
+                }}
+                className="rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer transition-opacity hover:opacity-90 disabled:opacity-45"
+                style={{
+                  backgroundColor: "var(--color-danger)",
+                  color: "#FFFFFF",
+                }}
+              >
+                {busy ? "Deleting…" : "Delete roadmap"}
               </button>
             </div>
           </div>

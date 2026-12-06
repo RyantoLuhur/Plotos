@@ -3,10 +3,9 @@ interface WorkspaceStepperProps {
   currentStep: 1 | 2 | 3 | 4 | 5;
   onNavigateStep?: (step: 1 | 2 | 3 | 4 | 5) => void;
   onBackHome: () => void;
-  curriculumOnly?: boolean;
 }
 
-const FULL_STEPS = [
+const STEPS = [
   { num: 1, label: "Intake" },
   { num: 2, label: "Confirm" },
   { num: 3, label: "Ranked Jobs" },
@@ -14,19 +13,12 @@ const FULL_STEPS = [
   { num: 5, label: "Roadmap" },
 ] as const;
 
-const CURRICULUM_STEPS = [
-  { num: 1, label: "Intake" },
-  { num: 2, label: "Confirm Courses" },
-  { num: 3, label: "Curriculum Insights" },
-] as const;
-
 export function WorkspaceStepper({
   currentStep,
   onNavigateStep,
   onBackHome,
-  curriculumOnly = false,
 }: WorkspaceStepperProps) {
-  const steps = curriculumOnly ? CURRICULUM_STEPS : FULL_STEPS;
+  const steps = STEPS;
   const activeStep = steps.find((s) => s.num === currentStep) ?? steps[0];
 
   return (

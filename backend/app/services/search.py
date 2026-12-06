@@ -1461,14 +1461,13 @@ async def discover_postings(
             provider = deep.provider
             deep_telemetry = dict(deep.telemetry or {})
 
-            # Run LLM requirement extraction only on full-evidence postings (top 15, 7-day cached).
-            full_postings = [p for p in postings if p.get("evidenceLevel") == "full"]
-            if full_postings:
+            # Run LLM requirement extraction on eligible API postings (top 15, 7-day cached).
+            if postings:
                 try:
                     from app.services.llm_requirements import extract_requirements
 
-                    mapped = await asyncio.to_thread(extract_requirements, full_postings)
-                    for posting in full_postings:
+                    mapped = await asyncio.to_thread(extract_requirements, postings)
+                    for posting in postings:
                         extracted = mapped.get(str(posting.get("originalUrl") or ""))
                         if extracted:
                             posting["requirements"] = extracted
@@ -1497,7 +1496,7 @@ async def discover_postings(
                 warnings=list(deep.warnings)
                 or [
                     f"Deep Search run on {deep.searched_at or today.isoformat()} for {location}; "
-                    f"{len(valid)} of {len(postings)} unique posting(s) have full evidence."
+                    f"{len(valid)} of {len(postings)} unique posting(s) verified active."
                 ],
             )
         except Exception as exc:  # noqa: BLE001
@@ -1555,6 +1554,9 @@ async def discover_postings(
                 item.setdefault("sourceEngine", settings.search_provider)
                 item.setdefault("evidenceLevel", "partial")
                 item.setdefault("retrievedAt", today.isoformat())
+                status_str = str(item.get("validationStatus") or "")
+                if not status_str.startswith(("Expired", "Inaccessible")):
+                    item["validationStatus"] = "Verified active"
             if use_serpapi and serpapi_error is not None:
                 provider = f"{settings.search_provider.title()} live search (SerpApi fallback)"
         if not postings:

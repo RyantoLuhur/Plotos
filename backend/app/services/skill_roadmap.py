@@ -390,8 +390,6 @@ def generate_draft(
     if found is None:
         return None
     gap, analysis = found
-    if gap.get("gap_type") == "scheduled":
-        raise RoadmapScopeError("This skill is scheduled later in your curriculum, so no roadmap is offered yet.")
 
     if _is_generic_skill(skill_name):
         raise RoadmapScopeError(
@@ -509,10 +507,6 @@ def save_draft(job_id: str, payload: SkillRoadmapSave) -> dict[str, Any] | None:
     if found is None:
         return None
     gap, analysis = found
-    if gap.get("gap_type") == "scheduled":
-        raise RoadmapScopeError(
-            "This skill is scheduled later in your curriculum, so no roadmap is offered yet."
-        )
     if _is_generic_skill(payload.skill_name):
         raise RoadmapScopeError(
             f"'{payload.skill_name}' is too general for a roadmap. Pick a concrete skill."

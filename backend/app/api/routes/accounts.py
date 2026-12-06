@@ -353,6 +353,15 @@ def bookmark(user_id: str, job_id: str, request: Request, db: Session = Depends(
     db.commit()
 
 
+@router.delete("/users/{user_id}/roadmaps/{roadmap_id}", status_code=204)
+def delete_saved_roadmap(user_id: str, roadmap_id: str, db: Session = Depends(get_db)):
+    roadmap = db.get(Roadmap, roadmap_id)
+    if roadmap is None or roadmap.user_id != user_id:
+        raise HTTPException(404, "Saved roadmap not found.")
+    db.delete(roadmap)
+    db.commit()
+
+
 @router.patch("/users/{user_id}/saved-jobs/{job_id}/status")
 def update_saved_job_status(
     user_id: str, job_id: str, payload: JobStatusUpdate, db: Session = Depends(get_db)

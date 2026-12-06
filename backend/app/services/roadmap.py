@@ -143,7 +143,7 @@ def _task(
 def build_tasks(
     gaps: list[dict[str, Any]], job_title: str, known_skills: set[str]
 ) -> list[dict[str, Any]]:
-    actionable = [gap for gap in gaps if gap.get("gap_type") != "scheduled"]
+    actionable = list(gaps)
     actionable.sort(
         key=lambda gap: (
             {"High": 0, "Medium": 1, "Low": 2}.get(gap.get("priority", "Medium"), 1),

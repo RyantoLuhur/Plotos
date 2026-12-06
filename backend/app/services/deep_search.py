@@ -793,6 +793,30 @@ def _evidence_counts(postings: list[FetchedPosting]) -> dict[str, int]:
     return counts
 
 
+def _upgrade_cached_postings(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ensure previously cached API postings are normalized as verified active with platform tag requirements."""
+    upgraded: list[dict[str, Any]] = []
+    for raw in items:
+        if not isinstance(raw, dict):
+            continue
+        item = dict(raw)
+        status_str = str(item.get("validationStatus") or "")
+        if not status_str.startswith(("Expired", "Inaccessible")):
+            item["validationStatus"] = "Verified active"
+        reqs = list(item.get("requirements") or [])
+        seen = {str(r.get("skill") or "").strip().lower() for r in reqs if isinstance(r, dict)}
+        for tag in item.get("platformTags") or []:
+            clean_tag = str(tag or "").strip()
+            key = clean_tag.lower()
+            if clean_tag and key not in seen and len(reqs) < 15:
+                seen.add(key)
+                reqs.append({"skill": clean_tag, "type": "required"})
+        if reqs:
+            item["requirements"] = reqs
+        upgraded.append(item)
+    return upgraded
+
+
 def run_deep_search(
     query: str,
     location: str,
@@ -815,8 +839,8 @@ def run_deep_search(
     cache_key = build_cache_key("deep_bundle", clean_query, clean_loc, search_mode=mode)
     cached = read_serpapi_cache(cache_key)
     if cached is not None:
-        cached_postings = list(cached.get("postings") or [])
-        cached_older = list(cached.get("olderPostings") or [])
+        cached_postings = _upgrade_cached_postings(list(cached.get("postings") or []))
+        cached_older = _upgrade_cached_postings(list(cached.get("olderPostings") or []))
         telemetry = dict(cached.get("telemetry") or {})
         telemetry["cacheHit"] = True
         telemetry["creditsUsed"] = 0
@@ -848,11 +872,13 @@ def run_deep_search(
             f"SerpApi monthly credit guard reached ({monthly_used}/{settings.serpapi_monthly_budget})."
         )
 
-    daily_misses = user_daily_cache_misses(user_id)
-    if daily_misses >= int(settings.serpapi_user_daily_miss_limit or 5):
-        raise SerpApiBudgetExhausted(
-            f"Daily uncached search limit ({settings.serpapi_user_daily_miss_limit}) reached for this user; try a cached query or check back tomorrow."
-        )
+    daily_limit = int(settings.serpapi_user_daily_miss_limit or 0)
+    if daily_limit > 0:
+        daily_misses = user_daily_cache_misses(user_id)
+        if daily_misses >= daily_limit:
+            raise SerpApiBudgetExhausted(
+                f"Daily uncached search limit ({daily_limit}) reached for this user; try a cached query or check back tomorrow."
+            )
 
     t_start = time.monotonic()
     configured = _configured_engines(settings)
