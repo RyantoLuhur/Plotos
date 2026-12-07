@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, streamSse } from "../api/client";
+import { ExploreD6Section } from "../components/ExploreD6Section";
 import { ExploreHeader } from "../components/ExploreHeader";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import type {
@@ -83,6 +84,16 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
       </svg>
     ),
   },
+  D6: {
+    label: "Challenges & trade-offs",
+    icon: (
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    ),
+  },
 };
 
 export function ExplorePage({
@@ -107,6 +118,7 @@ export function ExplorePage({
     D3: { id: "D3", status: "waiting" },
     D4: { id: "D4", status: "waiting" },
     D5: { id: "D5", status: "waiting" },
+    D6: { id: "D6", status: "waiting" },
   });
 
   const [profile, setProfile] = useState<ExploreProfileResponse | null>(null);
@@ -151,6 +163,7 @@ export function ExplorePage({
         D3: { id: "D3", status: "waiting" },
         D4: { id: "D4", status: "waiting" },
         D5: { id: "D5", status: "waiting" },
+        D6: { id: "D6", status: "waiting" },
       });
       try {
         const payload: ExploreInputPayload = {
@@ -281,9 +294,8 @@ export function ExplorePage({
               <h1 className="text-3xl sm:text-4xl font-semibold leading-[1.15]" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 What is it like to be a ...?
               </h1>
-              <p className="text-base leading-relaxed max-w-[58ch]" style={{ color: "var(--color-graphite)" }}>
-                Type an occupation and discover what the role really involves, what it pays, how to enter it, and what
-                skills live postings ask for. All facts are sourced.
+              <p className="text-base leading-relaxed max-w-[54ch]" style={{ color: "var(--color-graphite)" }}>
+                Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
               </p>
             </div>
 
@@ -489,12 +501,12 @@ export function ExplorePage({
                 Researching <strong>{selectedSpecialization || query}</strong>
               </h2>
               <p className="text-sm" style={{ color: "var(--color-graphite)" }}>
-                Gathering evidence across 5 dimensions...
+                Gathering evidence across 6 dimensions...
               </p>
             </div>
 
             <div className="space-y-2">
-              {["D1", "D2", "D3", "D4", "D5"].map((id) => {
+              {["D1", "D2", "D3", "D4", "D5", "D6"].map((id) => {
                 const dim = dimensionProgress[id];
                 const status = dim?.status ?? "waiting";
                 return (
@@ -588,17 +600,17 @@ export function ExplorePage({
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
       <ExploreHeader onBackHome={onBackHome} />
 
-      <main className="flex-1 py-10 sm:py-14">
-        <div className="max-w-[1100px] mx-auto px-5 sm:px-8 space-y-8">
+      <main className="flex-1 pt-8 pb-28 sm:py-12">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 space-y-7">
           {/* Header */}
-          <div className="space-y-3 border-b pb-6" style={{ borderColor: "var(--color-mist)" }}>
+          <div className="space-y-3 border-b pb-5" style={{ borderColor: "var(--color-mist)" }}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-3">
                 <h1 className="text-3xl sm:text-4xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                   {activeProfile.role}
                 </h1>
                 {scope && (
-                  <span className="text-xs font-medium px-2.5 py-1 rounded border" style={{ borderColor: "var(--color-mist)", color: "var(--color-steel)", backgroundColor: "var(--color-surface)" }}>
+                  <span className="text-xs font-medium px-2.5 py-1 rounded-md border" style={{ borderColor: "var(--color-mist)", color: "var(--color-steel)", backgroundColor: "var(--color-surface)" }}>
                     {scope}
                   </span>
                 )}
@@ -606,51 +618,80 @@ export function ExplorePage({
               <button
                 type="button"
                 onClick={resetToInput}
-                className="text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors"
-                style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)", cursor: "pointer" }}
+                className="text-xs font-medium px-3.5 py-2 rounded-lg border transition-colors cursor-pointer"
+                style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)" }}
               >
                 Explore another role
               </button>
             </div>
-            <p className="text-sm leading-relaxed max-w-[60ch]" style={{ color: "var(--color-graphite)" }}>
-              A sourced deep dive into what {activeProfile.role} involves, how to enter it, what it pays, and which skills
-              live postings ask for.
+            <p className="text-sm leading-relaxed max-w-[62ch]" style={{ color: "var(--color-graphite)" }}>
+              Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-medium px-2.5 py-1 rounded" style={{ backgroundColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-                {activeProfile.coverage.found} of {activeProfile.coverage.total} dimensions
+            <nav aria-label="Dimensions" className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs">
+              {[
+                { id: "D1", label: "D1 Role" },
+                { id: "D2", label: "D2 Entry" },
+                { id: "D3", label: "D3 Skills" },
+                { id: "D4", label: "D4 Pay" },
+                { id: "D5", label: "D5 Outlook" },
+                { id: "D6", label: "D6 Reality" },
+              ].map((nav) => (
+                <a
+                  key={nav.id}
+                  href={`#dim-${nav.id}`}
+                  className="font-medium hover:underline underline-offset-4 transition-colors"
+                  style={{ color: nav.id === "D6" ? "var(--color-ember)" : "var(--color-ink)" }}
+                >
+                  {nav.label}
+                </a>
+              ))}
+              <span className="font-medium px-2 py-0.5 rounded tabular-nums" style={{ backgroundColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
+                {activeProfile.coverage.found}/{activeProfile.coverage.total}
               </span>
               {activeProfile.coverage.missing.length > 0 && (
-                <span className="text-xs font-medium px-2.5 py-1 rounded" style={{ backgroundColor: "var(--color-warning-50)", color: "var(--color-warning)" }}>
+                <span className="font-medium px-2 py-0.5 rounded" style={{ backgroundColor: "var(--color-warning-50)", color: "var(--color-warning)" }}>
                   Missing: {activeProfile.coverage.missing.join(", ")}
                 </span>
               )}
-            </div>
+            </nav>
           </div>
 
-          {/* Dimensions */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {activeProfile.dimensions.map((dim) => (
-              <DimensionCard
-                key={dim.id}
-                dimension={dim}
-                colSpan={dim.id === "D4" || dim.id === "D5" ? 6 : 12}
-                activeFactIndex={activeSource?.dimId === dim.id ? activeSource.factIndex : null}
-                setActiveFactIndex={(i) => setActiveSource({ dimId: dim.id, factIndex: i })}
-                onRetry={handleSearchSubmit}
-              />
-            ))}
+          {/* Dimensions: D1+D2 side-by-side, D3 full-width 2-col split, D4+D5 side-by-side, D6 editorial reality chapter */}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch">
+            {activeProfile.dimensions.map((dim) =>
+              dim.id === "D6" ? (
+                <ExploreD6Section
+                  key={dim.id}
+                  dimension={dim}
+                  onRetry={handleSearchSubmit}
+                />
+              ) : (
+                <DimensionCard
+                  key={dim.id}
+                  dimension={dim}
+                  colSpan={dim.id === "D3" ? 12 : 6}
+                  activeFactIndex={activeSource?.dimId === dim.id ? activeSource.factIndex : null}
+                  setActiveFactIndex={(i) => setActiveSource({ dimId: dim.id, factIndex: i })}
+                  onRetry={handleSearchSubmit}
+                />
+              )
+            )}
           </div>
 
           {/* Bridge actions (desktop) */}
-          <div className="flex flex-wrap gap-3 pt-6 border-t hidden sm:flex" style={{ borderColor: "var(--color-mist)" }}>
+          <div className="hidden sm:flex flex-wrap gap-3 pt-6 border-t" style={{ borderColor: "var(--color-mist)" }}>
             {actionButtons}
           </div>
         </div>
 
-        {/* Bridge actions (sticky, mobile) */}
-        <div className="fixed bottom-0 left-0 right-0 z-20 border-t sm:hidden" style={{ borderColor: "var(--color-mist)", backgroundColor: "rgba(5,5,6,0.92)" }}>
-          <div className="max-w-[1100px] mx-auto px-5 pt-3 pb-4 flex flex-wrap gap-3 justify-center">{actionButtons}</div>
+        {/* Bridge actions (sticky, mobile) — light frosted surface matching light-first theme */}
+        <div
+          className="fixed bottom-0 left-0 right-0 z-20 border-t backdrop-blur-md sm:hidden"
+          style={{ borderColor: "var(--color-mist)", backgroundColor: "rgba(255, 255, 255, 0.92)" }}
+        >
+          <div className="max-w-[1160px] mx-auto px-4 pt-3 pb-4 flex flex-wrap gap-2.5 justify-center">
+            {actionButtons}
+          </div>
         </div>
       </main>
     </div>
@@ -782,9 +823,16 @@ function SourceCard({ fact, number, active, onSelect }: { fact: Fact; number: nu
         </div>
       </div>
       {cleanQuote && (
-        <blockquote className="w-full text-xs italic border-l-2 pl-2.5 mt-1 leading-relaxed line-clamp-4" style={{ borderColor: "var(--color-ember)", color: "var(--color-graphite)" }}>
-          {cleanQuote}
-        </blockquote>
+        <p
+          className="w-full text-xs rounded-md border px-2.5 py-1.5 mt-1 leading-relaxed line-clamp-4"
+          style={{
+            backgroundColor: "var(--color-fog)",
+            borderColor: "var(--color-mist)",
+            color: "var(--color-graphite)",
+          }}
+        >
+          &ldquo;{cleanQuote}&rdquo;
+        </p>
       )}
     </button>
   );
@@ -1024,39 +1072,48 @@ function DimensionCard({
     dimension.summary?.trim() ||
     (facts.length > 0 ? cleanDisplayText(facts[0].quote || facts[0].claim).slice(0, 260) : "");
 
+  const isD3Split = dimension.id === "D3" && Boolean(body);
+
   return (
     <article
-      className={`${colSpan === 6 ? "lg:col-span-6" : "lg:col-span-12"} min-w-0 rounded-2xl border p-6`}
+      id={`dim-${dimension.id}`}
+      className={`${colSpan === 6 ? "lg:col-span-6" : "lg:col-span-12"} min-w-0 rounded-2xl border p-6 scroll-mt-24 flex flex-col justify-between`}
       style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)", overflowWrap: "break-word" }}
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2.5 mb-1">
-            <div className="flex-shrink-0" style={{ width: 20, height: 20, color: "var(--color-steel)" }}>
-              {config.icon}
+      <div>
+        <div className={isD3Split ? "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" : ""}>
+          <div className={isD3Split ? "lg:col-span-5 min-w-0" : "min-w-0"}>
+            <div className="flex items-center gap-2.5 mb-2">
+              <div className="flex-shrink-0" style={{ width: 20, height: 20, color: "var(--color-steel)" }}>
+                {config.icon}
+              </div>
+              <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--color-graphite)" }}>
+                {dimension.id}
+              </span>
+              <h3 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                {config.label}
+              </h3>
             </div>
-            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--color-graphite)" }}>
-              {dimension.id}
-            </span>
-            <h3 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-              {config.label}
-            </h3>
+            {summary && (
+              <p className="text-sm font-normal leading-relaxed max-w-[65ch] mb-3" style={{ color: "var(--color-ink)" }}>
+                <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={5} />
+              </p>
+            )}
           </div>
-          {summary && (
-            <p className="text-sm font-medium leading-1.6 mb-2" style={{ color: "var(--color-ink)" }}>
-              <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={5} />
-            </p>
+
+          {body && (
+            <div className={isD3Split ? "lg:col-span-7 min-w-0" : "mb-3"}>
+              {body}
+            </div>
           )}
         </div>
+
+        {panelError && (
+          <div className="mt-3 rounded-lg border px-3 py-2 text-sm" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)", color: "var(--color-ink)" }}>
+            {panelError}
+          </div>
+        )}
       </div>
-
-      {body && <div className="mb-3">{body}</div>}
-
-      {panelError && (
-        <div className="mt-3 rounded-lg border px-3 py-2 text-sm" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)", color: "var(--color-ink)" }}>
-          {panelError}
-        </div>
-      )}
 
       <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
     </article>

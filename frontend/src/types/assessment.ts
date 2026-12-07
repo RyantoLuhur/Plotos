@@ -500,6 +500,83 @@ export interface PayBand {
   sourceCount: number;
 }
 
+export type D6EvidenceStatus =
+  | "SUPPORTED"
+  | "LIMITED_EVIDENCE"
+  | "CONFLICTING_EVIDENCE"
+  | "INSUFFICIENT_EVIDENCE";
+
+export interface D6Source {
+  id: string;
+  title: string;
+  domain: string;
+  url: string;
+  supporting_excerpt: string;
+  retrieved_at: string;
+  published_at?: string | null;
+  source_tier?: number;
+}
+
+export interface D6ChallengeItem {
+  id: string;
+  title: string;
+  description: string;
+  why_it_occurs?: string;
+  impact?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6TradeOffItem {
+  id: string;
+  title: string;
+  description: string;
+  why_it_occurs?: string;
+  implication?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6RiskItem {
+  id: string;
+  title: string;
+  description: string;
+  implication?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6CareerFitItem {
+  description: string;
+  basis: string[];
+  claim_type: "INTERPRETATION";
+}
+
+export interface D6CareerFit {
+  may_thrive: D6CareerFitItem[];
+  may_find_challenging: D6CareerFitItem[];
+}
+
+export interface D6RealityPayload {
+  occupation: string;
+  location: string;
+  dimension: "D6";
+  title: string;
+  subtitle: string;
+  overall_evidence_status: D6EvidenceStatus;
+  challenges: D6ChallengeItem[];
+  trade_offs: D6TradeOffItem[];
+  risks_and_responsibilities: D6RiskItem[];
+  career_fit: D6CareerFit;
+  sources: D6Source[];
+  generated_at: string;
+  cached?: boolean;
+  warnings?: string[];
+}
+
 export interface DimensionResult {
   id: DimensionId;
   status: DimensionStatus;
@@ -508,6 +585,7 @@ export interface DimensionResult {
   facts: Fact[];
   range?: PayBand[] | null;
   skillDemand?: { n: number; source: string; searchDate: string; items: SkillDemandItem[]; genericOmitted?: number };
+  d6Reality?: D6RealityPayload | null;
 }
 
 export interface ExploreProfileResponse {

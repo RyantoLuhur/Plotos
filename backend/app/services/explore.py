@@ -9,10 +9,12 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
+import tempfile
 import unicodedata
-from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -34,7 +36,13 @@ GENERIC_TERMS = {
     "problem solving", "teamwork", "critical thinking", "collaboration",
 }
 
-DIMENSIONS = ["D1", "D2", "D3", "D4", "D5"]
+DIMENSIONS = ["D1", "D2", "D3", "D4", "D5", "D6"]
+
+PAGE_CACHE_TTL_HOURS = 24 * 7
+DIMENSION_PROMPT_VERSION = "d15-v1"
+DIMENSION_CACHE_TTL_HOURS = 24 * 7
+DIMENSION_EMPTY_CACHE_TTL_HOURS = 6
+DEMAND_CACHE_TTL_HOURS = 24
 
 
 @dataclass
@@ -86,40 +94,274 @@ def _get_cache_dir() -> Path:
     return cache_dir
 
 
+def _get_page_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "pages"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _get_dimension_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "dimensions"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _get_demand_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "demand"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _norm_cache_part(value: str | None, default: str = "") -> str:
+    cleaned = (value or "").strip() or default
+    return re.sub(r"\s+", " ", cleaned.lower())
+
+
+def _parse_utc_iso(raw: str) -> datetime:
+    dt = datetime.fromisoformat(raw)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Atomic temp-file write + replace so concurrent tasks never corrupt cache files."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2, ensure_ascii=False)
+            os.replace(tmp_name, path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+    except OSError as exc:
+        logger.warning("Explore cache write skipped for %s: %s", path.name, exc)
+
+
 def _cache_key(role: str, specialization: str | None, location: str, dimension: str) -> str:
     """Cache key for Tavily Search results (7-day TTL)."""
-    payload = f"{role}|{specialization or ''}|{location}|{dimension}|v1"
-    return hashlib.sha256(payload.encode()).hexdigest()[:24]
+    norm_role = _norm_cache_part(role)
+    norm_spec = _norm_cache_part(specialization)
+    if norm_spec == norm_role:
+        norm_spec = ""
+    norm_loc = _norm_cache_part(location, "worldwide")
+    norm_dim = (dimension or "").strip().upper()
+    payload = f"{norm_role}|{norm_spec}|{norm_loc}|{norm_dim}|v1"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
 def _read_cache(key: str, ttl_days: int = 7) -> dict[str, Any] | None:
-    """Read cached Tavily results if fresh."""
+    """Read cached Tavily results if fresh and non-empty."""
     path = _get_cache_dir() / f"{key}.json"
     if not path.exists():
         return None
     try:
-        data = json.loads(path.read_text())
-        fetched = datetime.fromisoformat(data["fetched_at"])
-        age_days = (datetime.now(timezone.utc) - fetched).days
-        if age_days > ttl_days:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not data.get("results"):
             return None
+        now = datetime.now(timezone.utc)
+        expires_at = data.get("expires_at")
+        if expires_at:
+            if now >= _parse_utc_iso(str(expires_at)):
+                return None
+        else:
+            fetched = _parse_utc_iso(str(data["fetched_at"]))
+            if now - fetched > timedelta(days=ttl_days):
+                return None
         return data
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
 def _write_cache(key: str, results: list[dict[str, Any]]) -> None:
-    """Write Tavily Search results to cache."""
+    """Write non-empty Tavily Search results atomically to cache."""
+    if not results:
+        return
+    now = datetime.now(timezone.utc)
     path = _get_cache_dir() / f"{key}.json"
     data = {
         "key": key,
         "results": results,
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "fetched_at": now.isoformat(),
+        "expires_at": (now + timedelta(days=7)).isoformat(),
     }
+    _atomic_write_json(path, data)
+
+
+def _resolved_model_name(model_name: str | None = None) -> str:
+    settings = get_settings()
+    return (model_name or settings.llm_model or settings.llm_provider or "none").strip().lower()
+
+
+def dimension_cache_key(
+    role: str,
+    location: str,
+    dimension: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> str:
+    """Stable hash key for L3 Explore dimension results (D1–D5)."""
+    norm_role = _norm_cache_part(role)
+    norm_spec = _norm_cache_part(specialization)
+    if norm_spec == norm_role:
+        norm_spec = ""
+    norm_loc = _norm_cache_part(location, "worldwide")
+    norm_dim = (dimension or "").strip().upper()
+    resolved_model = _resolved_model_name(model_name)
+    raw = f"{norm_role}|{norm_spec}|{norm_loc}|{norm_dim}|{prompt_version}|{resolved_model}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:28]
+
+
+def read_dimension_cache(
+    role: str,
+    location: str,
+    dimension: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> tuple[list[Fact], str] | None:
+    """Read cached validated facts and summary for one D1–D5 dimension if fresh."""
+    key = dimension_cache_key(
+        role,
+        location,
+        dimension,
+        specialization=specialization,
+        prompt_version=prompt_version,
+        model_name=model_name,
+    )
+    path = _get_dimension_cache_dir() / f"{key}.json"
+    if not path.exists():
+        return None
     try:
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        expires_at = _parse_utc_iso(str(envelope["expires_at"]))
+        if datetime.now(timezone.utc) >= expires_at:
+            return None
+        raw_facts = envelope.get("facts")
+        if not isinstance(raw_facts, list):
+            return None
+        facts = [Fact(**item) for item in raw_facts]
+        summary = str(envelope.get("summary") or "")
+        return facts, summary
+    except Exception as exc:  # noqa: BLE001 - corrupt/old cache is safely ignored
+        logger.debug("Ignoring invalid dimension cache %s: %s", key, exc)
+        return None
+
+
+def write_dimension_cache(
+    role: str,
+    location: str,
+    dimension: str,
+    facts: list[Fact],
+    summary: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> None:
+    """Persist validated facts and summary for D1–D5 with 7d/6h freshness TTL."""
+    settings = get_settings()
+    resolved_model = _resolved_model_name(model_name)
+    key = dimension_cache_key(
+        role,
+        location,
+        dimension,
+        specialization=specialization,
+        prompt_version=prompt_version,
+        model_name=resolved_model,
+    )
+    llm_configured = settings.llm_provider != "none" and bool(settings.llm_api_key)
+    is_incomplete = (not facts) or (llm_configured and not (summary or "").strip())
+    ttl_hours = DIMENSION_EMPTY_CACHE_TTL_HOURS if is_incomplete else DIMENSION_CACHE_TTL_HOURS
+    now = datetime.now(timezone.utc)
+    envelope = {
+        "key": key,
+        "dimension": (dimension or "").strip().upper(),
+        "prompt_version": prompt_version,
+        "model": resolved_model,
+        "cached_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=ttl_hours)).isoformat(),
+        "facts": [asdict(f) for f in facts],
+        "summary": summary or "",
+    }
+    _atomic_write_json(_get_dimension_cache_dir() / f"{key}.json", envelope)
+
+
+def demand_cache_key(
+    role: str,
+    location: str,
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> str:
+    """Stable hash key for D3 live posting skill demand."""
+    norm_role = _norm_cache_part(role)
+    norm_loc = _norm_cache_part(location, "worldwide")
+    resolved_model = _resolved_model_name(model_name)
+    raw = f"{norm_role}|{norm_loc}|demand|{prompt_version}|{resolved_model}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:28]
+
+
+def read_demand_cache(
+    role: str,
+    location: str,
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Read cached D3 skill demand payload if fresh and non-empty."""
+    key = demand_cache_key(role, location, prompt_version=prompt_version, model_name=model_name)
+    path = _get_demand_cache_dir() / f"{key}.json"
+    if not path.exists():
+        return None
+    try:
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        expires_at = _parse_utc_iso(str(envelope["expires_at"]))
+        if datetime.now(timezone.utc) >= expires_at:
+            return None
+        payload = envelope.get("payload")
+        if not isinstance(payload, dict) or not payload.get("items"):
+            return None
+        return payload
+    except Exception as exc:  # noqa: BLE001 - corrupt/old cache is safely ignored
+        logger.debug("Ignoring invalid demand cache %s: %s", key, exc)
+        return None
+
+
+def write_demand_cache(
+    role: str,
+    location: str,
+    payload: dict[str, Any],
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> None:
+    """Persist non-empty D3 skill demand payload with 24-hour TTL."""
+    if not payload or not payload.get("items"):
+        return
+    resolved_model = _resolved_model_name(model_name)
+    key = demand_cache_key(
+        role,
+        location,
+        prompt_version=prompt_version,
+        model_name=resolved_model,
+    )
+    now = datetime.now(timezone.utc)
+    envelope = {
+        "key": key,
+        "prompt_version": prompt_version,
+        "model": resolved_model,
+        "cached_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=DEMAND_CACHE_TTL_HOURS)).isoformat(),
+        "payload": payload,
+    }
+    _atomic_write_json(_get_demand_cache_dir() / f"{key}.json", envelope)
 
 
 def normalise_input(query: str) -> dict[str, Any]:
@@ -253,6 +495,7 @@ def plan_research(role: str, dimensions: list[str], location: str = "") -> dict[
         "D3": "Skills demand (from live postings, search is separate)",
         "D4": "Pay ranges: entry to senior by location",
         "D5": "Market outlook, employment trend, automation/AI impact",
+        "D6": "Workplace challenges, career trade-offs, professional risks and accountability",
     }
     dims = [d for d in dimensions if d in dim_desc]
     if not dims:
@@ -379,13 +622,19 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
         return {}
 
 
-def search_dimension(query: str, dimension: str, role: str, location: str) -> list[dict[str, Any]]:
+def search_dimension(
+    query: str,
+    dimension: str,
+    role: str,
+    location: str,
+    specialization: str | None = None,
+) -> list[dict[str, Any]]:
     """Tavily Search wrapper with 7-day cache (PRD §7 step 3).
 
     Returns list of search results (snippet, url, title).
     """
     # Check cache first
-    key = _cache_key(role, dimension, location, dimension)
+    key = _cache_key(role, specialization, location, dimension)
     cached = _read_cache(key)
     if cached:
         logger.info(f"Explore cache hit: {dimension}")
@@ -395,7 +644,8 @@ def search_dimension(query: str, dimension: str, role: str, location: str) -> li
     search_query = f"{query} {location}" if location and location.lower() != "worldwide" else query
     results = tavily_search(search_query, max_results=6)
 
-    _write_cache(key, results)
+    if results:
+        _write_cache(key, results)
     return results
 
 
@@ -410,6 +660,56 @@ def extract_pages(urls: list[str], dimension: str) -> dict[str, str]:
     if urls:
         cost.record_search()
     return tavily_extract(urls)
+
+
+def extract_pages_cached(urls: list[str], dimension: str) -> dict[str, str]:
+    """Per-URL L2 cached wrapper over ``extract_pages`` (7-day TTL)."""
+    if not urls:
+        return {}
+
+    now = datetime.now(timezone.utc)
+    found: dict[str, str] = {}
+    missing: list[str] = []
+    seen_urls: set[str] = set()
+    page_cache_dir = _get_page_cache_dir()
+
+    for url in urls[:5]:
+        cleaned = str(url or "").strip()
+        if not cleaned or cleaned in seen_urls:
+            continue
+        seen_urls.add(cleaned)
+        url_key = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:24]
+        path = page_cache_dir / f"{url_key}.json"
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                expires_at = _parse_utc_iso(str(data["expires_at"]))
+                text_val = data.get("text")
+                if now < expires_at and isinstance(text_val, str) and text_val:
+                    found[cleaned] = text_val
+                    continue
+            except Exception:  # noqa: BLE001 - corrupt cache entry is safely ignored
+                pass
+        missing.append(cleaned)
+
+    if missing:
+        fetched = extract_pages(missing, dimension)
+        for url, text in fetched.items():
+            if not isinstance(text, str) or not text:
+                continue
+            found[url] = text
+            url_key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+            _atomic_write_json(
+                page_cache_dir / f"{url_key}.json",
+                {
+                    "url": url,
+                    "text": text,
+                    "cached_at": now.isoformat(),
+                    "expires_at": (now + timedelta(hours=PAGE_CACHE_TTL_HOURS)).isoformat(),
+                },
+            )
+
+    return found
 
 
 def extract_facts_from_sources(
@@ -454,6 +754,7 @@ def extract_facts_from_sources(
         "D3": "Skills and competencies employers ask for",
         "D4": "Pay: salary ranges by seniority and location, stated currency/period",
         "D5": "Market outlook: employment growth/decline, demand drivers, automation impact",
+        "D6": "Workplace challenges, career trade-offs, and professional risks/responsibilities",
     }
     guidance = dim_guidance.get(dimension, "General facts about the occupation")
 
@@ -605,6 +906,11 @@ def compute_demand(role: str, location: str) -> dict[str, Any]:
     
     Returns: { items: [...], n: 20, source: "live search", searchDate: "...", genericOmitted: N }
     """
+    cached = read_demand_cache(role, location)
+    if cached is not None:
+        logger.info("Explore demand cache hit: %s (%s)", role, location)
+        return cached
+
     from app.services.search import discover_postings
     import asyncio
 
@@ -677,13 +983,16 @@ Return ONLY a comma-separated list of relevant skill names from the input. No ex
             except Exception as e:
                 logger.warning(f"LLM skill filter failed: {e}, keeping all")
 
-    return {
+    payload = {
         "items": items,
         "n": total_valid,
         "source": result.provider,
         "searchDate": result.searched_at,
         "genericOmitted": generic_count,
     }
+    if items:
+        write_demand_cache(role, location, payload)
+    return payload
 
 
 _DIMENSION_LABELS: dict[str, str] = {
@@ -692,6 +1001,7 @@ _DIMENSION_LABELS: dict[str, str] = {
     "D3": "Skills in demand (specific technical tools, methodologies, domain skills, and soft skills employers ask for)",
     "D4": "Pay and compensation (exact salary ranges, currencies, pay periods, and seniority tiers)",
     "D5": "Market outlook (concrete hiring trends, industry drivers, firm/sector growth, and demand shifts)",
+    "D6": "Challenges and trade-offs (daily workplace difficulties, career compromises, and professional risks)",
 }
 
 

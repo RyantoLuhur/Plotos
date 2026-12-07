@@ -17,11 +17,11 @@ export function ExploreHeader({ onBackHome }: ExploreHeaderProps) {
         <button
           type="button"
           onClick={onBackHome}
-          className="flex items-center gap-2 font-semibold text-sm transition-opacity hover:opacity-80"
+          className="flex items-center gap-2 transition-opacity hover:opacity-80 cursor-pointer"
           style={{ color: "var(--color-ink)" }}
         >
           <PlotosMark />
-          <span>plotos</span>
+          <span className="workspace-wordmark">plotos</span>
         </button>
         <button
           type="button"

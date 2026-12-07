@@ -27,10 +27,11 @@ from app.core.config import get_settings
 from app.db.base import SessionLocal
 from app.db.models import ExploreFact, ExploreRun
 from app.services import explore as explore_svc
+from app.services import explore_d6
 
 logger = logging.getLogger(__name__)
 
-DIMENSIONS = ["D1", "D2", "D3", "D4", "D5"]
+DIMENSIONS = ["D1", "D2", "D3", "D4", "D5", "D6"]
 
 FALLBACK_QUERIES = {
     "D1": "{role} role responsibilities specialisations",
@@ -38,6 +39,7 @@ FALLBACK_QUERIES = {
     "D3": "{role} skills employers demand",
     "D4": "{role} salary pay range",
     "D5": "{role} job outlook employment growth",
+    "D6": "{role} workplace challenges trade-offs risks responsibilities",
 }
 
 EmitFn = Callable[..., None]
@@ -128,6 +130,7 @@ async def _research_dimension(
     dimension: str,
     queries: list[str],
     emit: EmitFn,
+    specialization: str | None = None,
     persist_lock: asyncio.Lock | None = None,
 ) -> int:
     """Run search -> extract -> LLM facts -> validate -> synthesise for one dimension."""
@@ -141,15 +144,46 @@ async def _research_dimension(
         id=dimension,
     )
 
-    results = await asyncio.to_thread(
-        explore_svc.search_dimension, query, dimension, role, location
+    cached_dim = await asyncio.to_thread(
+        explore_svc.read_dimension_cache,
+        role,
+        location,
+        dimension,
+        specialization=specialization,
     )
+    if cached_dim is not None:
+        validated, summary = cached_dim
+        if persist_lock is not None:
+            async with persist_lock:
+                await asyncio.to_thread(
+                    _persist_dimension, run_id, dimension, validated, summary
+                )
+        else:
+            await asyncio.to_thread(
+                _persist_dimension, run_id, dimension, validated, summary
+            )
+        emit(
+            "persister",
+            f"{dimension}_done",
+            "dimension_done",
+            f"{dimension} loaded from cache with {len(validated)} validated facts",
+            id=dimension,
+            factCount=len(validated),
+        )
+        return len(validated)
+
+    def _call_search(search_q: str) -> list[dict[str, Any]]:
+        if specialization and specialization.strip().lower() != role.strip().lower():
+            return explore_svc.search_dimension(
+                search_q, dimension, role, location, specialization
+            )
+        return explore_svc.search_dimension(search_q, dimension, role, location)
+
+    results = await asyncio.to_thread(_call_search, query)
     # Retry with the planned second query when the first returns nothing.
     if not results and len(queries) > 1:
         query = queries[1]
-        results = await asyncio.to_thread(
-            explore_svc.search_dimension, query, dimension, role, location
-        )
+        results = await asyncio.to_thread(_call_search, query)
 
     if not results:
         emit(
@@ -171,7 +205,7 @@ async def _research_dimension(
     )
 
     urls = [str(item.get("url")) for item in results if item.get("url")][:5]
-    pages = await asyncio.to_thread(explore_svc.extract_pages, urls, dimension)
+    pages = await asyncio.to_thread(explore_svc.extract_pages_cached, urls, dimension)
     snippets = _snippet_map(results)
 
     candidates = await asyncio.to_thread(
@@ -256,6 +290,16 @@ async def _research_dimension(
             clean_summary, _ = explore_svc.validate_text(raw_summary, validated)
             summary = clean_summary or raw_summary
 
+    await asyncio.to_thread(
+        explore_svc.write_dimension_cache,
+        role,
+        location,
+        dimension,
+        validated,
+        summary,
+        specialization=specialization,
+    )
+
     if persist_lock is not None:
         async with persist_lock:
             await asyncio.to_thread(
@@ -294,16 +338,37 @@ async def run_explore_pipeline(
     logger.info("[explore/%s] Pipeline start role=%s location=%s", run_id, role, location)
     emit("orchestrator", "plan", "progress", "Planning research queries")
 
-    plan = await asyncio.to_thread(
-        explore_svc.plan_research, role, DIMENSIONS, location
-    )
-    if not plan:
+    def _all_dimensions_cached() -> bool:
+        d1_5_dims = [d for d in DIMENSIONS if d != "D6"]
+        if not all(
+            explore_svc.read_dimension_cache(
+                role, location, d, specialization=specialization
+            )
+            is not None
+            for d in d1_5_dims
+        ):
+            return False
+        if "D6" in DIMENSIONS and explore_d6.read_d6_cache(role, location) is None:
+            return False
+        return True
+
+    all_cached = await asyncio.to_thread(_all_dimensions_cached)
+    if all_cached:
         plan = _fallback_plan(role, location)
-        emit("orchestrator", "plan_fallback", "progress", "Using built-in research queries")
+        emit("orchestrator", "plan_done", "progress", "Using cached research plan")
     else:
-        emit("orchestrator", "plan_done", "progress", "Research plan ready")
+        plan = await asyncio.to_thread(
+            explore_svc.plan_research, role, DIMENSIONS, location
+        )
+        if not plan:
+            plan = _fallback_plan(role, location)
+            emit("orchestrator", "plan_fallback", "progress", "Using built-in research queries")
+        else:
+            emit("orchestrator", "plan_done", "progress", "Research plan ready")
 
     totals: dict[str, int] = {}
+    d6_reality_dict: dict[str, Any] | None = None
+    d6_error: str | None = None
 
     # D3 live skill demand runs alongside the web research so it does not add
     # its full latency to the end of the run.
@@ -321,8 +386,61 @@ async def run_explore_pipeline(
     fallback_plan = _fallback_plan(role, location)
 
     async def _run_one_dimension(dimension: str) -> tuple[str, int]:
+        nonlocal d6_reality_dict, d6_error
         queries = plan.get(dimension) or fallback_plan.get(dimension, [])
         async with semaphore:
+            if dimension == "D6":
+                try:
+                    emit(
+                        "searcher",
+                        "D6_search",
+                        "dimension_started",
+                        "Researching D6: challenges, trade-offs, and risks",
+                        id="D6",
+                    )
+                    payload, facts, summary = await asyncio.to_thread(
+                        explore_d6.research_d6,
+                        role=role,
+                        location=location,
+                        queries=queries,
+                    )
+                    d6_reality_dict = payload.model_dump(mode="json")
+                    if persist_lock is not None:
+                        async with persist_lock:
+                            await asyncio.to_thread(
+                                _persist_dimension, run_id, "D6", facts, summary
+                            )
+                    else:
+                        await asyncio.to_thread(
+                            _persist_dimension, run_id, "D6", facts, summary
+                        )
+                    emit(
+                        "persister",
+                        "D6_done",
+                        "dimension_done",
+                        f"D6 complete with {len(facts)} verified reality claims",
+                        id="D6",
+                        factCount=len(facts),
+                    )
+                    return "D6", len(facts)
+                except Exception as exc:  # noqa: BLE001 - D6 failure must not block D1-D5
+                    logger.error(
+                        "[explore/%s] Dimension D6 failed: %s",
+                        run_id,
+                        exc,
+                        exc_info=True,
+                    )
+                    d6_error = str(exc)
+                    emit(
+                        "orchestrator",
+                        "D6_error",
+                        "dimension_done",
+                        f"D6 failed: {exc}",
+                        id="D6",
+                        factCount=0,
+                    )
+                    return "D6", 0
+
             try:
                 count = await _research_dimension(
                     run_id=run_id,
@@ -331,6 +449,7 @@ async def run_explore_pipeline(
                     dimension=dimension,
                     queries=queries,
                     emit=emit,
+                    specialization=specialization,
                     persist_lock=persist_lock,
                 )
                 return dimension, count
@@ -364,7 +483,11 @@ async def run_explore_pipeline(
         logger.error("[explore/%s] Skill demand failed: %s", run_id, exc, exc_info=True)
         skill_demand = {}
 
-    result = {"skill_demand": skill_demand, "dimension_facts": totals}
+    result: dict[str, Any] = {"skill_demand": skill_demand, "dimension_facts": totals}
+    if d6_reality_dict is not None:
+        result["d6_reality"] = d6_reality_dict
+    if d6_error:
+        result["d6_error"] = d6_error
     logger.info("[explore/%s] Pipeline finished: %s", run_id, totals)
     return result
 

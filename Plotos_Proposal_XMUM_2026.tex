@@ -28,6 +28,8 @@
 \usepackage{caption}
 \usepackage{subcaption}
 \captionsetup{font=small, labelfont=bf}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
 
 % ── Tables ────────────────────────────────────────────────────
 \usepackage{booktabs}
@@ -121,10 +123,11 @@
   \end{table}
   \end{singlespace}
 
-  \vspace{0.8cm}
-  \figureplaceholder[4.8cm]{Plotos Home Page Screenshot}{
-    Replace with a screenshot of the Plotos home page showing the primary entry points (Start Assessment / Upload, Explore Career Deep Dive, and Account Workspace). Make sure no personal or private data is shown.
-  }
+  \vspace{0.6cm}
+  \begin{center}
+    \setlength{\fboxsep}{0pt}%
+    \fbox{\includegraphics[width=0.88\linewidth]{demo_pic/report_pic/home_landingpage.png}}
+  \end{center}
 
   \vfill
   {\small Prepared in English in accordance with the XMUM AI Agent Innovation Competition 2026 Handbook.}
@@ -147,9 +150,9 @@ Instead of letting one AI chatbot guess a score, Plotos splits the work across a
 
 Plotos delivers three integrated capabilities in the live web application:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Guides users from uploading a CV and optional university curriculum PDF, confirming extracted skills and courses (Human-in-the-Loop), viewing ranked live postings with an interactive What-If score simulator, and inspecting prioritized skill gaps, to generating a verified single-skill sequential roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}).
-  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Lets anyone search an occupation and location to generate a source-backed five-dimension brief: role scope (\texttt{D1}), entry credentials (\texttt{D2}), live skill demand (\texttt{D3}), seniority-separated pay bands (\texttt{D4}), and market outlook (\texttt{D5}).
-  \item \textbf{Personal Workspace \& Capstone Verification (\texttt{/account}):} Allows users to bookmark jobs, track application statuses (\textit{Interested}, \textit{Applied}, \textit{Interview}), manage saved roadmaps, submit repository/PDF capstone work for AI review, and run reassessments that promote skills backed by verified evidence.
+  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Guides users from uploading a CV and optional university curriculum PDF, confirming extracted skills and courses (Human-in-the-Loop), viewing ranked live postings with Standard/Freelance search modes, skill/attribute tag filters, and a slide-over detail drawer, and inspecting prioritized skill gaps, to generating a personalized single-skill sequential roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an optional Roadmap Intake Sheet and structured LLM coach rationale.
+  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Lets anyone search an occupation and location (with up to 8 clarification options or custom role input for broad queries) to generate a source-backed six-dimension brief: role scope (\texttt{D1}), entry credentials (\texttt{D2}), live skill demand (\texttt{D3}), seniority-separated pay bands (\texttt{D4}), market outlook (\texttt{D5}), and workplace challenges, trade-offs, risks, and non-deterministic career-fit insights (\texttt{D6}).
+  \item \textbf{Personal Workspace \& Capstone Verification (\texttt{/account}):} Allows users to bookmark jobs, track application statuses (\textit{Interested}, \textit{Applied}, \textit{Interview}), manage saved roadmaps (with duplicate/similar-roadmap detection), submit repository/PDF capstone work for AI quote-verified review, and run reassessments that promote skills backed by verified evidence.
 \end{enumerate}
 
 Because Plotos uses compact structured prompts, caches search and extraction outputs in SQL and runtime caches, and runs on DeepSeek's low-cost API, it stays well within the competition's RM150 budget and works across any academic major---not just Computer Science.
@@ -234,15 +237,41 @@ A single chat prompt cannot search multiple websites, filter out expired job ads
 
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{Assessment Workflow (8-Node LangGraph \texttt{StateGraph}):} Executes a deterministic-first graph (\texttt{plan} $\rightarrow$ \texttt{profile} $\rightarrow$ \texttt{market} $\rightarrow$ optional \texttt{curriculum} $\rightarrow$ \texttt{validator} $\rightarrow$ up to one conditional \texttt{retry} $\rightarrow$ \texttt{coach} $\rightarrow$ \texttt{finalize}) in a worker thread, streaming live progress events to the browser via Server-Sent Events (SSE) and persisting them to \texttt{run\_events}.
-  \item \textbf{Explore Research Pipeline (Async F14 Pipeline):} When a user enters a job role and location, the normaliser checks if the role is too broad and asks for clarification if needed. Next, it runs live skill demand (\texttt{D3}) concurrently while stepping through dimensions \texttt{D1}--\texttt{D5} (Tavily Search $\rightarrow$ Tavily Extract $\rightarrow$ LLM fact extraction $\rightarrow$ Python \texttt{V1}--\texttt{V4} validation $\rightarrow$ grounded synthesis).
+  \item \textbf{Explore Research Pipeline (Async F14 Pipeline):} When a user enters a job role and location, the normaliser checks if the role is too broad and offers up to 8 specialization options (plus custom text input) if needed. Next, it runs live skill demand (\texttt{D3}) concurrently while researching dimensions \texttt{D1}--\texttt{D6} in parallel (Tavily Search $\rightarrow$ Tavily Extract $\rightarrow$ LLM fact extraction $\rightarrow$ Python \texttt{V1}--\texttt{V4} validation $\rightarrow$ grounded synthesis). Dimension \texttt{D6} adds workplace challenges, career trade-offs, domain risks, and non-deterministic career-fit considerations with isolated error handling and a 3-layer cache.
 \end{itemize}
 
 \begin{figure}[H]
   \centering
-  \figureplaceholder[5.5cm]{Overview of Plotos's Core Workflows}{
-    Insert a flowchart showing the 5-step Assessment flow (Upload $\rightarrow$ Confirm $\rightarrow$ Ranked Jobs $\rightarrow$ Skill Gaps $\rightarrow$ Single-Skill Roadmap + Capstone Review) and the F14 Explore Career Deep Dive pipeline, highlighting the Step 2 user check and Python scoring/validation layer.
-  }
-  \caption{Overview of the Plotos multi-agent assessment graph, Explore pipeline, and user review step.}
+  \begin{tikzpicture}[
+    node distance=0.55cm and 0.45cm,
+    box/.style={draw=black!65, rounded corners=3pt, fill=blue!4, minimum height=0.82cm, inner xsep=6pt, font=\scriptsize\sffamily, align=center},
+    gate/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!8, minimum height=0.82cm, inner xsep=6pt, font=\scriptsize\sffamily\bfseries, align=center},
+    py/.style={draw=orange!70!black, rounded corners=3pt, fill=orange!8, minimum height=0.82cm, inner xsep=6pt, font=\scriptsize\sffamily, align=center},
+    arr/.style={-{Stealth[length=4pt]}, thick, draw=black!70}
+  ]
+    % Row 1: 5-Step Assessment
+    \node[box] (s1) {1. Intake\\(CV + Curr.)};
+    \node[gate, right=of s1] (s2) {2. Confirm\\(HITL Edit)};
+    \node[py, right=of s2] (s3) {3. Deep Search\\+ Rank};
+    \node[py, right=of s3] (s4) {4. Skill Gaps\\+ Coverage};
+    \node[box, right=of s4] (s5) {5. Roadmap\\+ Capstone};
+    \draw[arr] (s1) -- (s2);
+    \draw[arr] (s2) -- (s3);
+    \draw[arr] (s3) -- (s4);
+    \draw[arr] (s4) -- (s5);
+
+    % Row 2: F14 Explore
+    \node[box, below=0.85cm of s1] (e1) {F14 Input\\Role + Loc.};
+    \node[gate, right=of e1] (e2) {Normalise\\($\le 8$ opts)};
+    \node[box, right=of e2] (e3) {Parallel D1--D6\\Search/Extract};
+    \node[py, right=of e3] (e4) {Python V1--V4\\+ 3L Cache};
+    \node[box, right=of e4] (e5) {Grounded\\D1--D6 Brief};
+    \draw[arr] (e1) -- (e2);
+    \draw[arr] (e2) -- (e3);
+    \draw[arr] (e3) -- (e4);
+    \draw[arr] (e4) -- (e5);
+  \end{tikzpicture}
+  \caption{Overview of the Plotos multi-agent 5-step assessment workflow (top) and F14 Explore Career Deep Dive pipeline (bottom), highlighting Human-in-the-Loop gates and Python deterministic validation.}
   \label{fig:workflow}
 \end{figure}
 
@@ -274,11 +303,11 @@ As required by the competition handbook, Table~\ref{tab:stack} lists every AI mo
     AI Language Model & \textbf{DeepSeek API} (\texttt{deepseek-flash}) & Extracts PDF fields into structured JSON, expands job search queries, extracts job requirements, maps course coverage, writes grounded Explore summaries, authors single-skill roadmaps, and reviews capstone submissions (with deterministic fallbacks when offline). \\
     Agent Workflow & \textbf{LangGraph + Async Pipeline} & Runs the 8-node assessment \texttt{StateGraph} with conditional retry and orchestrates the F14 Explore research pipeline. \\
     Live Job Search & \textbf{SerpApi Deep Search} (4 Engines) & Queries Google Jobs, Glassdoor Jobs, Indeed Jobs, and Upwork Jobs with LLM query planning, 24-hour DB caching, monthly credit ledger, and per-engine circuit breakers. \\
-    Web \& Link Search & \textbf{Tavily Search \& Extract API} & Powers Explore Mode research (cached 7 days), backup job search (cached 6 hours), and verified learning-resource links (cached 12 hours). \\
+    Web \& Link Search & \textbf{Tavily Search \& Extract API} & Powers Explore Mode \texttt{D1}--\texttt{D6} research (7-day search \& per-URL extract cache plus versioned 7d/6h \texttt{D6} payload cache), backup job search (6 hours), and verified learning links (12 hours). \\
     PDF Reader & \textbf{\texttt{pypdf}} & Extracts plain text in memory from uploaded CV and curriculum PDFs (with \texttt{\%PDF-} magic-byte and size enforcement) without writing raw user PDFs to disk. \\
-    Backend Server & \textbf{FastAPI + SQLAlchemy 2.0} & Serves REST endpoints and SSE streams, enforces Bearer and \texttt{X-Explore-Token} ownership checks, runs deterministic scoring/validation, and persists 23 relational tables in SQLite (local) or PostgreSQL (cloud). \\
-    Web Interface & \textbf{React 19 + TypeScript + Vite 6 + Tailwind CSS v4} & Responsive SPA covering Landing, Explore, 5-step Assessment (\texttt{/upload}--\texttt{/roadmap}), and Account Workspace (\texttt{/account}) with static deep-link fallbacks. \\
-    Hosting & \textbf{Vercel \& Render} & Hosts the frontend website (Vercel) and backend API server (Render) safely with hidden API keys. \\
+    Backend Server & \textbf{FastAPI + SQLAlchemy 2.0} & Serves REST endpoints and SSE streams, enforces Bearer and \texttt{X-Explore-Token} ownership checks, runs deterministic pure-Python scoring/validation (\texttt{pandas}-free), enforces SQLite \texttt{PRAGMA foreign\_keys=ON}, and persists 23 relational tables in SQLite (local) or PostgreSQL (cloud). \\
+    Web Interface & \textbf{React 19 + TypeScript + Vite 6 + Tailwind CSS v4} & Responsive SPA covering Landing, Explore, 5-step Assessment (\texttt{/upload}--\texttt{/roadmap}), and Account Workspace (\texttt{/account}) with shared \texttt{TabLoadingSkeleton} processing locks, \texttt{4xx}-safe SSE streaming, and static deep-link fallbacks. \\
+    Hosting & \textbf{Vercel \& Render} & Hosts the frontend website (Vercel) and backend API server (Render, with \texttt{PLOTOS\_SERPAPI\_API\_KEY}, LLM, and Tavily keys configured via secret env vars). \\
     \bottomrule
   \end{tabularx}
   \caption{Full list of AI models, APIs, and software tools used in Plotos.}
@@ -288,10 +317,26 @@ As required by the competition handbook, Table~\ref{tab:stack} lists every AI mo
 
 \begin{figure}[H]
   \centering
-  \figureplaceholder[5.5cm]{Technical System Diagram}{
-    Insert a clean diagram showing how the React website talks to the FastAPI backend, which coordinates the LangGraph agents, DeepSeek API, SerpApi, Tavily, local cache files, and the SQLite/PostgreSQL database.
-  }
-  \caption{How the frontend, backend, AI agents, and external APIs connect in Plotos.}
+  \begin{tikzpicture}[
+    node distance=0.6cm and 0.65cm,
+    ui/.style={draw=blue!60!black, rounded corners=3pt, fill=blue!5, minimum width=2.7cm, minimum height=1.0cm, font=\scriptsize\sffamily, align=center},
+    api/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!6, minimum width=3.1cm, minimum height=1.0cm, font=\scriptsize\sffamily, align=center},
+    ext/.style={draw=black!60, rounded corners=3pt, fill=gray!6, minimum width=2.8cm, minimum height=0.72cm, font=\scriptsize\sffamily, align=center},
+    arr/.style={-{Stealth[length=4pt]}, thick, draw=black!70},
+    bi/.style={{Stealth[length=4pt]}-{Stealth[length=4pt]}, thick, draw=black!70}
+  ]
+    \node[ui] (fe) {\textbf{React 19 + Vite SPA}\\Vercel (\texttt{/upload}, \texttt{/explore},\\\texttt{/account}, SSE + Skeletons)};
+    \node[api, right=1.1cm of fe] (be) {\textbf{FastAPI + LangGraph}\\Render (Auth, Rate Limit,\\\texttt{pypdf}, Python Scoring)};
+    \node[ext, above right=0.55cm and 1.1cm of be] (llm) {\textbf{DeepSeek API}\\(\texttt{deepseek-flash})};
+    \node[ext, right=1.1cm of be] (srch) {\textbf{SerpApi (4 Engines)}\\+ \textbf{Tavily Search/Extract}};
+    \node[ext, below right=0.55cm and 1.1cm of be] (db) {\textbf{SQLite / PostgreSQL}\\23 Tables + JSON Cost Guard};
+
+    \draw[bi] (fe) -- node[above, font=\tiny\sffamily]{REST / SSE} (be);
+    \draw[bi] (be) -- (llm);
+    \draw[bi] (be) -- (srch);
+    \draw[bi] (be) -- (db);
+  \end{tikzpicture}
+  \caption{Technical system architecture showing how the React frontend connects via REST/SSE to the FastAPI + LangGraph backend, external APIs, and relational storage.}
   \label{fig:architecture}
 \end{figure}
 
@@ -306,20 +351,126 @@ To make sure Plotos works smoothly during real use and live demos, we built seve
 \end{itemize}
 
 \subsection{Working Prototype Features}
-All three core journeys are built and working end-to-end:
+All three core journeys are built and working end-to-end, with shared \texttt{TabLoadingSkeleton} processing locks preventing accidental edits while background runs execute:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Upload a CV (and optional university curriculum PDF) $\rightarrow$ confirm skills, projects, and courses $\rightarrow$ view ranked live jobs from 4 aggregators with an interactive What-If score simulator and Market Snapshot $\rightarrow$ inspect prioritized skill gaps $\rightarrow$ generate a verified single-skill roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}).
-  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Supports live searches for any occupation and location plus a ready-to-view demo (\textit{Intellectual Property Lawyer, Beijing}) showing all five dimensions (\texttt{D1}--\texttt{D5}) with verified citations and seniority-separated salary bands.
-  \item \textbf{Account Workspace \& Capstone Review (\texttt{/account}):} Authenticated personal workspace for managing saved jobs, tracking application statuses, deleting or resuming saved roadmaps, submitting GitHub/PDF capstone projects for AI evaluation, and running reassessments to promote verified skills.
+  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Upload a CV (and optional university curriculum PDF) $\rightarrow$ confirm skills, projects, and courses $\rightarrow$ view ranked live jobs from 4 engines with Standard/Freelance search modes, skill/attribute tag filters, Market Snapshot, and slide-over \texttt{JobDetailDrawer} $\rightarrow$ inspect prioritized skill gaps $\rightarrow$ shape preferences in the optional Roadmap Intake Sheet and generate a verified single-skill roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an LLM coach rationale.
+  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Supports live searches for any occupation and location (with up to 8 clarification options plus custom role input) and a ready-to-view demo (\textit{Intellectual Property Lawyer, Beijing}) covering six evidence-backed dimensions (\texttt{D1}--\texttt{D6}), including workplace challenges, trade-offs, domain risks, and non-deterministic career-fit insights.
+  \item \textbf{Account Workspace \& Capstone Review (\texttt{/account}):} Authenticated personal workspace for managing saved jobs, tracking application statuses, deleting or resuming saved roadmaps (with LLM similar-roadmap checks on save), submitting GitHub/PDF capstone projects for quote-verified AI evaluation, and running reassessments to promote verified skills.
 \end{enumerate}
 
 \begin{figure}[H]
   \centering
-  \figureplaceholder[6.0cm]{Prototype Screenshots (3 Main Screens)}{
-    Insert 3 screenshots using SAMPLE/ANONYMISED data only: (a) Explore Mode 5-dimension dashboard, (b) Ranked Jobs \& Market Snapshot (Step 3), and (c) Single-Skill Roadmap \& Capstone Review (Step 5 / Workspace).
-  }
-  \caption{Walkthrough of the working Plotos web application using sample data.}
-  \label{fig:walkthrough}
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/intake.png}}
+    \caption{Step 1: CV \& optional curriculum PDF intake.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/confirm.png}}
+    \caption{Step 2: Human-in-the-Loop profile \& course confirmation.}
+  \end{subfigure}
+  \caption{Assessment Steps 1--2: In-memory PDF extraction and editable profile/course verification using sample data.}
+  \label{fig:intake_confirm}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/ranked_job1.png}}
+    \caption{Step 3: Search controls (Standard Deep Search vs.\ Freelance).}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/ranked_job2.png}}
+    \caption{Step 3: Ranked live postings, tag filters, and Market Snapshot.}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/ranked_job3.png}}
+    \caption{Step 3: Slide-over \texttt{JobDetailDrawer} with apply options.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/career_gap.png}}
+    \caption{Step 4: Prioritized Career Gap Analysis \& curriculum status.}
+  \end{subfigure}
+  \caption{Assessment Steps 3--4: Multi-engine live job ranking, detail drawer inspection, and deterministic skill gap analysis.}
+  \label{fig:ranked_gaps}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/roadmap1.png}}
+    \caption{Step 5: Personalized Roadmap Intake Sheet.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/roadmap2.png}}
+    \caption{Step 5: Sequential skill tree \& verified resources.}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/capstone.png}}
+    \caption{Capstone Review submission form (URL/PDF).}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/workspace.png}}
+    \caption{My Workspace (\texttt{/account}) saved library.}
+  \end{subfigure}
+  \caption{Assessment Step 5, Capstone Review, and Account Workspace.}
+  \label{fig:roadmap_capstone}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/sample_evidence_review.png}}
+    \caption{Evidence Review header and submitted answers.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/sample_evidence_review2.png}}
+    \caption{Quote-verified checklist, 3 tips, and confirmation gate.}
+  \end{subfigure}
+  \caption{Sample Capstone Evidence Review output showing verbatim quote verification (\textit{Seen in evidence} vs.\ \textit{Cannot assess}) and deterministic level-update gating.}
+  \label{fig:evidence_review}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_page1.png}}
+    \caption{Explore entry: occupation and location query.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res1.png}}
+    \caption{\texttt{D1} Role \& specialisations with citations.}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res2.png}}
+    \caption{\texttt{D2} Entry route with expandable verbatim quotes.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res3.png}}
+    \caption{\texttt{D3} Live skill demand ($N=20$ postings).}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.72\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res4.png}}
+    \caption{\texttt{D4} Pay \& compensation and \texttt{D5} Market outlook.}
+  \end{subfigure}
+  \caption{Explore Mode (F14) walkthrough showing a live 5-dimension Career Deep Dive for \textit{AI Engineer (Worldwide)}.}
+  \label{fig:explore}
 \end{figure}
 
 % ================================================================
@@ -330,8 +481,8 @@ All three core journeys are built and working end-to-end:
 \subsection{Automated Software Tests}
 We test Plotos automatically whenever we update the code:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{143 automated tests across 16 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF upload validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, capstone review, and RM150 cost accounting. In offline CI mode (with external LLM keys disabled), \textbf{128 tests pass} while 15 legacy roadmap/validator tests require a configured or mocked LLM provider.
-  \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}) to confirm zero type or build errors.
+  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{146 automated tests across 17 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. In offline CI mode (with external LLM keys disabled), \textbf{131 tests pass} while 15 legacy roadmap/validator tests require a configured or mocked LLM provider.
+  \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, currently 58 modules) to confirm zero type or build errors.
 \end{itemize}
 
 \subsection{Testing Across Different Majors}

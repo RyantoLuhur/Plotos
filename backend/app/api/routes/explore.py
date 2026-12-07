@@ -21,6 +21,7 @@ from app.core.rate_limit import enforce_rate_limit
 from app.db.base import get_db, SessionLocal
 from app.db.models import ExploreRun, ExploreFact, ExploreSummary, utcnow
 from app.services import explore as explore_svc
+from app.services.explore_d6 import D6RealityPayload
 
 logger = logging.getLogger(__name__)
 
@@ -164,11 +165,12 @@ class FactSchema(BaseModel):
 class DimensionSchema(BaseModel):
     """One dimension result."""
     id: str
-    status: str  # ok | partial | not_found | error
+    status: str  # ok | partial | not_found | error | queued
     summary: str | None = None
     facts: list[FactSchema] = []
     range: list[dict[str, Any]] | None = None
     skillDemand: dict[str, Any] | None = None
+    d6Reality: dict[str, Any] | None = None
 
 
 class ExploreProfileSchema(BaseModel):
@@ -372,16 +374,53 @@ async def get_explore_profile(
 
     # Build dimensions
     dimension_skill_demand = None
+    d6_reality_validated: dict[str, Any] | None = None
+    d6_error: str | None = None
     if explore_run.result:
         dimension_skill_demand = explore_run.result.get("skill_demand") or None
+        raw_d6 = explore_run.result.get("d6_reality")
+        d6_error = explore_run.result.get("d6_error")
+        if isinstance(raw_d6, dict):
+            try:
+                d6_reality_validated = D6RealityPayload.model_validate(raw_d6).model_dump(mode="json")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Stored D6 payload invalid for explore %s: %s", explore_id, exc)
+                d6_error = d6_error or "Invalid stored D6 payload"
 
     dimensions: list[DimensionSchema] = []
-    for dim in ["D1", "D2", "D3", "D4", "D5"]:
+    for dim in ["D1", "D2", "D3", "D4", "D5", "D6"]:
         dim_facts = facts_by_dim.get(dim, [])
         dim_summary = next((s for s in summaries if s.dimension == dim), None)
         dim_skill_demand = dimension_skill_demand if dim == "D3" else None
+        dim_d6 = d6_reality_validated if dim == "D6" else None
 
-        if dim_facts or dim_skill_demand:
+        if dim == "D6":
+            if d6_error and not dim_d6:
+                status = "error"
+            elif dim_d6:
+                has_items = bool(
+                    dim_d6.get("challenges")
+                    or dim_d6.get("trade_offs")
+                    or dim_d6.get("risks_and_responsibilities")
+                )
+                ev_status = dim_d6.get("overall_evidence_status")
+                if not has_items or ev_status == "INSUFFICIENT_EVIDENCE":
+                    status = "not_found"
+                elif ev_status == "LIMITED_EVIDENCE" or not (
+                    dim_d6.get("challenges")
+                    and dim_d6.get("trade_offs")
+                    and dim_d6.get("risks_and_responsibilities")
+                ):
+                    status = "partial"
+                else:
+                    status = "ok"
+            elif dim_facts:
+                status = "ok"
+            elif explore_run.status == "completed":
+                status = "not_found"
+            else:
+                status = "queued"
+        elif dim_facts or dim_skill_demand:
             status = "ok"
         elif explore_run.status == "completed":
             status = "not_found"
@@ -458,12 +497,24 @@ async def get_explore_profile(
                 facts=fact_schemas,
                 range=range_data,
                 skillDemand=dim_skill_demand,
+                d6Reality=dim_d6,
             )
         )
 
-    # Compute coverage
-    found = sum(1 for d in dimensions if d.facts or d.skillDemand)
-    missing = [d.id for d in dimensions if not d.facts and not d.skillDemand]
+    # Compute coverage across D1-D6
+    def _dim_populated(d: DimensionSchema) -> bool:
+        if d.facts or d.skillDemand:
+            return True
+        if d.id == "D6" and d.d6Reality:
+            return bool(
+                d.d6Reality.get("challenges")
+                or d.d6Reality.get("trade_offs")
+                or d.d6Reality.get("risks_and_responsibilities")
+            )
+        return False
+
+    found = sum(1 for d in dimensions if _dim_populated(d))
+    missing = [d.id for d in dimensions if not _dim_populated(d)]
 
     # Skill demand (D3 computed)
     computed = None
@@ -481,7 +532,7 @@ async def get_explore_profile(
         role=explore_run.normalized_role,
         location=explore_run.location,
         mode=explore_run.mode,
-        coverage={"found": found, "total": 5, "missing": missing},
+        coverage={"found": found, "total": 6, "missing": missing},
         dimensions=dimensions,
         computed=computed,
         warnings=warnings,

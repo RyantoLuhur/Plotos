@@ -1,10 +1,10 @@
 # Plotos - Product Requirements Document
 
-**Version:** 7.2 (Hardening, broad Explore + custom input, tab loading skeletons; verified 7 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
+**Version:** 7.3 (Explore D6 Challenges & Trade-offs + 3-layer caching; verified 7 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
 
-> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, and deployment files on **7 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.2** adds shared `<TabLoadingSkeleton />` interaction locks across all live tabs, expands Explore clarification to up to 8 options plus custom specialization input, removes `pandas` in favor of pure Python, enforces SQLite `PRAGMA foreign_keys=ON` and PDF magic-byte validation, and hardens rate limiting, SSE error handling, and `/library` queries.
+> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, and deployment files on **7 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.3** ships Explore Dimension 6 (**D6: Challenges & Trade-offs / "The reality behind the role"**) with a 3-layer freshness-aware cache (L1 7d search, L2 7d per-URL extract, L3 7d/6h versioned payload cache), strict Python evidence/numeric/Tier-4 validation, isolated error handling so D1–D5 never break, and `<ExploreD6Section />` UI.
 
-### v7.2 implementation baseline (7 Dec 2026)
+### v7.3 implementation baseline (7 Dec 2026)
 
 The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and a **FastAPI + SQLAlchemy 2 + LangGraph** backend. The live flow is a single **5-step Find Job assessment** with an optional curriculum upload. There is no longer a separate 3-step Check Curriculum intake.
 
@@ -23,14 +23,14 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | Job detail | Responsive slide-over `JobDetailDrawer`: right drawer `sm:max-w-[560px]` on desktop, full-screen on mobile. Sticky header, salary, source/engine, score, grouped requirements, ordered qualifications/responsibilities/benefits, apply options, full description, save toggle, and sticky footer with “Analyze skill gaps” and “View original”. |
 | Workspace (`/account`) | Email/password accounts (`accounts` table, PBKDF2-HMAC-SHA256, 600,000 iterations). Register/login/logout endpoints (`seed-demo` guarded against production). Workspace `/library` loads saved jobs with `Interested / Applied / Interview`, saved roadmaps (with N+1 query eliminated), progress summaries, proofs, a deterministic `Next step`, editable profile/skills, recent Explore/Assessment history, and **delete saved roadmap** with confirmation. |
 | Capstone Reviewer | Available from a saved roadmap in `/roadmap` (Prove node) and `/account`. User answers three project questions and supplies a public URL and/or PDF/text/code file (max 5 MB, parsed in memory). URL evidence uses Tavily Extract. LLM output is treated as untrusted data; Python verifies verbatim quotes, retries once on bad quotes, then downgrades those items. Exactly three improvement tips are required. Level updates happen only after explicit user confirmation. |
-| Explore (F14) | Quick mode only: free-text occupation + location -> optional one clarification round (up to 8 options + custom specialization input) -> sourced `D1-D5` profile over SSE. Tavily Search/Extract with 7-day cache; bounded concurrency (default `3`, production Render sets `5`). D3 recomputes live skill demand from up to 20 postings and applies generic-term filtering. Offline demo: `/explore?demo=true` (IP Lawyer, Beijing). No `/deepen` endpoint exists. |
-| Data & concurrency | SQLite default with WAL + 30 s busy timeout + `PRAGMA foreign_keys=ON`, or PostgreSQL via `PLOTOS_DATABASE_URL`. Pure Python stdlib handles demand/math (`pandas` removed). Alembic has four linear migrations plus additive `init_db()` compatibility. New tables include `accounts`, `serpapi_cache`, `serpapi_credit_ledger`, and `requirement_extraction_cache`. SQLite cost counters persist atomically to `runtime_data_dir/cost_counters.json`; PostgreSQL uses `agent_memory`. |
+| Explore (F14) | Quick mode only: free-text occupation + location -> optional one clarification round (up to 8 options + custom specialization input) -> sourced `D1-D6` profile over SSE (`explore_max_concurrency` default `3`, Render sets `5`). `D3` recomputes live skill demand from up to 20 postings with generic-term filtering. `D6` (**Challenges & Trade-offs**) adds workplace challenges, career trade-offs, risks & responsibilities, and non-deterministic career-fit insights backed by a 3-layer cache (7d search, 7d per-URL extract, 7d/6h versioned D6 payload cache) and isolated error handling. Offline demo: `/explore?demo=true` (IP Lawyer, Beijing). No `/deepen` endpoint exists. |
+| Data & concurrency | SQLite default with WAL + 30 s busy timeout + `PRAGMA foreign_keys=ON`, or PostgreSQL via `PLOTOS_DATABASE_URL`. Pure Python stdlib handles demand/math (`pandas` removed). Alembic has four linear migrations plus additive `init_db()` compatibility. New tables include `accounts`, `serpapi_cache`, `serpapi_credit_ledger`, and `requirement_extraction_cache`. SQLite cost counters persist atomically to `runtime_data_dir/cost_counters.json`; Explore uses atomic L1/L2/L3 JSON file caches under `runtime_data_dir/explore/`; PostgreSQL uses `agent_memory`. |
 | Runtime | In-process SSE `RunRegistry`, `InMemorySaver` LangGraph checkpoints, in-process rate limiter, and process-local cost counters. Single instance / single worker until a shared broker is added. `max_concurrent_runs=2`; run events retry transient SQLite locks non-fatally. |
-| Automated tests | Latest local run: **143 collected, 128 passed, 15 failed** across 17 test files. Remaining failures are legacy assertions around the removed template-fallback roadmap (`RoadmapScopeError` when `llm_provider=none`), pre-Deep-Search provider labels, validator routing, and older fixture behaviour. They must be updated or removed before the 11 Dec feature freeze. Frontend `npm run build` (`tsc -b && vite build`) passes cleanly (57 modules, 0 errors). Playwright specs exist for job search and Explore. |
+| Automated tests | Latest local run: **146 collected, 131 passed, 15 failed** across 17 test files (`tests/test_explore.py`: 6/6 passed covering V1–V4, D3 demand, D6 validation, 3-layer caching, and D6 failure isolation). Remaining 15 failures are legacy assertions around the removed template-fallback roadmap (`RoadmapScopeError` when `llm_provider=none`), pre-Deep-Search provider labels, validator routing, and older fixture behaviour. Frontend `npm run build` (`tsc -b && vite build`) passes cleanly (58 modules, 0 errors). Playwright specs exist for job search and Explore. |
 | Hosting | Frontend: **Vercel** (`vercel.json`, Vite build plus SPA route HTML fallback). Backend: **Render** web service (`render.yaml`). `render.yaml` configures LLM, Tavily, and `PLOTOS_SERPAPI_API_KEY` env vars (`sync: false` for secrets). Set `VITE_API_URL` and `PLOTOS_CORS_ORIGINS` for split deployment. |
 | Security & ops | Passwords are PBKDF2-hashed; Bearer/capability tokens are stored hashed in DB and returned once. Upload routes enforce `%PDF-` magic-byte validation and 5 MB size cap in memory. Rate limits (with trusted-proxy IP handling) protect public uploads, registration/login, Explore, and capstone routes. Budget cap is `RM150` (`usdToRm=4.7`) with `/api/cost`; SerpApi also has a separate 250-credit monthly guard. |
 
-## 1. What Changed in v5.0 - v7.2
+## 1. What Changed in v5.0 - v7.3
 
 | Version | Key changes |
 | --- | --- |
@@ -45,6 +45,7 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | **v7.0** | **Removed the user-facing Check Curriculum mode** (curriculum is now optional inside the single 5-step assessment). Added **SerpApi 4-engine Deep Search** with LLM query planning, budget tiers, credit ledger, circuit breaker, stale cache, and Upwork freelance mode. All live API postings are treated as verified active; Tavily results are still individually opened and filtered. Added skill/attribute **tag filters**, saved-only view, saved jobs in Ranked Jobs, revised roadmap **skill tree**, workspace roadmap deletion, and account auth polish. |
 | **v7.1** | Added the personalized **Roadmap Intake Sheet** (`learnerContext`: goal, learning style, hours, target date, focus note, free-only) with skip-to-v7.0 behaviour and remembered user preferences. Added a structured LLM **coach rationale** on every roadmap (`summary` / `whyThisPlan` / `doFirst` / `postpone`, **View more / Show less**). Added an LLM **similar-roadmap check** on save across different jobs, returning `409 similar_roadmap` with **Overwrite existing** or **Keep both**. |
 | **v7.2** | Added `<TabLoadingSkeleton />` processing locks across all interactive tabs (`IntakePage`, `ConfirmPage`, `RankedJobsPage`, `GapsPage`, `RoadmapPage`, `ExplorePage`). Expanded Explore clarification to up to 8 specialization options + custom role input. Hardened backend: fixed `rate_limit.py` proxy bypass, enforced `%PDF-` magic-byte & size validation in `uploads.py`, guarded `seed-demo` in production, eliminated `/library` N+1 queries, enabled SQLite `PRAGMA foreign_keys=ON`, removed `pandas` dependency and 7 dead frontend files, fixed SSE `4xx` retry loop in `client.ts`, and added `test_explore.py`. |
+| **v7.3** | Shipped **Explore Dimension 6 (D6: Challenges & Trade-offs / "The reality behind the role")** natively inside `/explore` (`D1–D6`, `coverage.total = 6`) via `explore_d6.py`, `ExploreD6Section.tsx`, and `explore_graph.py`. Added 3-category cards (`Workplace Challenges`, `Career Trade-offs`, `Risks & Responsibilities`) + balanced non-deterministic `Career Fit Insights` (`May Thrive` / `May Find Challenging`), evidence statuses (`SUPPORTED`, `LIMITED_EVIDENCE`, `CONFLICTING_EVIDENCE`, `INSUFFICIENT_EVIDENCE`), strict URL/V1–V4/banned-diagnostic validation, and a 3-layer cache (7d search, 7d per-URL extract, 7d/6h versioned D6 payload cache). |
 
 ## 2. Product Summary
 
@@ -291,7 +292,7 @@ On **Reassess** or new project evidence:
 
 ### 7.10 Career Deep Dive (F14 / Explore)
 
-**Purpose:** Free-text occupation + location -> sourced 5-dimension profile (`D1-D5`, Quick mode). Bridges to **Find postings** or **Compare with my profile**. Never generates a roadmap or match score. Demo route: `/explore?demo=true` (`Intellectual Property Lawyer, Beijing, China`, 5/5 dimensions). Workspace history can reopen a saved run via `/explore?runId=<id>`.
+**Purpose:** Free-text occupation + location -> sourced 6-dimension profile (`D1-D6`, Quick mode). Bridges to **Find postings** or **Compare with my profile**. Never generates a roadmap or match score. Demo route: `/explore?demo=true` (`Intellectual Property Lawyer, Beijing, China`). Workspace history can reopen a saved run via `/explore?runId=<id>`.
 
 | ID | Dimension | Content | Preferred sources | MVP |
 | --- | --- | --- | --- | --- |
@@ -300,10 +301,10 @@ On **Reassess** or new project evidence:
 | D3 | Skills in demand | Required/preferred demand | **Computed** via live postings + generic-term filter | Yes |
 | D4 | Pay | Entry-to-senior ranges by location | Gov labour stats, salary surveys | Yes |
 | D5 | Market outlook | Employment trend, AI impact | Gov stats, industry reports | Yes |
-| D6 | Employers & sectors | Major hirers | Live postings, industry bodies | Future |
+| D6 | Challenges & trade-offs | Daily challenges, career trade-offs, professional risks, non-deterministic fit considerations | Official bodies, regulators, industry reports, peer-reviewed research | Yes |
 | D7 | Career progression | Typical ladder & timelines | Professional bodies | Future |
 
-**Flow:** Input (role + location, no CV) -> `normalise_input` (classify occupation/broad/generic/non-career; 1 clarification round with <= 8 options plus custom specialization text input; refuse non-career with 0 search calls) -> bounded-parallel `D1-D5` research over SSE (`explore_max_concurrency` default `3`; Render sets `5`) -> Profile page (dimension cards, clickable fact chips, coverage count) -> bridge to Assessment. During processing, `<TabLoadingSkeleton />` locks interactive controls.
+**Flow:** Input (role + location, no CV) -> `normalise_input` (classify occupation/broad/generic/non-career; 1 clarification round with <= 8 options plus custom specialization text input; refuse non-career with 0 search calls) -> bounded-parallel `D1-D6` research over SSE (`explore_max_concurrency` default `3`; Render sets `5`; D6 failure is isolated so D1–D5 remain intact) -> Profile page (dimension cards, clickable fact chips, D6 3-category reality cards + Career Fit Insights, coverage count out of 6) -> bridge to Assessment. During processing, `<TabLoadingSkeleton />` locks interactive controls.
 
 **Principles:** Evidence-first (URL, quote, date, geography required); LLM extracts/writes, Python validates/computes; never mix *Computed by Plotos* vs *Reported by source*; honest “No verifiable source found” gaps; conflicting sources shown side-by-side; `ExploreScopeError` if LLM/Tavily is unavailable or 0 valid dimensions.
 
@@ -324,7 +325,7 @@ On **Reassess** or new project evidence:
 - `GET /api/explore/{id}`: validated profile, dimensions, citations, ranges, coverage, warnings.
 - `POST /api/explore/{id}/deepen` does **not** exist in the current implementation.
 
-**Limits & cache:** Quick caps: <= 8 searches & <= 3 extractions per D1/D2/D4/D5; D3 cap 20 postings (reuses job cache when present); 7-day cache in `PLOTOS_RUNTIME_DATA_DIR/explore`; per-IP/token rate limit (`30/min`). Pay/licensing carries “Informational. Check licensing and pay information with the official body.”
+**Limits & cache:** Quick caps: <= 8 searches & <= 3 extractions per D1/D2/D4/D5; D3 cap 20 postings (reuses job cache when present); 3-layer Explore caching in `PLOTOS_RUNTIME_DATA_DIR/explore`: L1 Tavily search results (7-day TTL), L2 per-URL Tavily extract cache in `explore/pages/` (7-day TTL), and L3 versioned D6 structured payload cache in `explore/d6/` keyed by role, location, `prompt_version`, and model (7-day TTL for supported/limited/conflicting payloads; 6-hour negative TTL for `INSUFFICIENT_EVIDENCE`, atomic writes). Per-IP/token rate limit (`30/min`). Pay/licensing carries “Informational. Check licensing and pay information with the official body.”
 
 ### 7.11 Workspace and accounts (F16)
 
@@ -444,8 +445,8 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 
 | Test | Method | Current target / status |
 | --- | --- | --- |
-| Backend unit/integration suite | `pytest` (17 files) | **143 collected, 128 passed, 15 failed** in the latest local run (7 Dec 2026). Failures are legacy expectations (removed template fallback, validator routing, pre-Deep-Search labels); must fix before 11 Dec feature freeze. |
-| Frontend build | `npm run build` (`tsc -b && vite build`) | Passing (57 modules, 0 TypeScript/bundle errors); SPA route HTML fallbacks emitted. |
+| Backend unit/integration suite | `pytest` (17 files) | **146 collected, 131 passed, 15 failed** in the latest local run (7 Dec 2026; `test_explore.py` 6/6 passed). Failures are legacy expectations (removed template fallback, validator routing, pre-Deep-Search labels); must fix before 11 Dec feature freeze. |
+| Frontend build | `npm run build` (`tsc -b && vite build`) | Passing (58 modules, 0 TypeScript/bundle errors); SPA route HTML fallbacks emitted. |
 | Browser E2E | Playwright specs (`job-search.spec.ts`, `explore-career.spec.ts`) | Re-run after test fixes; keep screenshots/report. |
 | Requirement extraction | Hand-label 30 live postings | F1 >= 85%. |
 | Match, ranking & curriculum coverage | 3 test CVs + curriculum PDFs | Exact deterministic scores and expected order. |
@@ -469,7 +470,7 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 | --- | --- |
 | Problem Identification & Relevance (20%) | Bounded problem, clear user segments (students, graduates, Career Services), student/office validation. |
 | Innovation & Creativity (20%) | Optional-curriculum job matching, evidence-first ranking, 4-engine Deep Search with LLM query planning, Validator retry, grounded Explore with conflict surfacing. |
-| Functionality & Technical Implementation (25%) | End-to-end 5-step prototype + Explore + workspace, 5-agent LangGraph design, DeepSeek + SerpApi + Tavily, SQLite/cost guardrails, 143-test suite (128 passing; fix 15 legacy failures before freeze). |
+| Functionality & Technical Implementation (25%) | End-to-end 5-step prototype + 6-dimension Explore (`D1–D6`) + workspace, 5-agent LangGraph design, DeepSeek + SerpApi + Tavily, SQLite/cost/cache guardrails, 146-test suite (131 passing; fix 15 legacy failures before freeze). |
 | Practical Application & Potential Impact (20%) | Low-cost RM150-safe deployment (Vercel + Render), cross-major and global, institutional curriculum benchmarking. |
 | Presentation & Demonstration (15%) | Scripted 10-min pitch, live demo (+ `/explore?demo=true` and cached backup), Q&A prep. |
 
@@ -506,7 +507,7 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 | Dates | Tasks |
 | --- | --- |
 | 2-6 Dec | **Done:** Core backend/frontend; DeepSeek migration; SerpApi 4-engine Deep Search + LLM query planning + budget/circuit guards; removed Check Curriculum UI; optional curriculum intake; tag filters/Freelance mode/saved jobs; workspace accounts + roadmap deletion; skill-tree roadmap + capstone reviewer; Explore Quick mode; offline `dev:dummy`; docs. |
-| 7-9 Dec | **In progress (7 Dec):** Hardened rate limiter, PDF magic-byte validation, SQLite FKs, `/library` N+1 fix, SSE 4xx fix, Explore 8-option + custom input, `<TabLoadingSkeleton />` locks, `pandas` removal, and `test_explore.py` (`128 passed, 15 failed`). Next: fix/retire the 15 legacy tests; run full live QA; verify SerpApi/Tavily/LLM keys on Render; deploy Vercel + Render. |
+| 7-9 Dec | **In progress (7 Dec):** Hardened rate limiter, PDF magic-byte validation, SQLite FKs, `/library` N+1 fix, SSE 4xx fix, Explore 8-option + custom input, Explore **D6 Challenges & Trade-offs** + 3-layer cache, `<TabLoadingSkeleton />` locks, `pandas` removal, and `test_explore.py` (`131 passed, 15 failed`). Next: fix/retire the 15 legacy tests; run full live QA; verify SerpApi/Tavily/LLM keys on Render; deploy Vercel + Render. |
 | 10-11 Dec | Final test matrix, cross-discipline/multi-region smoke, performance/cost check, **feature freeze by 11 Dec**. |
 | 12-13 Dec | Collect 5-8 XMUM student feedback responses, record backup demo video, fix critical bugs only. |
 | 14 Dec | Finalise presentation slides, Word/PDF proposal (with anonymised screenshots), demo script. |
