@@ -196,11 +196,12 @@ def _live_links(settings: Settings, query: str, limit: int) -> list[dict[str, An
     api_key = settings.link_search_api_key or settings.search_api_key
     if not api_key:
         return []
+    results: list[dict[str, Any]] = []
     try:
         results = _tavily_search(settings, api_key, query, limit)
         cost.record_web_search()
     except (httpx.HTTPError, ValueError, KeyError, TypeError):
-        pass  # no links is better than invented links
+        return []  # no links is better than invented links
     return results
 
 
