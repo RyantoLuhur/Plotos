@@ -61,12 +61,24 @@ function D6EditorialHeader({
   return (
     <header className="flex flex-wrap items-end justify-between gap-4 pt-3">
       <div className="space-y-1.5">
-        <span
-          className="text-xs font-semibold tracking-wider uppercase block"
-          style={{ color: "var(--color-graphite)" }}
-        >
-          D6 · Challenges &amp; Trade-offs
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="text-xs font-semibold tracking-wider uppercase"
+            style={{ color: "var(--color-warning)" }}
+          >
+            D6 · Challenges &amp; Trade-offs
+          </span>
+          <span
+            className="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium"
+            style={{
+              backgroundColor: "var(--color-warning-50)",
+              borderColor: "var(--color-warning-100)",
+              color: "var(--color-warning)",
+            }}
+          >
+            Reality check
+          </span>
+        </div>
         <h2
           style={{
             fontFamily: "var(--font-serif)",
@@ -214,6 +226,9 @@ function RealityCategoryCard({
   title,
   question,
   icon,
+  iconColor,
+  iconBg,
+  iconBorder,
   items,
   emptyLabel,
   sourceIndexMap,
@@ -222,6 +237,9 @@ function RealityCategoryCard({
   title: string;
   question: string;
   icon: ReactNode;
+  iconColor: string;
+  iconBg: string;
+  iconBorder: string;
   items: CategoryItemView[];
   emptyLabel: string;
   sourceIndexMap: Map<string, number>;
@@ -246,8 +264,17 @@ function RealityCategoryCard({
       }}
     >
       <div className="space-y-2.5">
-        <div className="flex items-center gap-2">
-          <span style={{ color: "var(--color-steel)" }}>{icon}</span>
+        <div className="flex items-center gap-2.5">
+          <span
+            className="inline-flex items-center justify-center w-7 h-7 rounded-lg border shrink-0"
+            style={{
+              backgroundColor: iconBg,
+              borderColor: iconBorder,
+              color: iconColor,
+            }}
+          >
+            {icon}
+          </span>
           <h3 className="text-[15px] font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>
             {title}
           </h3>
@@ -408,11 +435,11 @@ function CareerFitInsights({ careerFit }: { careerFit: D6CareerFit }) {
         <div
           className="rounded-xl border p-4 space-y-2"
           style={{
-            backgroundColor: "var(--color-ember-50)",
-            borderColor: "var(--color-ember-200)",
+            backgroundColor: "var(--color-positive-50)",
+            borderColor: "var(--color-positive-100)",
           }}
         >
-          <h4 className="text-sm font-semibold" style={{ color: "var(--color-ember-deep)" }}>
+          <h4 className="text-sm font-semibold" style={{ color: "var(--color-positive)" }}>
             May suit people who...
           </h4>
           {hasThrive ? (
@@ -628,8 +655,11 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Workplace challenges"
           question="What makes the daily work difficult?"
+          iconColor="var(--color-warning)"
+          iconBg="var(--color-warning-50)"
+          iconBorder="var(--color-warning-100)"
           icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
               <line x1="12" y1="9" x2="12" y2="13" />
               <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -654,8 +684,11 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Career trade-offs"
           question="What might you need to accept or prioritize?"
+          iconColor="var(--color-ember)"
+          iconBg="var(--color-ember-50)"
+          iconBorder="var(--color-ember-200)"
           icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 3v18" />
               <path d="M6 7h12" />
               <path d="M3 14h6l-3-7-3 7Z" />
@@ -681,8 +714,11 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Risks & responsibilities"
           question="What are you accountable for?"
+          iconColor="var(--color-danger)"
+          iconBg="var(--color-danger-50)"
+          iconBorder="var(--color-danger-100)"
           icon={
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
               <path d="M12 8v4" />
               <path d="M12 16h.01" />

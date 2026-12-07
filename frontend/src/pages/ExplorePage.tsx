@@ -30,11 +30,17 @@ interface DimensionProgress {
 
 const CITE_RE = /\[ *([Ff]|[Dd])?\s*(\d+) *\]/g;
 
-const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }> = {
+const DIMENSION_CONFIG: Record<
+  string,
+  { label: string; icon: React.ReactNode; color: string; bg: string; border: string }
+> = {
   D1: {
     label: "Role and specialisations",
+    color: "var(--color-ember)",
+    bg: "var(--color-ember-50)",
+    border: "var(--color-ember-200)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
         <circle cx="9" cy="7" r="4" />
         <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -44,8 +50,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D2: {
     label: "Entry route",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M5 3v4l2 2" />
         <path d="M10 17l-5-5" />
         <path d="M9 9l6 6" />
@@ -55,8 +64,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D3: {
     label: "Skills in demand",
+    color: "var(--color-ember)",
+    bg: "var(--color-ember-50)",
+    border: "var(--color-ember-200)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3" />
         <path d="M5 5l14 14" />
         <path d="M19 5l-5 10" />
@@ -65,8 +77,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D4: {
     label: "Pay and compensation",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <line x1="12" y1="1" x2="12" y2="23" />
         <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
       </svg>
@@ -74,8 +89,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D5: {
     label: "Market outlook",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M14.5 10 18 14l3.5-4" />
         <path d="M9 20v-6" />
         <path d="M13 20v-9.5" />
@@ -86,8 +104,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D6: {
     label: "Challenges & trade-offs",
+    color: "var(--color-warning)",
+    bg: "var(--color-warning-50)",
+    border: "var(--color-warning-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
         <line x1="12" y1="9" x2="12" y2="13" />
         <line x1="12" y1="17" x2="12.01" y2="17" />
@@ -509,15 +530,44 @@ export function ExplorePage({
               {["D1", "D2", "D3", "D4", "D5", "D6"].map((id) => {
                 const dim = dimensionProgress[id];
                 const status = dim?.status ?? "waiting";
+                const isActive = status === "searching" || status === "extracting" || status === "validating";
+                const isDone = status === "done";
                 return (
-                  <div key={id} className="flex items-center gap-3 px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}>
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold" style={{ backgroundColor: status === "done" ? "var(--color-positive-100)" : status === "error" || status === "not_found" ? "var(--color-warning-100)" : "var(--color-mist)", color: "var(--color-ink)" }}>
+                  <div
+                    key={id}
+                    className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors"
+                    style={{
+                      backgroundColor: isDone
+                        ? "var(--color-positive-50)"
+                        : isActive
+                        ? "var(--color-ember-50)"
+                        : "var(--color-paper)",
+                      borderColor: isDone
+                        ? "var(--color-positive-100)"
+                        : isActive
+                        ? "var(--color-ember-200)"
+                        : "var(--color-mist)",
+                    }}
+                  >
+                    <span
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
+                      style={{
+                        backgroundColor: isDone
+                          ? "var(--color-positive)"
+                          : isActive
+                          ? "var(--color-ember)"
+                          : status === "error" || status === "not_found"
+                          ? "var(--color-warning-100)"
+                          : "var(--color-mist)",
+                        color: isDone || isActive ? "var(--color-canvas)" : "var(--color-ink)",
+                      }}
+                    >
                       {id}
                     </span>
-                    <span className="flex-1" style={{ color: "var(--color-graphite)" }}>
-                      {status === "done" ? "Complete" : status === "not_found" ? "No data found" : status === "error" ? "Error" : dim?.message || "Researching..."}
+                    <span className="flex-1 text-sm" style={{ color: "var(--color-ink)" }}>
+                      {isDone ? "Complete" : status === "not_found" ? "No data found" : status === "error" ? "Error" : dim?.message || "Researching..."}
                     </span>
-                    {(status === "searching" || status === "extracting" || status === "validating") && (
+                    {isActive && (
                       <div className="inline-block w-4 h-4 border-2 border-transparent border-t-current rounded-full animate-spin" style={{ color: "var(--color-ember)" }} />
                     )}
                   </div>
@@ -610,7 +660,7 @@ export function ExplorePage({
                   {activeProfile.role}
                 </h1>
                 {scope && (
-                  <span className="text-xs font-medium px-2.5 py-1 rounded-md border" style={{ borderColor: "var(--color-mist)", color: "var(--color-steel)", backgroundColor: "var(--color-surface)" }}>
+                  <span className="text-xs font-medium px-2.5 py-1 rounded-md border" style={{ borderColor: "var(--color-ember-200)", color: "var(--color-ember-deep)", backgroundColor: "var(--color-ember-50)" }}>
                     {scope}
                   </span>
                 )}
@@ -658,8 +708,24 @@ export function ExplorePage({
                   {nav.label}
                 </a>
               ))}
-              <span className="font-medium px-2 py-0.5 rounded tabular-nums" style={{ backgroundColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-                {activeProfile.coverage.found}/{activeProfile.coverage.total}
+              <span
+                className="font-semibold px-2.5 py-0.5 rounded-md border tabular-nums"
+                style={{
+                  backgroundColor:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive-50)"
+                      : "var(--color-mist)",
+                  borderColor:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive-100)"
+                      : "var(--color-mist)",
+                  color:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive)"
+                      : "var(--color-graphite)",
+                }}
+              >
+                {activeProfile.coverage.found}/{activeProfile.coverage.total} dimensions
               </span>
               {activeProfile.coverage.missing.length > 0 && (
                 <span className="font-medium px-2 py-0.5 rounded" style={{ backgroundColor: "var(--color-warning-50)", color: "var(--color-warning)" }}>
@@ -778,8 +844,12 @@ function CiteChip({ factIndex, onCite }: { factIndex: number; onCite: (factIndex
   return (
     <button
       onClick={() => onCite(factIndex)}
-      className="inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-bold border transition-colors"
-      style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-surface)", color: "var(--color-graphite)" }}
+      className="inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-bold border transition-colors cursor-pointer hover:opacity-85"
+      style={{
+        borderColor: "var(--color-ember-200)",
+        backgroundColor: "var(--color-ember-50)",
+        color: "var(--color-ember-deep)",
+      }}
       title={`Open source ${factIndex + 1}`}
       aria-label={`Open source ${factIndex + 1}`}
     >
@@ -911,30 +981,37 @@ function PayBandsPanel({ range }: { range: PayBand[] | null }) {
         const limited = band.sourceCount < 2;
         const isSinglePoint = band.min === band.max;
         return (
-          <div key={band.label} className="py-2.5 flex flex-wrap items-baseline justify-between gap-2" style={{ borderColor: "var(--color-mist)", overflowWrap: "break-word" }}>
+          <div
+            key={band.label}
+            className="py-2.5 flex flex-wrap items-baseline justify-between gap-2"
+            style={{ borderColor: "var(--color-mist)", overflowWrap: "break-word" }}
+          >
             <div className="flex items-baseline gap-2">
               <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
                 {band.label}
               </span>
-              <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+              <span
+                className="text-xs"
+                style={{ color: limited ? "var(--color-warning)" : "var(--color-graphite)" }}
+              >
                 {band.sourceCount} source{band.sourceCount !== 1 ? "s" : ""}
                 {limited ? " · limited data" : ""}
               </span>
             </div>
             <div className="flex items-baseline gap-1">
               {isSinglePoint ? (
-                <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
                   {formatMoney(band.min, band.currency)}
                 </span>
               ) : (
                 <>
-                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
                     {formatMoney(band.min, band.currency)}
                   </span>
                   <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
                     –
                   </span>
-                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
                     {formatMoney(band.max, band.currency)}
                   </span>
                 </>
@@ -1033,7 +1110,13 @@ function DimensionCard({
   onRetry: (e: FormEvent) => void;
 }) {
   const [panelError, setPanelError] = useState<string | null>(null);
-  const config = DIMENSION_CONFIG[dimension.id] ?? { label: dimension.id, icon: <span>{dimension.id}</span> };
+  const config = DIMENSION_CONFIG[dimension.id] ?? {
+    label: dimension.id,
+    color: "var(--color-steel)",
+    bg: "var(--color-fog)",
+    border: "var(--color-mist)",
+    icon: <span>{dimension.id}</span>,
+  };
   const loading = dimension.status === "queued";
 
   if (loading) {
@@ -1091,11 +1174,25 @@ function DimensionCard({
       <div>
         <div className={isD3Split ? "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" : ""}>
           <div className={isD3Split ? "lg:col-span-5 min-w-0" : "min-w-0"}>
-            <div className="flex items-center gap-2.5 mb-2">
-              <div className="flex-shrink-0" style={{ width: 20, height: 20, color: "var(--color-steel)" }}>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg border shrink-0"
+                style={{
+                  backgroundColor: config.bg,
+                  borderColor: config.border,
+                  color: config.color,
+                }}
+              >
                 {config.icon}
               </div>
-              <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--color-graphite)" }}>
+              <span
+                className="text-[11px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded border"
+                style={{
+                  backgroundColor: config.bg,
+                  borderColor: config.border,
+                  color: config.color,
+                }}
+              >
                 {dimension.id}
               </span>
               <h3 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
