@@ -144,6 +144,8 @@ export function ExplorePage({
 
   const [profile, setProfile] = useState<ExploreProfileResponse | null>(null);
   const [activeSource, setActiveSource] = useState<{ dimId: string; factIndex: number } | null>(null);
+  const [activeTab, setActiveTab] = useState<string>("D1");
+  const [tabDirection, setTabDirection] = useState<"next" | "prev">("next");
 
   const activeProfile = profile;
 
@@ -165,6 +167,7 @@ export function ExplorePage({
     setError("");
     setActiveSource(null);
     setProfile(null);
+    setActiveTab("D1");
     setSelectedSpecialization("");
     setCustomSpec("");
     setClarifyOptions([]);
@@ -296,6 +299,7 @@ export function ExplorePage({
       headers: runToken ? { "X-Explore-Token": runToken } : undefined,
     });
     setProfile(result);
+    setActiveTab("D1");
     setPageState("result");
     onViewProfile?.(result);
   };
@@ -307,7 +311,7 @@ export function ExplorePage({
         <ExploreHeader onBackHome={onBackHome} />
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ember)" }}>
                 Explore · Career Deep Dive
@@ -400,7 +404,7 @@ export function ExplorePage({
         <ExploreHeader onBackHome={onBackHome} />
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <h2 className="text-2xl sm:text-3xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 Which <strong>{query}</strong> role interests you?
@@ -419,7 +423,7 @@ export function ExplorePage({
             ) : (
             <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {clarifyOptions.map((option) => (
+              {clarifyOptions.map((option, idx) => (
                 <button
                   key={option.specialization}
                   type="button"
@@ -428,8 +432,9 @@ export function ExplorePage({
                     setSelectedSpecialization(option.specialization);
                     void runExploreSearch(option.specialization);
                   }}
-                  className="w-full px-4 py-4 rounded-lg border text-left transition-colors"
+                  className="explore-stagger w-full px-4 py-4 rounded-xl border text-left transition-colors cursor-pointer"
                   style={{
+                    ["--stagger-delay" as string]: `${idx * 40}ms`,
                     backgroundColor: "var(--color-paper)",
                     borderColor: "var(--color-mist)",
                     color: "var(--color-ink)",
@@ -516,7 +521,7 @@ export function ExplorePage({
         <ExploreHeader onBackHome={onBackHome} />
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <h2 className="text-2xl sm:text-3xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 Researching <strong>{selectedSpecialization || query}</strong>
@@ -527,7 +532,7 @@ export function ExplorePage({
             </div>
 
             <div className="space-y-2">
-              {["D1", "D2", "D3", "D4", "D5", "D6"].map((id) => {
+              {["D1", "D2", "D3", "D4", "D5", "D6"].map((id, idx) => {
                 const dim = dimensionProgress[id];
                 const status = dim?.status ?? "waiting";
                 const isActive = status === "searching" || status === "extracting" || status === "validating";
@@ -535,8 +540,9 @@ export function ExplorePage({
                 return (
                   <div
                     key={id}
-                    className="flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors"
+                    className="explore-stagger flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors"
                     style={{
+                      ["--stagger-delay" as string]: `${idx * 45}ms`,
                       backgroundColor: isDone
                         ? "var(--color-positive-50)"
                         : isActive
@@ -587,7 +593,7 @@ export function ExplorePage({
         <ExploreHeader onBackHome={onBackHome} />
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="rounded-lg px-6 py-4 border" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)" }}>
               <p className="font-medium" style={{ color: "var(--color-ink)" }}>
                 Could not complete the research.
@@ -646,12 +652,46 @@ export function ExplorePage({
     </>
   );
 
+  const tabs = [
+    { id: "D1", label: "D1 Role" },
+    { id: "D2", label: "D2 Entry" },
+    { id: "D3", label: "D3 Skills" },
+    { id: "D4", label: "D4 Pay" },
+    { id: "D5", label: "D5 Outlook" },
+    { id: "D6", label: "D6 Reality" },
+  ] as const;
+
+  const activeIdx = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === activeTab)
+  );
+  const selectedDimension =
+    activeProfile.dimensions.find((d) => d.id === activeTab) ?? activeProfile.dimensions[0];
+
+  const switchTab = (nextId: string) => {
+    if (nextId === activeTab) return;
+    const nextIdx = tabs.findIndex((t) => t.id === nextId);
+    setTabDirection(nextIdx >= activeIdx ? "next" : "prev");
+    const apply = () => setActiveTab(nextId);
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!prefersReduced && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(apply);
+    } else {
+      apply();
+    }
+  };
+
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
       <ExploreHeader onBackHome={onBackHome} />
 
       <main className="flex-1 pt-8 pb-28 sm:py-12">
-        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 space-y-7">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
           {/* Header */}
           <div className="space-y-3 border-b pb-5" style={{ borderColor: "var(--color-mist)" }}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -690,26 +730,71 @@ export function ExplorePage({
             <p className="text-sm leading-relaxed max-w-[62ch]" style={{ color: "var(--color-graphite)" }}>
               Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
             </p>
-            <nav aria-label="Dimensions" className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1 text-xs">
-              {[
-                { id: "D1", label: "D1 Role" },
-                { id: "D2", label: "D2 Entry" },
-                { id: "D3", label: "D3 Skills" },
-                { id: "D4", label: "D4 Pay" },
-                { id: "D5", label: "D5 Outlook" },
-                { id: "D6", label: "D6 Reality" },
-              ].map((nav) => (
-                <a
-                  key={nav.id}
-                  href={`#dim-${nav.id}`}
-                  className="font-medium hover:underline underline-offset-4 transition-colors"
-                  style={{ color: nav.id === "D6" ? "var(--color-ember)" : "var(--color-ink)" }}
-                >
-                  {nav.label}
-                </a>
-              ))}
+
+            {/* Focused Tab Navigation (D1-D6) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div
+                role="tablist"
+                aria-label="Explore dimensions"
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    switchTab(tabs[(activeIdx + 1) % tabs.length].id);
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    switchTab(tabs[(activeIdx - 1 + tabs.length) % tabs.length].id);
+                  }
+                }}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {tabs.map((tab) => {
+                  const isSelected = activeTab === tab.id;
+                  const cfg = DIMENSION_CONFIG[tab.id];
+                  const dimData = activeProfile.dimensions.find((d) => d.id === tab.id);
+                  const hasData =
+                    dimData &&
+                    dimData.status !== "not_found" &&
+                    dimData.status !== "error";
+
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={isSelected}
+                      aria-controls={`panel-${tab.id}`}
+                      onClick={() => switchTab(tab.id)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: isSelected
+                          ? cfg?.bg ?? "var(--color-ember-50)"
+                          : "var(--color-paper)",
+                        borderColor: isSelected
+                          ? cfg?.border ?? "var(--color-ember-200)"
+                          : "var(--color-mist)",
+                        color: isSelected
+                          ? cfg?.color ?? "var(--color-ember-deep)"
+                          : "var(--color-ink)",
+                      }}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{
+                          backgroundColor: hasData
+                            ? cfg?.color ?? "var(--color-positive)"
+                            : "var(--color-pewter)",
+                          opacity: hasData ? 1 : 0.45,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
               <span
-                className="font-semibold px-2.5 py-0.5 rounded-md border tabular-nums"
+                className="text-xs font-semibold px-2.5 py-1 rounded-md border tabular-nums"
                 style={{
                   backgroundColor:
                     activeProfile.coverage.found === activeProfile.coverage.total
@@ -725,40 +810,86 @@ export function ExplorePage({
                       : "var(--color-graphite)",
                 }}
               >
-                {activeProfile.coverage.found}/{activeProfile.coverage.total} dimensions
+                {activeProfile.coverage.found}/{activeProfile.coverage.total} ready
               </span>
-              {activeProfile.coverage.missing.length > 0 && (
-                <span className="font-medium px-2 py-0.5 rounded" style={{ backgroundColor: "var(--color-warning-50)", color: "var(--color-warning)" }}>
-                  Missing: {activeProfile.coverage.missing.join(", ")}
-                </span>
-              )}
-            </nav>
+            </div>
           </div>
 
-          {/* Dimensions: D1+D2 side-by-side, D3 full-width 2-col split, D4+D5 side-by-side, D6 editorial reality chapter */}
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-stretch">
-            {activeProfile.dimensions.map((dim) =>
-              dim.id === "D6" ? (
+          {/* Active Dimension Panel */}
+          {selectedDimension && (
+            <div
+              key={selectedDimension.id}
+              id={`panel-${selectedDimension.id}`}
+              role="tabpanel"
+              className={`grid grid-cols-1 lg:grid-cols-12 ${
+                tabDirection === "next" ? "explore-tab-next" : "explore-tab-prev"
+              }`}
+            >
+              {selectedDimension.id === "D6" ? (
                 <ExploreD6Section
-                  key={dim.id}
-                  dimension={dim}
+                  dimension={selectedDimension}
                   onRetry={handleSearchSubmit}
                 />
               ) : (
                 <DimensionCard
-                  key={dim.id}
-                  dimension={dim}
-                  colSpan={dim.id === "D3" ? 12 : 6}
-                  activeFactIndex={activeSource?.dimId === dim.id ? activeSource.factIndex : null}
-                  setActiveFactIndex={(i) => setActiveSource({ dimId: dim.id, factIndex: i })}
+                  dimension={selectedDimension}
+                  colSpan={12}
+                  activeFactIndex={
+                    activeSource?.dimId === selectedDimension.id
+                      ? activeSource.factIndex
+                      : null
+                  }
+                  setActiveFactIndex={(i) =>
+                    setActiveSource({ dimId: selectedDimension.id, factIndex: i })
+                  }
                   onRetry={handleSearchSubmit}
                 />
-              )
-            )}
+              )}
+            </div>
+          )}
+
+          {/* Previous / Next Dimension Stepper */}
+          <div
+            className="flex items-center justify-between gap-3 pt-2"
+            aria-label="Step between dimensions"
+          >
+            <button
+              type="button"
+              disabled={activeIdx === 0}
+              onClick={() => activeIdx > 0 && switchTab(tabs[activeIdx - 1].id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+              }}
+            >
+              <span aria-hidden="true">&lt;-</span>
+              <span>{activeIdx > 0 ? tabs[activeIdx - 1].label : "Start"}</span>
+            </button>
+
+            <span className="text-xs font-medium tabular-nums" style={{ color: "var(--color-graphite)" }}>
+              {activeIdx + 1} / {tabs.length}
+            </span>
+
+            <button
+              type="button"
+              disabled={activeIdx === tabs.length - 1}
+              onClick={() => activeIdx < tabs.length - 1 && switchTab(tabs[activeIdx + 1].id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+              }}
+            >
+              <span>{activeIdx < tabs.length - 1 ? tabs[activeIdx + 1].label : "End"}</span>
+              <span aria-hidden="true">-&gt;</span>
+            </button>
           </div>
 
           {/* Bridge actions (desktop) */}
-          <div className="hidden sm:flex flex-wrap gap-3 pt-6 border-t" style={{ borderColor: "var(--color-mist)" }}>
+          <div className="hidden sm:flex flex-wrap gap-3 pt-5 border-t" style={{ borderColor: "var(--color-mist)" }}>
             {actionButtons}
           </div>
         </div>
@@ -1045,13 +1176,20 @@ function SkillDemandPanel({ sd }: { sd: NonNullable<DimensionResult["skillDemand
         </p>
       )}
       <div className="space-y-1.5">
-        {visible.map((item) => (
+        {visible.map((item, idx) => (
           <div key={item.skill} className="flex items-center gap-2.5" style={{ overflowWrap: "break-word" }}>
             <span className="flex-1 text-sm capitalize" style={{ color: "var(--color-ink)" }}>
               {item.skill}
             </span>
             <div className="w-28 h-1.5 rounded-full overflow-hidden border" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
-              <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, item.demandPct))}%`, backgroundColor: "var(--color-ember)" }} />
+              <div
+                className="h-full rounded-full explore-bar-grow"
+                style={{
+                  ["--bar-delay" as string]: `${idx * 35}ms`,
+                  width: `${Math.min(100, Math.max(0, item.demandPct))}%`,
+                  backgroundColor: "var(--color-ember)",
+                }}
+              />
             </div>
             <span className="w-10 text-right text-sm tabular-nums" style={{ color: "var(--color-graphite)" }}>
               {item.demandPct}%

@@ -229,6 +229,7 @@ function RealityCategoryCard({
   iconColor,
   iconBg,
   iconBorder,
+  staggerMs = 0,
   items,
   emptyLabel,
   sourceIndexMap,
@@ -240,6 +241,7 @@ function RealityCategoryCard({
   iconColor: string;
   iconBg: string;
   iconBorder: string;
+  staggerMs?: number;
   items: CategoryItemView[];
   emptyLabel: string;
   sourceIndexMap: Map<string, number>;
@@ -256,8 +258,9 @@ function RealityCategoryCard({
 
   return (
     <section
-      className="rounded-2xl border p-5 flex flex-col justify-between gap-3"
+      className="explore-stagger rounded-2xl border p-5 flex flex-col justify-between gap-3"
       style={{
+        ["--stagger-delay" as string]: `${staggerMs}ms`,
         backgroundColor: "var(--color-paper)",
         borderColor: "var(--color-mist)",
         overflowWrap: "break-word",
@@ -410,8 +413,12 @@ function CareerFitInsights({ careerFit }: { careerFit: D6CareerFit }) {
 
   return (
     <section
-      className="rounded-2xl border p-6 space-y-4"
-      style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+      className="explore-stagger rounded-2xl border p-6 space-y-4"
+      style={{
+        ["--stagger-delay" as string]: "180ms",
+        backgroundColor: "var(--color-paper)",
+        borderColor: "var(--color-mist)",
+      }}
     >
       <div className="space-y-1">
         <h3
@@ -646,8 +653,8 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
   return (
     <section
       id="dim-D6"
-      className="lg:col-span-12 min-w-0 space-y-5 scroll-mt-24 pt-6 mt-3 border-t"
-      style={{ borderColor: "var(--color-mist)", overflowWrap: "break-word" }}
+      className="lg:col-span-12 min-w-0 space-y-5 scroll-mt-24"
+      style={{ overflowWrap: "break-word" }}
     >
       <D6EditorialHeader status={d6.overall_evidence_status} cached={d6.cached} />
 
@@ -655,6 +662,7 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Workplace challenges"
           question="What makes the daily work difficult?"
+          staggerMs={0}
           iconColor="var(--color-warning)"
           iconBg="var(--color-warning-50)"
           iconBorder="var(--color-warning-100)"
@@ -684,6 +692,7 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Career trade-offs"
           question="What might you need to accept or prioritize?"
+          staggerMs={60}
           iconColor="var(--color-ember)"
           iconBg="var(--color-ember-50)"
           iconBorder="var(--color-ember-200)"
@@ -714,6 +723,7 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
         <RealityCategoryCard
           title="Risks & responsibilities"
           question="What are you accountable for?"
+          staggerMs={120}
           iconColor="var(--color-danger)"
           iconBg="var(--color-danger-50)"
           iconBorder="var(--color-danger-100)"
