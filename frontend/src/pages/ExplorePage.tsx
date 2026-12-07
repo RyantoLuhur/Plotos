@@ -727,7 +727,7 @@ export function ExplorePage({
                 </button>
               </div>
             </div>
-            <p className="text-sm leading-relaxed max-w-[62ch]" style={{ color: "var(--color-graphite)" }}>
+            <p className="text-sm leading-relaxed" style={{ color: "var(--color-graphite)" }}>
               Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
             </p>
 
@@ -1338,8 +1338,13 @@ function DimensionCard({
               </h3>
             </div>
             {summary && (
-              <p className="text-sm font-normal leading-relaxed max-w-[65ch] mb-3" style={{ color: "var(--color-ink)" }}>
-                <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={5} />
+              <p
+                className={`font-normal leading-[1.7] mb-4 ${
+                  isD3Split ? "text-sm max-w-[65ch]" : "text-[15px]"
+                }`}
+                style={{ color: "var(--color-ink)" }}
+              >
+                <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={8} />
               </p>
             )}
             {isD3Split && (
