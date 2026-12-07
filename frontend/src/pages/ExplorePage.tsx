@@ -615,14 +615,27 @@ export function ExplorePage({
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={resetToInput}
-                className="text-xs font-medium px-3.5 py-2 rounded-lg border transition-colors cursor-pointer"
-                style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)" }}
-              >
-                Explore another role
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onFindPostings && (
+                  <button
+                    type="button"
+                    onClick={() => onFindPostings(activeProfile)}
+                    className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                    style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
+                  >
+                    <span>Find postings</span>
+                    <span aria-hidden="true">-&gt;</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetToInput}
+                  className="text-xs font-medium px-3.5 py-2 rounded-lg border transition-colors cursor-pointer"
+                  style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)" }}
+                >
+                  Explore another role
+                </button>
+              </div>
             </div>
             <p className="text-sm leading-relaxed max-w-[62ch]" style={{ color: "var(--color-graphite)" }}>
               Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
@@ -893,49 +906,44 @@ function PayBandsPanel({ range }: { range: PayBand[] | null }) {
   if (!range || range.length === 0) return null;
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y rounded-xl border px-3.5" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
       {range.map((band) => {
         const limited = band.sourceCount < 2;
         const isSinglePoint = band.min === band.max;
         return (
-          <div key={band.label} className="flex flex-col gap-1" style={{ overflowWrap: "break-word" }}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
-                  {band.label}
+          <div key={band.label} className="py-2.5 flex flex-wrap items-baseline justify-between gap-2" style={{ borderColor: "var(--color-mist)", overflowWrap: "break-word" }}>
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
+                {band.label}
+              </span>
+              <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                {band.sourceCount} source{band.sourceCount !== 1 ? "s" : ""}
+                {limited ? " · limited data" : ""}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1">
+              {isSinglePoint ? (
+                <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                  {formatMoney(band.min, band.currency)}
                 </span>
-                <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                  {band.sourceCount} source{band.sourceCount !== 1 ? "s" : ""}
-                  {limited ? " · limited data" : ""}
-                </span>
-              </div>
-              <div className="flex items-baseline gap-1">
-                {isSinglePoint ? (
-                  <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
                     {formatMoney(band.min, band.currency)}
                   </span>
-                ) : (
-                  <>
-                    <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
-                      {formatMoney(band.min, band.currency)}
-                    </span>
-                    <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                      –
-                    </span>
-                    <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
-                      {formatMoney(band.max, band.currency)}
-                    </span>
-                  </>
-                )}
-                {band.currency && !formatMoney(band.min, band.currency).includes(band.currency) && (
                   <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                    {band.currency}
+                    –
                   </span>
-                )}
-              </div>
-            </div>
-            <div className="h-1.5 rounded-full overflow-hidden border" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
-              <div className="h-full rounded-full" style={{ width: "100%", backgroundColor: "var(--color-ember)", opacity: limited ? 0.55 : 1 }} />
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-ink)" }}>
+                    {formatMoney(band.max, band.currency)}
+                  </span>
+                </>
+              )}
+              {band.currency && !formatMoney(band.min, band.currency).includes(band.currency) && (
+                <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                  {band.currency}
+                </span>
+              )}
             </div>
           </div>
         );
@@ -1099,6 +1107,9 @@ function DimensionCard({
                 <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={5} />
               </p>
             )}
+            {isD3Split && (
+              <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
+            )}
           </div>
 
           {body && (
@@ -1115,7 +1126,9 @@ function DimensionCard({
         )}
       </div>
 
-      <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
+      {!isD3Split && (
+        <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
+      )}
     </article>
   );
 }

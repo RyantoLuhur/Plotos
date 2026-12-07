@@ -311,36 +311,35 @@ function RealityCategoryCard({
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
-                      <span style={{ color: ev.color }}>
-                        {ev.symbol} {ev.label}
-                      </span>
+                      {item.evidence_status !== "SUPPORTED" && (
+                        <span style={{ color: ev.color }}>
+                          {ev.symbol} {ev.label}
+                        </span>
+                      )}
                       {item.source_ids.length > 0 && (
-                        <>
-                          <span style={{ color: "var(--color-pewter)" }}>·</span>
-                          <div className="inline-flex items-center gap-1">
-                            {item.source_ids.map((sid) => {
-                              const num = sourceIndexMap.get(sid);
-                              if (!num) return null;
-                              return (
-                                <button
-                                  key={sid}
-                                  type="button"
-                                  onClick={() => onJumpToSource(sid)}
-                                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-bold border cursor-pointer"
-                                  style={{
-                                    borderColor: "var(--color-mist)",
-                                    backgroundColor: "var(--color-fog)",
-                                    color: "var(--color-ink)",
-                                  }}
-                                  title={`Open source ${num}`}
-                                  aria-label={`Open source ${num} for ${item.title}`}
-                                >
-                                  {num}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </>
+                        <div className="inline-flex items-center gap-1">
+                          {item.source_ids.map((sid) => {
+                            const num = sourceIndexMap.get(sid);
+                            if (!num) return null;
+                            return (
+                              <button
+                                key={sid}
+                                type="button"
+                                onClick={() => onJumpToSource(sid)}
+                                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-bold border cursor-pointer"
+                                style={{
+                                  borderColor: "var(--color-mist)",
+                                  backgroundColor: "var(--color-fog)",
+                                  color: "var(--color-ink)",
+                                }}
+                                title={`Open source ${num}`}
+                                aria-label={`Open source ${num} for ${item.title}`}
+                              >
+                                {num}
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
 
