@@ -98,6 +98,7 @@ export function ExplorePage({
 
   const [clarifyOptions, setClarifyOptions] = useState<Array<{ label: string; specialization: string }>>([]);
   const [selectedSpecialization, setSelectedSpecialization] = useState("");
+  const [customSpec, setCustomSpec] = useState("");
 
   const [dimensionProgress, setDimensionProgress] = useState<Record<string, DimensionProgress>>({
     D1: { id: "D1", status: "waiting" },
@@ -131,6 +132,7 @@ export function ExplorePage({
     setActiveSource(null);
     setProfile(null);
     setSelectedSpecialization("");
+    setCustomSpec("");
     setClarifyOptions([]);
     setPageState("input");
   }, []);
@@ -366,7 +368,7 @@ export function ExplorePage({
               </p>
             </div>
 
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {clarifyOptions.map((option) => (
                 <button
                   key={option.specialization}
@@ -388,6 +390,66 @@ export function ExplorePage({
                   <strong>{option.label}</strong>
                 </button>
               ))}
+            </div>
+
+            <div
+              className="rounded-lg border p-4 sm:p-5 space-y-3"
+              style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = customSpec.trim();
+                  if (!trimmed || busy) return;
+                  setSelectedSpecialization(trimmed);
+                  void runExploreSearch(trimmed);
+                }}
+                className="flex flex-col sm:flex-row gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={customSpec}
+                  onChange={(e) => setCustomSpec(e.target.value)}
+                  disabled={busy}
+                  placeholder={`Or enter a specific ${query.trim()} role (e.g. Forensic ${query.trim()})`}
+                  aria-label="Custom specialization"
+                  className="flex-1 rounded-md border px-3.5 py-2.5 text-sm outline-none"
+                  style={{
+                    backgroundColor: "var(--color-fog)",
+                    borderColor: "var(--color-mist)",
+                    color: "var(--color-ink)",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !customSpec.trim()}
+                  className="rounded-md px-4 py-2.5 text-sm font-semibold transition-opacity disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--color-ember)",
+                    color: "#ffffff",
+                    cursor: busy || !customSpec.trim() ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Explore custom role
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs" style={{ color: "var(--color-graphite)" }}>
+                <span>Want a broad overview instead?</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const direct = query.trim();
+                    setSelectedSpecialization(direct);
+                    void runExploreSearch(direct);
+                  }}
+                  className="font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50"
+                  style={{ color: "var(--color-ember)" }}
+                >
+                  Continue with &ldquo;{query.trim()}&rdquo; directly
+                </button>
+              </div>
             </div>
           </div>
         </main>

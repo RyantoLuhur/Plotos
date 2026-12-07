@@ -140,7 +140,7 @@ def normalise_input(query: str) -> dict[str, Any]:
             canonical_title: str = Field(description="Standardized occupation name")
             specializations: list[str] = Field(
                 default_factory=list,
-                description="Up to 4 specialisation options if broad/generic",
+                description="Up to 8 specialisation options if broad/generic",
             )
 
         model = get_chat_model(task="extraction")
@@ -158,7 +158,7 @@ Rules:
 - "generic": too vague (job, work, career, business)
 - "not_career": random text, instructions, or gibberish
 
-If broad or generic, return 1-4 concrete specialisation options. Never return duplicates or generic terms.
+If broad or generic, return 4-8 concrete specialisation options. Never return duplicates or generic terms.
 Return canonical title (standardised, titlecase).
 """
 

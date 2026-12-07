@@ -247,7 +247,7 @@ async def create_explore(
                     status="needs_clarification",
                     options=[
                         {"label": spec, "specialization": spec}
-                        for spec in specializations[:4]
+                        for spec in specializations[:8]
                     ],
                 )
 
