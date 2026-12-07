@@ -139,16 +139,16 @@ function D6LoadingState() {
         <div className="h-3.5 w-40 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
         <div className="h-8 w-64 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
       </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-        {[1, 2, 3].map((col) => (
+      <div className="space-y-4">
+        {[1, 2, 3].map((row) => (
           <div
-            key={col}
+            key={row}
             className="rounded-2xl border p-5 space-y-3"
             style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
           >
-            <div className="h-4 w-36 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
+            <div className="h-4 w-44 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
             <div className="h-3 w-full rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
-            <div className="h-3 w-5/6 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
+            <div className="h-3 w-4/5 rounded animate-pulse" style={{ backgroundColor: "var(--color-mist)" }} />
           </div>
         ))}
       </div>
@@ -258,7 +258,7 @@ function RealityCategoryCard({
 
   return (
     <section
-      className="explore-stagger rounded-2xl border p-5 flex flex-col justify-between gap-3"
+      className="explore-stagger rounded-2xl border p-5 sm:p-6 space-y-4"
       style={{
         ["--stagger-delay" as string]: `${staggerMs}ms`,
         backgroundColor: "var(--color-paper)",
@@ -266,8 +266,8 @@ function RealityCategoryCard({
         overflowWrap: "break-word",
       }}
     >
-      <div className="space-y-2.5">
-        <div className="flex items-center gap-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <span
             className="inline-flex items-center justify-center w-7 h-7 rounded-lg border shrink-0"
             style={{
@@ -278,42 +278,64 @@ function RealityCategoryCard({
           >
             {icon}
           </span>
-          <h3 className="text-[15px] font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>
-            {title}
-          </h3>
+          <div>
+            <h3 className="text-[15px] font-semibold leading-tight" style={{ color: "var(--color-ink)" }}>
+              {title}
+            </h3>
+            <p className="text-xs leading-relaxed mt-0.5" style={{ color: "var(--color-graphite)" }}>
+              {question}
+            </p>
+          </div>
         </div>
 
-        <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-          {question}
+        {items.length > 2 && (
+          <button
+            type="button"
+            onClick={() => setShowAll((prev) => !prev)}
+            className="text-xs font-medium cursor-pointer hover:underline underline-offset-2"
+            style={{ color: "var(--color-ember)" }}
+          >
+            {showAll ? "Show fewer" : `Show ${items.length - 2} more`}
+          </button>
+        )}
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-xs italic pt-3 border-t" style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
+          {emptyLabel}
         </p>
+      ) : (
+        <ul className="divide-y border-t" style={{ borderColor: "var(--color-mist)" }}>
+          {visible.map((item) => {
+            const ev = EVIDENCE_META[item.evidence_status] ?? EVIDENCE_META.SUPPORTED;
+            const isOpen = Boolean(expandedItems[item.id]);
+            const hasDetails = Boolean(item.detailPrimary || item.detailSecondary);
 
-        {items.length === 0 ? (
-          <p className="text-xs italic pt-2 border-t" style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-            {emptyLabel}
-          </p>
-        ) : (
-          <ul className="divide-y" style={{ borderColor: "var(--color-mist)" }}>
-            {visible.map((item) => {
-              const ev = EVIDENCE_META[item.evidence_status] ?? EVIDENCE_META.SUPPORTED;
-              const isOpen = Boolean(expandedItems[item.id]);
-              const hasDetails = Boolean(item.detailPrimary || item.detailSecondary);
-
-              return (
-                <li
-                  key={item.id}
-                  className="py-3 first:pt-2 last:pb-0.5 space-y-1.5"
-                  style={{ borderColor: "var(--color-mist)" }}
-                >
+            return (
+              <li
+                key={item.id}
+                className="py-4 last:pb-1 grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-6 items-start"
+                style={{ borderColor: "var(--color-mist)" }}
+              >
+                <div className="md:col-span-4 space-y-1">
                   <p className="text-sm font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
                     {item.title}
                   </p>
-                  <p className="text-xs leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                  {item.evidence_status !== "SUPPORTED" && (
+                    <span className="inline-block text-[11px] font-medium" style={{ color: ev.color }}>
+                      {ev.symbol} {ev.label}
+                    </span>
+                  )}
+                </div>
+
+                <div className="md:col-span-8 space-y-2">
+                  <p className="text-sm leading-relaxed" style={{ color: "var(--color-graphite)" }}>
                     {item.description}
                   </p>
 
                   {isOpen && hasDetails && (
                     <div
-                      className="rounded-lg border px-3 py-2 mt-1 space-y-1 text-xs leading-relaxed"
+                      className="rounded-lg border px-3.5 py-2.5 space-y-1 text-xs leading-relaxed"
                       style={{
                         backgroundColor: "var(--color-fog)",
                         borderColor: "var(--color-mist)",
@@ -340,37 +362,28 @@ function RealityCategoryCard({
                   )}
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium">
-                      {item.evidence_status !== "SUPPORTED" && (
-                        <span style={{ color: ev.color }}>
-                          {ev.symbol} {ev.label}
-                        </span>
-                      )}
-                      {item.source_ids.length > 0 && (
-                        <div className="inline-flex items-center gap-1">
-                          {item.source_ids.map((sid) => {
-                            const num = sourceIndexMap.get(sid);
-                            if (!num) return null;
-                            return (
-                              <button
-                                key={sid}
-                                type="button"
-                                onClick={() => onJumpToSource(sid)}
-                                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[10px] font-bold border cursor-pointer"
-                                style={{
-                                  borderColor: "var(--color-mist)",
-                                  backgroundColor: "var(--color-fog)",
-                                  color: "var(--color-ink)",
-                                }}
-                                title={`Open source ${num}`}
-                                aria-label={`Open source ${num} for ${item.title}`}
-                              >
-                                {num}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {item.source_ids.map((sid) => {
+                        const num = sourceIndexMap.get(sid);
+                        if (!num) return null;
+                        return (
+                          <button
+                            key={sid}
+                            type="button"
+                            onClick={() => onJumpToSource(sid)}
+                            className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded text-[10px] font-bold border cursor-pointer"
+                            style={{
+                              borderColor: "var(--color-mist)",
+                              backgroundColor: "var(--color-fog)",
+                              color: "var(--color-ink)",
+                            }}
+                            title={`Open source ${num}`}
+                            aria-label={`Open source ${num} for ${item.title}`}
+                          >
+                            {num}
+                          </button>
+                        );
+                      })}
                     </div>
 
                     {hasDetails && (
@@ -378,29 +391,18 @@ function RealityCategoryCard({
                         type="button"
                         onClick={() => toggleItem(item.id)}
                         aria-expanded={isOpen}
-                        className="text-[11px] font-medium cursor-pointer hover:underline underline-offset-2"
+                        className="text-xs font-medium cursor-pointer hover:underline underline-offset-2"
                         style={{ color: "var(--color-ember)" }}
                       >
                         {isOpen ? "Hide details" : "Details"}
                       </button>
                     )}
                   </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-
-      {items.length > 2 && (
-        <button
-          type="button"
-          onClick={() => setShowAll((prev) => !prev)}
-          className="text-xs font-medium text-left pt-2 border-t cursor-pointer hover:underline underline-offset-2"
-          style={{ borderColor: "var(--color-mist)", color: "var(--color-ember)" }}
-        >
-          {showAll ? "Show fewer" : `Show ${items.length - 2} more`}
-        </button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );
@@ -658,7 +660,7 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
     >
       <D6EditorialHeader status={d6.overall_evidence_status} cached={d6.cached} />
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="space-y-4">
         <RealityCategoryCard
           title="Workplace challenges"
           question="What makes the daily work difficult?"
