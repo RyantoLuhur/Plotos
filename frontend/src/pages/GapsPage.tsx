@@ -253,15 +253,17 @@ export function GapsPage({
   onBackHome,
 }: GapsPageProps) {
   const [backendAnalysis, setBackendAnalysis] = useState<BackendGapsResponse | null>(null);
-  const [gapsLoading, setGapsLoading] = useState(false);
+  const [gapsLoading, setGapsLoading] = useState(() => Boolean(liveMode && job?.id));
   const [gapsError, setGapsError] = useState("");
 
   useEffect(() => {
     if (!liveMode || !job?.id) {
       setBackendAnalysis(null);
+      setGapsLoading(false);
       return;
     }
     let cancelled = false;
+    setBackendAnalysis(null);
     setGapsLoading(true);
     setGapsError("");
     void api<BackendGapsResponse>(`/jobs/${encodeURIComponent(job.id)}/gaps`)
@@ -278,6 +280,10 @@ export function GapsPage({
       cancelled = true;
     };
   }, [liveMode, job?.id]);
+
+  const isAwaitingBackendGaps = Boolean(
+    liveMode && job?.id && (gapsLoading || (!backendAnalysis && !gapsError)),
+  );
 
   const market = job ? getMarketSnapshot(job.roleFamily) : null;
   const sampleTotal = backendAnalysis?.sample?.n ?? market?.totalListings ?? 0;
@@ -671,11 +677,6 @@ export function GapsPage({
             )}
           </div>
 
-          {gapsLoading && (
-            <div className="rounded-[12px] border bg-[var(--color-paper)] px-4 py-3 text-xs" style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-              Loading gap analysis from backend…
-            </div>
-          )}
           {gapsError && (
             <div className="rounded-[12px] border px-4 py-3 text-xs" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger-100)", color: "var(--color-danger)" }}>
               {gapsError}
@@ -688,7 +689,72 @@ export function GapsPage({
             </div>
           )}
 
-          {/* Two-column workspace: Primary gap lists (left) + Sticky context rail (right) */}
+          {/* Two-column workspace: Skeleton while categorizing with backend/LLM, otherwise gap lists + sticky rail */}
+          {isAwaitingBackendGaps ? (
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start" aria-busy="true" aria-label="Analyzing and categorizing skill gaps">
+              <div className="min-w-0 space-y-6">
+                <div
+                  className="rounded-[12px] border bg-[var(--color-paper)] px-4 py-3 text-xs flex items-center gap-2.5"
+                  style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}
+                >
+                  <span className="h-2 w-2 rounded-full animate-pulse" style={{ backgroundColor: "var(--color-ember)" }} />
+                  <span>Categorizing requirements &amp; analyzing skill gaps…</span>
+                </div>
+                {[0, 1].map((sectionIdx) => (
+                  <div key={sectionIdx} className="space-y-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="h-5 w-40 rounded-md animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                      <div className="h-3.5 w-56 rounded-md animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                    </div>
+                    {[0, 1].map((cardIdx) => (
+                      <div
+                        key={cardIdx}
+                        className="rounded-[12px] border p-5 space-y-3"
+                        style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+                      >
+                        <div className="flex items-start justify-between gap-4">
+                          <div className="space-y-2 flex-1">
+                            <div className="flex items-center gap-2">
+                              <div className="h-5 w-36 rounded-md animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                              <div className="h-5 w-20 rounded-full animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                            </div>
+                            <div className="h-3.5 w-3/4 rounded-md animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                          </div>
+                          <div className="h-8 w-28 rounded-[8px] animate-pulse shrink-0" style={{ backgroundColor: "var(--color-fog)" }} />
+                        </div>
+                        <div className="h-2 w-full rounded-full animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <aside className="space-y-4">
+                <div
+                  className="rounded-[14px] border p-5 space-y-4"
+                  style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <div className="space-y-2">
+                      <div className="h-3 w-20 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                      <div className="h-8 w-16 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                    </div>
+                    <div className="space-y-2 flex flex-col items-end">
+                      <div className="h-3 w-16 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                      <div className="h-6 w-10 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                    </div>
+                  </div>
+                  <div className="pt-3 border-t space-y-2.5" style={{ borderColor: "var(--color-fog)" }}>
+                    {[0, 1, 2].map((rowIdx) => (
+                      <div key={rowIdx} className="flex items-center justify-between">
+                        <div className="h-3.5 w-28 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                        <div className="h-3.5 w-6 rounded animate-pulse" style={{ backgroundColor: "var(--color-fog)" }} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </aside>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
             {/* Left column: Actionable gap lists */}
             <div className="min-w-0 space-y-8">
@@ -1009,6 +1075,7 @@ export function GapsPage({
               </details>
             </aside>
           </div>
+          )}
         </div>
       </main>
     </div>
