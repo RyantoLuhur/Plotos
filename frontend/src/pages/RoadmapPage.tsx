@@ -4,6 +4,7 @@ import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/
 import { DuolingoSkillTree } from "../components/DuolingoSkillTree";
 import { RoadmapIntakeSheet } from "../components/RoadmapIntakeSheet";
 import { StatusBadge } from "../components/StatusBadge";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
   INITIAL_RANKED_JOBS,
@@ -1022,10 +1023,16 @@ export function RoadmapPage({
             </div>
           )}
 
-          {loading ? (
-            <div className="rounded-[12px] border bg-[var(--color-paper)] p-8 text-sm" style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-              Generating your focused roadmap for {skillName}…
-            </div>
+          {loading || reassessBusy || (busy && !modalBusy) ? (
+            <TabLoadingSkeleton
+              title={
+                reassessBusy
+                  ? "Reassessing your skill progress…"
+                  : `Generating your focused roadmap for ${skillName}…`
+              }
+              subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
+              variant="two-col"
+            />
           ) : roadmap && (
             <>
               {confirmReplace && (

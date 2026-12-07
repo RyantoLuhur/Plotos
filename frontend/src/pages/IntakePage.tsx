@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { PdfDropzone, type SelectedPdfFile } from "../components/PdfDropzone";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import type { IntakePayload, StudyStatus, StudyYear } from "../types/assessment";
 
@@ -60,6 +61,13 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
             </p>
           </div>
 
+          {busy ? (
+            <TabLoadingSkeleton
+              title="Analyzing your PDF files…"
+              subtitle="Extracting skills, projects, and coursework in memory before Step 2 review."
+              variant="form"
+            />
+          ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Upload Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
@@ -250,6 +258,7 @@ export function IntakePage({ initialData = null, onContinue, onBackHome, busy = 
               </div>
             </div>
           </form>
+          )}
         </div>
       </main>
     </div>

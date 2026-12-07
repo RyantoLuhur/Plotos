@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, streamSse } from "../api/client";
 import { ExploreHeader } from "../components/ExploreHeader";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import type {
   ExploreInputPayload,
   ExploreProfileResponse,
@@ -292,6 +293,13 @@ export function ExplorePage({
               </div>
             )}
 
+            {busy ? (
+              <TabLoadingSkeleton
+                title={`Analyzing "${query.trim()}"…`}
+                subtitle="Normalizing occupation title and checking whether specialization is needed."
+                variant="form"
+              />
+            ) : (
             <form onSubmit={handleSearchSubmit} className="space-y-4">
               <div className="space-y-2">
                 <label htmlFor="query" className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
@@ -341,6 +349,7 @@ export function ExplorePage({
                 </button>
               </div>
             </form>
+            )}
 
             <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
               Results come from public web sources. Facts are sourced and may need verification with official bodies.
@@ -368,6 +377,14 @@ export function ExplorePage({
               </p>
             </div>
 
+            {busy ? (
+              <TabLoadingSkeleton
+                title={`Starting deep dive for ${selectedSpecialization || query.trim()}…`}
+                subtitle="Initializing live research stream across role, entry, skills, pay, and outlook."
+                variant="form"
+              />
+            ) : (
+            <>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {clarifyOptions.map((option) => (
                 <button
@@ -451,6 +468,8 @@ export function ExplorePage({
                 </button>
               </div>
             </div>
+            </>
+            )}
           </div>
         </main>
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { JobDetailDrawer } from "../components/JobDetailDrawer";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
   StatusBadge,
@@ -668,7 +669,8 @@ export function RankedJobsPage({
   const validatorConfidence = market
     ? market.validatorConfidence ?? (isLowSample ? "Low" : "High")
     : "Low";
-  const showResults = hasSearched && !searchBusy && computedJobs.length > 0 && Boolean(selectedJob);
+  const isProcessing = searchBusy || reassessBusy;
+  const showResults = hasSearched && !isProcessing && computedJobs.length > 0 && Boolean(selectedJob);
 
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-warm-fog)" }}>
@@ -965,33 +967,22 @@ export function RankedJobsPage({
             </p>
           )}
 
-          {searchBusy && (
-            <section
-              aria-live="polite"
-              className="rounded-[12px] p-8 sm:p-10 border flex flex-col items-center justify-center text-center gap-3"
-              style={{
-                backgroundColor: "var(--color-paper)",
-                borderColor: "var(--color-mist)",
-              }}
-            >
-              <span
-                className="inline-block w-6 h-6 border-2 border-transparent border-t-current rounded-full animate-spin"
-                style={{ color: "var(--color-ember)" }}
-                aria-hidden="true"
-              />
-              <div className="space-y-1">
-                <h2 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>
-                  Searching &amp; ranking job postings…
-                </h2>
-                <p className="text-xs max-w-[54ch] leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                  {searchStatus ||
-                    `Finding active postings for ${roleInput.trim() || "your target role"} in ${locationInput.trim() || "your chosen location"} and scoring against your ${confirmedSkills.length} reviewed skills.`}
-                </p>
-              </div>
-            </section>
+          {isProcessing && (
+            <TabLoadingSkeleton
+              title={
+                reassessBusy
+                  ? "Reassessing your profile & job matches…"
+                  : "Searching & ranking job postings…"
+              }
+              subtitle={
+                searchStatus ||
+                `Finding active postings for ${roleInput.trim() || "your target role"} in ${locationInput.trim() || "your chosen location"} and scoring against your ${confirmedSkills.length} reviewed skills.`
+              }
+              variant="two-col"
+            />
           )}
 
-          {!hasSearched && !searchBusy && (
+          {!hasSearched && !isProcessing && (
             <>
               <section
                 className="rounded-[12px] p-8 sm:p-10 border flex flex-col items-center justify-center text-center gap-3"
@@ -1051,7 +1042,7 @@ export function RankedJobsPage({
             </>
           )}
 
-          {hasSearched && !searchBusy && computedJobs.length === 0 && (
+          {hasSearched && !isProcessing && computedJobs.length === 0 && (
             <>
               <section
                 className="rounded-[12px] p-8 sm:p-10 border space-y-2"

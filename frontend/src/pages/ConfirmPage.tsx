@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
   type CourseItem,
@@ -260,6 +261,14 @@ export function ConfirmPage({
             </div>
           )}
 
+          {confirmBusy ? (
+            <TabLoadingSkeleton
+              title="Saving confirmed profile…"
+              subtitle="Locking your reviewed skills, projects, and coursework before job matching."
+              variant="form"
+            />
+          ) : (
+          <>
           {/* Extracted Profile & Coursework Editor */}
           <section
             className="rounded-[12px] p-6 sm:p-8 space-y-5 border"
@@ -620,6 +629,8 @@ export function ConfirmPage({
             </button>
           </div>
           {confirmError && <p role="alert" className="mt-3 text-sm font-medium" style={{ color: "var(--color-danger)" }}>{confirmError}</p>}
+          </>
+          )}
         </div>
       </main>
     </div>
