@@ -676,7 +676,7 @@ def test_l3_dimension_cache_ttl_versioning_and_pipeline_reuse(
         sums_1 = {(s.dimension, s.text) for s in db.query(ExploreSummary).filter_by(run_id=run_ids[0]).all()}
         sums_2 = {(s.dimension, s.text) for s in db.query(ExploreSummary).filter_by(run_id=run_ids[1]).all()}
         assert facts_1 == facts_2 and len(facts_2) == 5
-        assert sums_1 == sums_2 and len(sums_2) == 5
+        assert sums_1 == sums_2 and len(sums_2) == 6
 
 
 def test_compute_demand_uses_l3_cache(

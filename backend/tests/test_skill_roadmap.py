@@ -50,7 +50,7 @@ def _generate(client, job, skill):
     )
 
 
-def test_generation_is_one_skill_and_does_not_write(client):
+def test_generation_is_one_skill_and_does_not_write(client, fake_roadmap_llm):
     _user, job, gaps = _user_and_job(client, "Draft Student")
     selected = _actionable(gaps)
     assert len(selected) >= 2
@@ -72,7 +72,8 @@ def test_generation_is_one_skill_and_does_not_write(client):
     assert draft["saved"] is False
 
     missing = client.get(f"/api/jobs/{job['id']}/roadmap", params={"skill": draft["skill"]})
-    assert missing.status_code == 404  # draft did not write
+    # "Nothing saved yet" is a normal 200/null state, not an error.
+    assert missing.status_code == 200 and missing.json() is None
 
     second = _generate(client, job, selected[1]["skill"])
     assert second.status_code == 200, second.text
@@ -80,7 +81,7 @@ def test_generation_is_one_skill_and_does_not_write(client):
     assert second.json()["skill"].lower() != draft["skill"].lower()
 
 
-def test_save_is_per_user_job_skill_and_replace_needs_confirmation(client):
+def test_save_is_per_user_job_skill_and_replace_needs_confirmation(client, fake_roadmap_llm):
     _user, job, gaps = _user_and_job(client, "Save Student")
     selected = _actionable(gaps)
     first_skill = selected[0]["skill"]
@@ -138,7 +139,7 @@ def test_generic_skill_is_rejected(client):
         assert response.status_code == 422, f"{generic}: {response.text}"
 
 
-def test_save_rejects_a_draft_for_another_skill(client):
+def test_save_rejects_a_draft_for_another_skill(client, fake_roadmap_llm):
     _user, job, gaps = _user_and_job(client, "Foreign Skill Student")
     selected = _actionable(gaps)
     draft = _generate(client, job, selected[0]["skill"]).json()
@@ -150,22 +151,32 @@ def test_save_rejects_a_draft_for_another_skill(client):
     assert response.status_code == 422
 
 
-def _mock_output(skill: str, hours=(4.0, 5.0, 6.0)) -> SkillRoadmapOutput:
+def _mock_output(skill: str, hours=(2.0, 2.0, 2.0, 3.0, 3.0, 3.0)) -> SkillRoadmapOutput:
     steps = []
     for index, step_hours in enumerate(hours, start=1):
+        capstone = index == len(hours)
         steps.append(
             SkillRoadmapStepOutput(
                 title=f"Step {index}",
-                tag="Learn" if index < len(hours) else "Prove",
+                tag="Prove" if capstone else "Learn",
                 topic=f"Topic {index}",
                 exercise="Exercise",
-                milestone="Milestone",
-                advice="Grounded advice.",
+                milestone=(
+                    f"Publish proof of {skill}" if capstone else f"Milestone {index}"
+                ),
+                advice=f"Grounded advice for step {index}.",
                 est_hours=step_hours,
-                is_capstone=(index == len(hours)),
+                is_capstone=capstone,
             )
         )
     return SkillRoadmapOutput(skill=skill, overview="Overview.", steps=steps)
+
+
+def _agent_returning(output):
+    def _fake(**kwargs):
+        return output if kwargs.get("schema") is SkillRoadmapOutput else None
+
+    return _fake
 
 
 def test_llm_hours_are_used_and_labelled(client, monkeypatch):
@@ -175,7 +186,7 @@ def test_llm_hours_are_used_and_labelled(client, monkeypatch):
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(
-        skill_roadmap, "run_structured_agent", lambda **kwargs: output
+        skill_roadmap, "run_structured_agent", _agent_returning(output)
     )
     response = _generate(client, job, skill)
     assert response.status_code == 200, response.text
@@ -209,7 +220,7 @@ def test_invalid_llm_output_is_rejected_no_template(client, monkeypatch):
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(
-        skill_roadmap, "run_structured_agent", lambda **kwargs: invalid
+        skill_roadmap, "run_structured_agent", _agent_returning(invalid)
     )
     response = _generate(client, job, skill)
     assert response.status_code == 422, response.text
@@ -238,7 +249,7 @@ def test_wrong_skill_is_rejected_after_retry(client, monkeypatch):
 
     def fake_agent(**kwargs):
         calls.append(1)
-        return bad
+        return bad if kwargs.get("schema") is SkillRoadmapOutput else None
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(skill_roadmap, "run_structured_agent", fake_agent)
@@ -262,11 +273,11 @@ def _fake_links():
             "lastChecked": "2026-12-03",
             "checked": True,
         }
-        for index in range(1, 7)
+        for index in range(1, 31)
     ]
 
 
-def test_roadmap_step_keeps_at_most_five_links_and_no_tier(client, monkeypatch):
+def test_roadmap_step_keeps_at_most_five_links_and_no_tier(client, fake_roadmap_llm, monkeypatch):
     _user, job, gaps = _user_and_job(client, "Link Policy Student")
     skill = _actionable(gaps)[0]["skill"]
     monkeypatch.setattr(skill_roadmap, "find_learning_links", lambda *args, **kwargs: _fake_links())
@@ -302,7 +313,7 @@ def test_llm_cannot_add_a_url_outside_search_results(client, monkeypatch):
         step.links = [SkillRoadmapLinkCandidate(title="Fake", url=fake_url)]
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
-    monkeypatch.setattr(skill_roadmap, "run_structured_agent", lambda **kwargs: output)
+    monkeypatch.setattr(skill_roadmap, "run_structured_agent", _agent_returning(output))
     monkeypatch.setattr(skill_roadmap, "find_learning_links", lambda *args, **kwargs: _fake_links())
 
     draft = _generate(client, job, skill).json()
@@ -321,7 +332,7 @@ def test_advice_is_unique_across_steps(client, monkeypatch):
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(
-        skill_roadmap, "run_structured_agent", lambda **kwargs: output
+        skill_roadmap, "run_structured_agent", _agent_returning(output)
     )
     monkeypatch.setattr(skill_roadmap, "find_learning_links", lambda *args, **kwargs: _fake_links())
 
@@ -329,7 +340,7 @@ def test_advice_is_unique_across_steps(client, monkeypatch):
     assert response.status_code == 422, response.text
 
 
-def test_no_verified_resource_shows_note_and_search_phrase(client, monkeypatch):
+def test_no_verified_resource_shows_note_and_search_phrase(client, fake_roadmap_llm, monkeypatch):
     _user, job, gaps = _user_and_job(client, "No Resource Student")
     skill = _actionable(gaps)[0]["skill"]
     monkeypatch.setattr(skill_roadmap, "_learning_links", lambda *args, **kwargs: [])
@@ -351,7 +362,7 @@ def test_invented_demand_percentage_is_rejected(client, monkeypatch):
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(
-        skill_roadmap, "run_structured_agent", lambda **kwargs: output
+        skill_roadmap, "run_structured_agent", _agent_returning(output)
     )
     response = _generate(client, job, skill)
     assert response.status_code == 422, response.text
@@ -367,7 +378,7 @@ def test_capstone_must_be_last_step(client, monkeypatch):
 
     monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
     monkeypatch.setattr(
-        skill_roadmap, "run_structured_agent", lambda **kwargs: output
+        skill_roadmap, "run_structured_agent", _agent_returning(output)
     )
     response = _generate(client, job, skill)
     assert response.status_code == 422, response.text

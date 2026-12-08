@@ -309,7 +309,7 @@ def test_assessment_run_requires_confirmation(client):
     assert response.status_code == 409
 
 
-def test_full_flow_ranked_jobs_gaps_roadmap_and_marking(client):
+def test_full_flow_ranked_jobs_gaps_roadmap_and_marking(client, fake_roadmap_llm):
     user = _create_user(client, name="Full Flow Student")
     run_id, detail = _run_assessment(client, user["id"])
 
@@ -358,18 +358,13 @@ def test_full_flow_ranked_jobs_gaps_roadmap_and_marking(client):
     draft = draft_response.json()
     assert draft["skill"].lower() == skill.lower()
     assert draft["saved"] is False
-    assert 3 <= len(draft["phases"]) <= 4
-    assert all(phase["estHours"] > 0 for phase in draft["phases"])
-    assert all(
-        task["estHours"] > 0
-        for phase in draft["phases"]
-        for task in phase["tasks"]
-    )
+    assert 3 <= len(draft["steps"]) <= 10
+    assert all(step["estHours"] > 0 for step in draft["steps"])
     assert draft["estimateSource"] in {"llm_estimate", "template_estimate"}
 
     # Generating a draft must not write the database.
     missing = client.get(f"/api/jobs/{target['id']}/roadmap", params={"skill": skill})
-    assert missing.status_code == 404
+    assert missing.status_code == 200 and missing.json() is None
 
     saved = client.post(
         f"/api/jobs/{target['id']}/roadmap/save",

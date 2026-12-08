@@ -624,11 +624,8 @@ def generate_draft(
     learner_context: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Generate a draft without writing the database. LLM output only."""
-    found = _gap_for_skill(job_id, skill_name)
-    if found is None:
-        return None
-    gap, analysis = found
-
+    # Reject broad, non-actionable terms before the gap lookup: a generic skill
+    # should answer with a clear 422 scope error, not a 404 "gap not found".
     if _is_generic_skill(skill_name):
         raise RoadmapScopeError(
             f"'{skill_name}' is too general for a roadmap. Pick a concrete skill "
@@ -636,6 +633,11 @@ def generate_draft(
             "design', 'communication' into 'technical writing' or 'stakeholder "
             "management'), or break it into concrete skills first."
         )
+
+    found = _gap_for_skill(job_id, skill_name)
+    if found is None:
+        return None
+    gap, analysis = found
 
     context = _job_and_user(job_id)
     if context is None:
@@ -849,14 +851,14 @@ def save_draft(job_id: str, payload: SkillRoadmapSave) -> dict[str, Any] | None:
     if context is None:
         return None
     job, user = context
-    found = _gap_for_skill(job_id, payload.skill_name)
-    if found is None:
-        return None
-    gap, analysis = found
     if _is_generic_skill(payload.skill_name):
         raise RoadmapScopeError(
             f"'{payload.skill_name}' is too general for a roadmap. Pick a concrete skill."
         )
+    found = _gap_for_skill(job_id, payload.skill_name)
+    if found is None:
+        return None
+    gap, analysis = found
     draft = payload.draft
     learner_context = normalize_learner_context(
         payload.learner_context.model_dump(by_alias=True)

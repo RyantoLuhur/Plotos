@@ -145,30 +145,25 @@ def _base_draft() -> dict:
         "demand_pct": 80,
         "estimate_source": "llm_estimate",
         "overview": "A focused plan.",
-        "phases": [
+        "steps": [
             {
-                "title": f"Phase {index}",
-                "objective": "Objective",
-                "project": "Project",
-                "milestone": "Milestone",
+                "title": f"Step {index}",
+                "tag": "Learn" if index < 4 else "Prove",
+                "topic": f"SQL topic {index}",
+                "exercise": f"Exercise {index}",
+                "milestone": (
+                    "Publish proof of SQL" if index == 4 else f"Milestone {index}"
+                ),
+                "advice": f"Grounded advice for step {index}.",
                 "est_hours": 3,
-                "tasks": [
+                "estimate_source": "llm_estimate",
+                "gap_id": "gap-1",
+                "is_capstone": index == 4,
+                "links": [
                     {
-                        "title": "SQL joins",
-                        "topic": "Joins",
-                        "exercise": "Exercise",
-                        "milestone": "Milestone",
-                        "advice": "Grounded advice.",
-                        "est_hours": 3,
-                        "estimate_source": "llm_estimate",
-                        "gap_id": "gap-1",
-                        "links": [
-                            {
-                                "title": "SQL lesson",
-                                "url": "https://example.com/sql",
-                                "checked": True,
-                            }
-                        ],
+                        "title": "SQL lesson",
+                        "url": "https://example.com/sql",
+                        "checked": True,
                     }
                 ],
             }
@@ -195,10 +190,10 @@ def test_roadmap_validator_rejects_structure_fabrication_and_bad_links():
     draft["priority"] = "Low"
     draft["overview"] = "This skill appears in 97% of postings."
     draft["job_title"] = "Fabricated Role"
-    draft["phases"] = draft["phases"][:2]
-    draft["phases"][0]["tasks"][0]["est_hours"] = -1
-    draft["phases"][0]["tasks"][0]["links"][0]["url"] = "https://invented.example/x"
-    draft["phases"][0]["tasks"][0]["links"][0]["checked"] = False
+    draft["steps"] = draft["steps"][:2]
+    draft["steps"][0]["est_hours"] = -1
+    draft["steps"][0]["links"][0]["url"] = "https://invented.example/x"
+    draft["steps"][0]["links"][0]["checked"] = False
 
     report = validate_roadmap(
         draft,
@@ -209,7 +204,7 @@ def test_roadmap_validator_rejects_structure_fabrication_and_bad_links():
     )
     text = " ".join(report["blocking"])
     assert "exactly the selected skill" in text
-    assert "3-4 phases" in text
+    assert "3-4 steps" in text
     assert "positive hour estimate" in text
     assert "Unsupported demand percentage" in text
     assert "different gap" not in text
@@ -233,10 +228,9 @@ def test_roadmap_validator_accepts_a_clean_draft_and_notes_missing_resources():
     assert not report["blocking"]
 
     draft = _base_draft()
-    for phase in draft["phases"]:
-        for task in phase["tasks"]:
-            task["links"] = []
-            task["resource_note"] = "No verified resource found"
+    for step in draft["steps"]:
+        step["links"] = []
+        step["resource_note"] = "No verified resource found"
     report = validate_roadmap(
         draft,
         gap=_gap(),
