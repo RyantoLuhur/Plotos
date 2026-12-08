@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { GlobeLocationPicker } from "../components/GlobeLocationPicker";
 import { InteractiveGlobe } from "../components/InteractiveGlobe";
 import { PlotosMark } from "../components/PlotosMark";
 import { ScrollJourney } from "../components/ScrollJourney";
@@ -72,7 +71,7 @@ export function LandingPage({ onStart, onExplore }: { onStart: () => void; onExp
 
       <section className="discovery plotos-container chapter" id="discover" aria-labelledby="discover-title">
         <div className="section-intro"><span className="chapter-glyph" aria-hidden="true">⌘</span><p className="eyebrow">THE RIGHT ROLE STARTS WITH YOU</p><h2 id="discover-title">Your curriculum.<br/>A world of possibilities.</h2><p>Discover jobs based on your curriculum.<br/>See what fits, what’s missing, and what to build next.</p></div>
-        <div className="preview-filters"><div className="track-controls" role="group" aria-label="Example curriculum track">{PLOTOS_TRACKS.map(item => <button key={item.id} aria-pressed={trackId === item.id} onClick={() => { setTrackId(item.id); setSelectedJob(0); }}>{item.label}</button>)}</div><GlobeLocationPicker location={location} onChange={setLocation} /></div>
+        <div className="preview-filters"><div className="track-controls" role="group" aria-label="Example curriculum track">{PLOTOS_TRACKS.map(item => <button key={item.id} aria-pressed={trackId === item.id} onClick={() => { setTrackId(item.id); setSelectedJob(0); }}>{item.label}</button>)}</div></div>
         <div className="product-frame">
           <div className="preview-topbar"><span><PlotosMark/> YOUR CAREER WORKSPACE</span><span className="sample-pill">Workspace preview</span></div>
           <div className="preview-workspace">

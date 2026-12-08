@@ -98,6 +98,13 @@
 .globe-dot { width: 6px; height: 6px; border-radius: 50%; background: #059669; box-shadow: 0 0 8px rgba(5, 150, 105, 0.5); }
 .globe-region { color: #64748B; font-weight: 400; }
 .globe-hint { position: absolute; bottom: 42px; left: 50%; transform: translateX(-50%); color: #64748B; font: 9px/1.4 var(--font-mono); letter-spacing: .16em; white-space: nowrap; pointer-events: none; }
+.interactive-globe canvas:focus-visible { outline: 2px solid rgba(55, 48, 163, 0.55); outline-offset: -8px; border-radius: 28px; }
+.globe-a11y-list { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.globe-a11y-list:focus-within { width: auto; height: auto; margin: 0; padding: 10px; overflow: visible; clip-path: none; white-space: normal; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; gap: 6px; max-width: min(420px, 90%); background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16); z-index: 6; }
+.globe-a11y-list button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 10px; border: 1px solid #E2E8F0; border-radius: 8px; background: #F8FAFC; color: #0F172A; font: 500 11px/1.4 var(--font-inter); cursor: pointer; }
+.globe-a11y-list button:hover { border-color: #C7D2FE; background: #EEF2FF; }
+.globe-a11y-list button[aria-pressed="true"] { border-color: #3730A3; background: #EEF2FF; color: #312E81; }
+.globe-a11y-list small { color: #64748B; font-size: 9px; font-weight: 400; }
 .sculpture-caption { position: absolute; bottom: 25px; left: 40%; color: #64748B; font: 8px/1.4 var(--font-mono); letter-spacing: .15em; }
 .perspectives { padding-block: 30px 65px; }
 .perspectives > .eyebrow { text-align: center; font-size: 10px; margin-bottom: 36px; }

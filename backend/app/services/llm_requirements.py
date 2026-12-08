@@ -123,10 +123,24 @@ def _generate(schema: type[BaseModel], prompt: str, content: str) -> BaseModel:
     if is_openai_compat_provider(provider):
         try:
             return call_openai_compat_json(
-                schema, prompt, content, task="extraction", temperature=0.0
+                schema,
+                prompt,
+                content,
+                task="extraction",
+                temperature=0.0,
+                timeout_seconds=max(
+                    float(settings.llm_extraction_timeout_seconds),
+                    float(settings.llm_timeout_seconds),
+                ),
+                max_output_tokens=int(settings.llm_extraction_max_tokens),
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception("LLM structured call failed (provider=%s, type=%s)", provider, type(exc).__name__)
+            logger.warning(
+                "LLM structured call failed (provider=%s, type=%s): %s",
+                provider,
+                type(exc).__name__,
+                exc,
+            )
             raise GeminiPdfError(f"{provider} could not complete the structured extraction.") from exc
 
     if not is_google_provider(provider):
@@ -332,17 +346,39 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
     if not uncached_payload:
         return cached_results
 
-    chunks = [uncached_payload[i:i + 8] for i in range(0, len(uncached_payload), 8)]
+    chunks = [uncached_payload[i:i + 4] for i in range(0, len(uncached_payload), 4)]
 
     def _run_chunk(chunk: list[dict[str, str]]) -> RequirementBatch:
-        return _generate(
-            RequirementBatch,
-            _PROMPT,
-            "\n\n".join(
-                f"URL: {item['url']}\nTITLE: {item['title']}\nTEXT: {item['text']}"
-                for item in chunk
-            ),
-        )
+        try:
+            return _generate(
+                RequirementBatch,
+                _PROMPT,
+                "\n\n".join(
+                    f"URL: {item['url']}\nTITLE: {item['title']}\nTEXT: {item['text']}"
+                    for item in chunk
+                ),
+            )
+        except Exception as exc:  # noqa: BLE001 - isolate a bad batch
+            if len(chunk) <= 1:
+                logger.warning(
+                    "Requirement extraction failed for %s: %s",
+                    chunk[0].get("url", "")[:120],
+                    type(exc).__name__,
+                )
+                return RequirementBatch()
+            # A timeout or truncated JSON usually affects the whole batch.
+            # Retry in halves so healthy postings still get rich requirements.
+            midpoint = len(chunk) // 2
+            logger.info(
+                "Requirement batch of %d failed (%s); retrying as %d + %d",
+                len(chunk),
+                type(exc).__name__,
+                midpoint,
+                len(chunk) - midpoint,
+            )
+            left = _run_chunk(chunk[:midpoint])
+            right = _run_chunk(chunk[midpoint:])
+            return RequirementBatch(postings=[*left.postings, *right.postings])
 
     batches: list[RequirementBatch] = []
     if len(chunks) == 1:
@@ -350,7 +386,7 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
     else:
         from concurrent.futures import ThreadPoolExecutor
 
-        with ThreadPoolExecutor(max_workers=min(5, len(chunks))) as pool:
+        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
             for chunk_batch in pool.map(_run_chunk, chunks):
                 batches.append(chunk_batch)
 

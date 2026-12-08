@@ -29,7 +29,7 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.services import cost
-from app.services.skills import skills_in_text
+from app.services.skills import canonical_skill, skills_in_text
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "demo_postings.json"
 LAST_RUN_FILE = get_settings().runtime_data_dir / "last_search_run.json"
@@ -1070,12 +1070,28 @@ def _serpapi_apply_url(item: dict[str, Any]) -> str:
 
 
 def _serpapi_fallback_requirements(item: dict[str, Any], description: str) -> list[dict[str, str]]:
-    """Deterministic requirements when Gemini is unavailable: skills_in_text + Qualifications."""
-    found = skills_in_text(description)
-    if found:
-        return [{"skill": skill, "type": "required"} for skill in found[:12]]
+    """Deterministic requirements when the LLM is unavailable.
+
+    Combines alias-detected skills with the posting's qualification bullets.
+    The previous version returned alias matches exclusively, which reduced
+    many postings to a single generic pill such as "Communication".
+    """
     reqs: list[dict[str, str]] = []
     seen: set[str] = set()
+
+    def _add(label: str) -> bool:
+        clean = canonical_skill(re.sub(r"\s+", " ", label or "").strip(" •-–.,;:"))
+        key = clean.lower()
+        if len(clean) < 3 or key in seen:
+            return False
+        seen.add(key)
+        reqs.append({"skill": clean, "type": "required"})
+        return len(reqs) >= 12
+
+    for skill in skills_in_text(description):
+        if _add(skill):
+            return reqs
+
     for block in item.get("job_highlights") or []:
         if not isinstance(block, dict):
             continue
@@ -1083,14 +1099,11 @@ def _serpapi_fallback_requirements(item: dict[str, Any], description: str) -> li
             continue
         for entry in block.get("items") or []:
             text = re.sub(r"\s+", " ", str(entry or "")).strip(" •-–.")
-            if not text or len(text) < 4:
+            text = re.sub(r"^(qualifications?|requirements?)\s+", "", text, flags=re.IGNORECASE)
+            label = text.split(";", 1)[0].strip(" ,:")
+            if len(label) < 4:
                 continue
-            label = text[:80].rstrip(" ,;:")
-            key = label.lower()
-            if key not in seen:
-                seen.add(key)
-                reqs.append({"skill": label, "type": "required"})
-            if len(reqs) >= 6:
+            if _add(label[:90].rstrip(" ,;:")):
                 return reqs
     return reqs
 

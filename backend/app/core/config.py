@@ -94,6 +94,10 @@ class Settings(BaseSettings):
     llm_thinking_enabled: bool = False
     llm_temperature: float = 0.2
     llm_timeout_seconds: float = 20.0
+    # Batch extraction returns many structured items per call, so it needs a
+    # longer read timeout and an explicit output cap to avoid truncated JSON.
+    llm_extraction_timeout_seconds: float = 60.0
+    llm_extraction_max_tokens: int = 8000
     llm_max_retries: int = 1
     llm_max_tool_rounds: int = 3
     # Supplementary narrative prose calls inside assessment graph nodes.

@@ -125,6 +125,8 @@ def call_openai_compat_json(
     *,
     task: str = "extraction",
     temperature: float = 0.0,
+    timeout_seconds: float | None = None,
+    max_output_tokens: int | None = None,
 ) -> T:
     """Invoke DeepSeek or OpenAI Chat Completions in JSON mode and validate with Pydantic.
 
@@ -148,7 +150,7 @@ def call_openai_compat_json(
 
     client_kwargs: dict[str, Any] = {
         "api_key": (settings.llm_api_key or "").strip(),
-        "timeout": settings.llm_timeout_seconds,
+        "timeout": timeout_seconds or settings.llm_timeout_seconds,
         "max_retries": settings.llm_max_retries,
     }
     if base_url:
@@ -172,6 +174,8 @@ def call_openai_compat_json(
         "temperature": temperature,
         "response_format": {"type": "json_object"},
     }
+    if max_output_tokens:
+        req_kwargs["max_tokens"] = int(max_output_tokens)
     if is_deepseek_provider(provider):
         req_kwargs["extra_body"] = _deepseek_extra_body(task=task)
 
