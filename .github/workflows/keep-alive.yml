@@ -1,23 +1,54 @@
+
 name: Keep Render Backend Warm
 
 on:
   schedule:
-    # Ping every 5 minutes to prevent Render free-tier 15-min spin-down
+    # Ping every 5 minutes
     - cron: "*/5 * * * *"
   workflow_dispatch:
 
 jobs:
   ping:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+
     steps:
-      - name: Ping /api/health
+      - name: Ping Render Backend
         env:
           RENDER_HEALTH_URL: ${{ vars.RENDER_HEALTH_URL }}
+
         run: |
           if [ -z "$RENDER_HEALTH_URL" ]; then
-            echo "RENDER_HEALTH_URL repository variable is not set; skipping ping."
-            exit 0
+            echo "ERROR: RENDER_HEALTH_URL is not configured."
+            exit 1
           fi
-          curl -fsS --max-time 30 "$RENDER_HEALTH_URL"
+
+          echo "================================"
+          echo "Render Keep-Alive"
+          echo "================================"
+          echo "Target: $RENDER_HEALTH_URL"
+          echo "Starting health check..."
+
+          HTTP_CODE=$(curl \
+            -sS \
+            -L \
+            -o /tmp/health-response.txt \
+            -w "%{http_code}" \
+            --connect-timeout 15 \
+            --max-time 120 \
+            --retry 2 \
+            --retry-delay 5 \
+            --retry-all-errors \
+            "$RENDER_HEALTH_URL")
+
+          echo "HTTP Status: $HTTP_CODE"
+          echo "Response:"
+          cat /tmp/health-response.txt
           echo ""
-          echo "Keep-alive ping succeeded."
+
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Health check failed!"
+            exit 1
+          fi
+
+          echo "Keep-alive ping succeeded!"
