@@ -1,14 +1,16 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import update
+from sqlalchemy.orm import Session
 
 from app import __version__
 from app.api.router import api_router
-from app.core.config import get_settings
+from app.api.routes.health import health as api_health
+from app.core.config import Settings, get_settings
 from app.core.auth import (
     owns_explore,
     owns_job,
@@ -17,8 +19,7 @@ from app.core.auth import (
     owns_user,
     resolve_user_id,
 )
-from app.db.base import init_db
-from app.db.base import SessionLocal
+from app.db.base import SessionLocal, get_db, init_db
 from app.db.models import AnalysisRun, ExploreRun, utcnow
 from app.services import cost
 
@@ -183,6 +184,13 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": f"{settings.api_prefix}/health",
         }
+
+    @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
+    def root_health(
+        db: Session = Depends(get_db),
+        current_settings: Settings = Depends(get_settings),
+    ) -> dict[str, str]:
+        return api_health(db=db, settings=current_settings)
 
     return app
 
