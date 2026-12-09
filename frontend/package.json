@@ -11,7 +11,10 @@
     "dev:dummy": "vite --mode dummy",
     "build": "tsc -b && vite build",
     "build:dummy": "tsc -b && vite build --mode dummy",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:e2e": "playwright test --project=regression",
+    "test:e2e:live": "playwright test --project=live",
+    "test:e2e:report": "playwright show-report"
   },
   "dependencies": {
     "react": "^19.0.0",

@@ -451,25 +451,45 @@ All three core journeys are built and working end-to-end, with shared \texttt{Ta
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res1.png}}
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/D1.png}}
     \caption{\texttt{D1} Role \& specialisations with citations.}
   \end{subfigure}\\[0.6em]
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res2.png}}
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/D2.png}}
     \caption{\texttt{D2} Entry route with expandable verbatim quotes.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res3.png}}
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/D3.png}}
     \caption{\texttt{D3} Live skill demand ($N=20$ postings).}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/d4.png}}
+    \caption{\texttt{D4} Pay \& compensation bands.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/d5.png}}
+    \caption{\texttt{D5} Market outlook.}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/D6_1.png}}
+    \caption{\texttt{D6} Workplace challenges and trade-offs.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/d6_2.png}}
+    \caption{\texttt{D6} Domain risks and career-fit considerations.}
   \end{subfigure}\\[0.6em]
   \begin{subfigure}[t]{0.72\linewidth}
     \centering
-    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/explore_res4.png}}
-    \caption{\texttt{D4} Pay \& compensation and \texttt{D5} Market outlook.}
+    \setlength{\fboxsep}{0pt}\fbox{\includegraphics[width=\linewidth]{demo_pic/report_pic/d6_3.png}}
+    \caption{\texttt{D6} Career-fit reflection and next-step guidance.}
   \end{subfigure}
-  \caption{Explore Mode (F14) walkthrough showing a live 5-dimension Career Deep Dive for \textit{AI Engineer (Worldwide)}.}
+  \caption{Explore Mode (F14) walkthrough showing all six evidence-backed dimensions \texttt{D1}--\texttt{D6} for \textit{AI Engineer (Worldwide)}.}
   \label{fig:explore}
 \end{figure}
 
@@ -481,7 +501,7 @@ All three core journeys are built and working end-to-end, with shared \texttt{Ta
 \subsection{Automated Software Tests}
 We test Plotos automatically whenever we update the code:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{146 automated tests across 17 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. In offline CI mode (with external LLM keys disabled), \textbf{131 tests pass} while 15 legacy roadmap/validator tests require a configured or mocked LLM provider.
+  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{150 automated tests across 16 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. All \textbf{150 tests pass} in offline CI mode; roadmap and validator coverage uses a deterministic mocked LLM provider when external keys are disabled.
   \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, currently 58 modules) to confirm zero type or build errors.
 \end{itemize}
 
@@ -499,7 +519,7 @@ To prove Plotos works for students outside Computer Science, we tested it on thr
     \midrule
     AI Engineer & Assessment (+ Curriculum) & America & Retrieved active jobs via SerpApi; calculated match scores and curriculum coverage (\textit{Covered} vs.\ \textit{Needs review / Scheduled later}). \\
     Chemical Engineer & Assessment (+ Curriculum) & Malaysia & Read an engineering curriculum PDF and compared its courses against real Malaysian job ads. \\
-    IP Lawyer & Explore Mode & Beijing, China & Produced all 5 career research panels with real \texttt{[F1]}--\texttt{[Fn]} citations and no made-up numbers. \\
+    IP Lawyer & Explore Mode & Beijing, China & Produced all 6 career research panels (\texttt{D1}--\texttt{D6}) with real \texttt{[F1]}--\texttt{[Fn]} citations and no made-up numbers. \\
     \bottomrule
   \end{tabularx}
   \caption{Sample tests showing Plotos working across different majors and countries.}
@@ -507,10 +527,8 @@ To prove Plotos works for students outside Computer Science, we tested it on thr
 \end{table}
 \end{singlespace}
 
-\subsection{Low Running Cost and Student Feedback}
+\subsection{Low Running Cost}
 Switching to DeepSeek (\texttt{deepseek-flash}), simplifying PDF extraction, and caching search results kept API costs very low. Even using conservative upper-bound pricing (\$0.30 per 1 million input tokens and \$1.20 per 1 million output tokens), total development and testing spend stayed far below the competition's \textbf{RM150} reimbursement limit.
-
-\textit{[Optional Student Feedback Placeholder: If you let 3--5 XMUM students try Plotos before 16 December 2026, add a short summary here of what they liked and any improvements you made based on their comments.]}
 
 % ================================================================
 %  6. Practical Application and Potential Impact
