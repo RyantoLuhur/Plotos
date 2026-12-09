@@ -1,0 +1,264 @@
+{
+  "schemaVersion": 1,
+  "id": "aster",
+  "kind": "character",
+  "status": "review-only",
+  "provenance": {
+    "pipeline": "Original parametric mesh, painted albedo atlas and authored motion",
+    "source": "User hooded star mage brief. Local original character design.",
+    "referenceImage": "public/star-mage/turnaround.png"
+  },
+  "files": {
+    "sourceModel": "tools/star-mage/build.py",
+    "mainModel": "public/star-mage/Aster.glb",
+    "runtimeModel": "public/star-mage/Aster.glb",
+    "catalogPng": "public/star-mage/aster.png"
+  },
+  "budget": {
+    "runtimeTriangles": 25000,
+    "runtimeBytes": 2000000,
+    "materials": 1,
+    "textures": 1,
+    "skinnedMeshes": 18,
+    "bones": 48
+  },
+  "rig": {
+    "skeletonId": "aster-v1",
+    "rootBone": "Root",
+    "actorHeightMeters": 1.409,
+    "upAxis": "Y",
+    "forwardAxis": "+Z",
+    "maxSkinInfluences": 4,
+    "sockets": [
+      {
+        "role": "root",
+        "name": "Root"
+      },
+      {
+        "role": "hips",
+        "name": "Hips"
+      },
+      {
+        "role": "head",
+        "name": "Head"
+      },
+      {
+        "role": "left-hand",
+        "name": "HandL"
+      },
+      {
+        "role": "right-hand",
+        "name": "HandR"
+      },
+      {
+        "role": "back",
+        "name": "Back"
+      },
+      {
+        "role": "left-foot",
+        "name": "FootL"
+      },
+      {
+        "role": "right-foot",
+        "name": "FootR"
+      },
+      {
+        "role": "staff-grip",
+        "name": "StaffSocket"
+      }
+    ]
+  },
+  "actions": [
+    {
+      "id": "Idle",
+      "role": "idle",
+      "file": "public/star-mage/Aster.glb",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 3,
+      "contactEvents": [],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Walk",
+      "role": "walk",
+      "file": "public/star-mage/Aster.glb",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 1,
+      "contactEvents": [
+        "left-foot",
+        "right-foot"
+      ],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Run",
+      "role": "run",
+      "file": "public/star-mage/Aster.glb",
+      "loop": true,
+      "rootMotion": "in-place",
+      "durationSeconds": 0.7,
+      "contactEvents": [
+        "left-foot",
+        "right-foot"
+      ],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Starcast",
+      "role": "primary-attack",
+      "file": "public/star-mage/Aster.glb",
+      "loop": false,
+      "rootMotion": "in-place",
+      "durationSeconds": 1.6,
+      "contactEvents": [
+        "star-release@0.8s"
+      ],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Hit",
+      "role": "hit",
+      "file": "public/star-mage/Aster.glb",
+      "loop": false,
+      "rootMotion": "in-place",
+      "durationSeconds": 0.48,
+      "contactEvents": [
+        "impact"
+      ],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Dodge",
+      "role": "dodge",
+      "file": "public/star-mage/Aster.glb",
+      "loop": false,
+      "rootMotion": "authored",
+      "durationSeconds": 0.72,
+      "contactEvents": [
+        "invulnerability-start",
+        "invulnerability-end"
+      ],
+      "source": "Locally authored keyframes"
+    },
+    {
+      "id": "Death",
+      "role": "death",
+      "file": "public/star-mage/Aster.glb",
+      "loop": false,
+      "rootMotion": "in-place",
+      "durationSeconds": 1.3,
+      "contactEvents": [
+        "corpse-settle"
+      ],
+      "source": "Locally authored keyframes"
+    }
+  ],
+  "equipment": {
+    "separateFromMainModel": true,
+    "slots": [
+      {
+        "id": "headgear",
+        "supported": true,
+        "socket": "Head",
+        "asset": "public/star-mage/Aster.glb",
+        "roots": [
+          "Hood"
+        ]
+      },
+      {
+        "id": "vestment",
+        "supported": true,
+        "socket": "Chest",
+        "asset": "public/star-mage/Aster.glb",
+        "roots": [
+          "Cloak"
+        ]
+      },
+      {
+        "id": "gloves",
+        "supported": false
+      },
+      {
+        "id": "leggings",
+        "supported": false
+      },
+      {
+        "id": "boots",
+        "supported": false
+      },
+      {
+        "id": "main-hand",
+        "supported": true,
+        "socket": "StaffSocket",
+        "asset": "public/star-mage/Aster.glb",
+        "roots": [
+          "Staff",
+          "Staff ornament"
+        ],
+        "stowedSocket": "Back",
+        "states": [
+          "active",
+          "stowed",
+          "hidden"
+        ]
+      },
+      {
+        "id": "offhand",
+        "supported": false
+      },
+      {
+        "id": "back-ranged",
+        "supported": false
+      }
+    ]
+  },
+  "collision": {
+    "navigation": {
+      "shape": "capsule",
+      "radius": 0.18,
+      "height": 1.4
+    },
+    "hurtboxes": [
+      {
+        "id": "body",
+        "shape": "capsule",
+        "socket": "hips"
+      }
+    ]
+  },
+  "catalog": {
+    "cardImage": "public/star-mage/aster.png",
+    "inspectorRoute": "/star-mage/index.html",
+    "cardCanvasCount": 0,
+    "inspectorCanvasCount": 1,
+    "controls": [
+      "action-select",
+      "restart",
+      "play-pause",
+      "drag-rotate",
+      "equipment-toggle"
+    ],
+    "cardRoute": "/star-mage/catalog.html"
+  },
+  "verification": {
+    "focusedTests": true,
+    "build": true,
+    "lint": true,
+    "fullTestsRun": true,
+    "fullTestsPassedOrBaselineDocumented": true,
+    "browserDesktop": true,
+    "browserNarrow": true,
+    "consoleClean": true,
+    "scroll": true,
+    "dragRotation": true,
+    "allActions": true,
+    "equipmentOffArtifactFree": true
+  },
+  "verificationNotes": {
+    "backendBaseline": "HEAD and working tree both have 98 passed and 14 failures across test_api, test_audit_fields, test_graph, test_skill_roadmap and test_validator. No backend changes.",
+    "lint": "Ruff E9/F on model and validation scripts; Node syntax check on the viewer. Frontend has no project lint script.",
+    "browsers": "Local Chrome desktop and narrow viewport. Two Playwright tests passed."
+  }
+}
