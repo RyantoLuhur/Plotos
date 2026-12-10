@@ -37,3 +37,11 @@ python -m http.server 8080
 
 Assets are referenced relative to `index.html`, so keep `index.html` at the
 repository root.
+
+## Controls
+
+- **Orbit** — drag to orbit, scroll to zoom, right-drag to pan.
+- **First Person / Top WASD** — `W A S D` (or arrow keys) to walk, `Shift` or `Q` to sprint, `Space` to jump.
+- **Screens** — walk up to any holo screen; a **Press T** prompt appears and `T` opens it (no cursor click needed).
+- **Buildings** — walk to a building entrance; the same **Press T** prompt enters its Plotos route (Academy, Explore, or Hub).
+- **Chat** — `Enter` opens the composer, `Enter` again sends.

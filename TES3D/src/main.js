@@ -33,6 +33,7 @@ const resetCamBtn = document.getElementById('btn-reset-cam');
 const autoRotateToggle = document.getElementById('toggle-rotate');
 const controlsHint = document.getElementById('controls-hint');
 const fpsCrosshair = document.getElementById('fps-crosshair');
+const screenHint = document.getElementById('screen-hint');
 
 // --- Scene, Camera, Renderer ---
 const scene = new THREE.Scene();
@@ -372,7 +373,7 @@ function applyProceduralCharacterPose(dt, motion) {
 
 // --- Exploration State & WASD + Jump Input ---
 let exploreMode = 'orbit'; // 'orbit' | 'fps' | 'top'
-const keys = { w: false, a: false, s: false, d: false, shift: false };
+const keys = { w: false, a: false, s: false, d: false, shift: false, q: false };
 let velocityY = 0;
 let isGrounded = true;
 const GRAVITY = -14.0;
@@ -387,6 +388,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'a' || e.key === 'ArrowLeft') keys.a = true;
   if (k === 'd' || e.key === 'ArrowRight') keys.d = true;
   if (e.key === 'Shift') keys.shift = true;
+  if (k === 'q') keys.q = true;
   if (e.code === 'Space' && (exploreMode === 'fps' || exploreMode === 'top') && isGrounded) {
     e.preventDefault();
     velocityY = JUMP_FORCE;
@@ -401,6 +403,7 @@ window.addEventListener('keyup', (e) => {
   if (k === 'a' || e.key === 'ArrowLeft') keys.a = false;
   if (k === 'd' || e.key === 'ArrowRight') keys.d = false;
   if (e.key === 'Shift') keys.shift = false;
+  if (k === 'q') keys.q = false;
 });
 
 renderer.domElement.addEventListener('click', () => {
@@ -1658,7 +1661,7 @@ function setExploreMode(mode) {
     controls.enabled = true;
     characterGroup.visible = true;
     fpsCrosshair.classList.add('hidden');
-    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan';
+    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan · Approach a screen and press T';
     setCameraPreset('iso');
   } else if (mode === 'fps') {
     controls.enabled = false;
@@ -1674,7 +1677,7 @@ function setExploreMode(mode) {
       characterGroup.position.y + EYE_HEIGHT,
       modelCenter.z
     );
-    controlsHint.textContent = 'Click viewport to look · WASD to walk · Shift to sprint · Esc to unlock';
+    controlsHint.textContent = 'Click viewport to look · WASD to walk · Shift/Q to sprint · Esc to unlock';
   } else if (mode === 'top') {
     controls.enabled = true;
     characterGroup.visible = true;
@@ -1690,7 +1693,7 @@ function setExploreMode(mode) {
       characterGroup.position.z + 5.5
     );
     controls.update();
-    controlsHint.textContent = 'WASD to move · Drag to rotate camera · Scroll to zoom · Space to jump';
+    controlsHint.textContent = 'WASD to move · Shift/Q sprint · Space jump · Approach a screen and press T';
   }
 }
 
@@ -2179,7 +2182,7 @@ function updateCharacterMovement(dt) {
     characterGroup.position.y = groundY;
   }
 
-  const speed = keys.shift ? 5.0 : 2.5;
+  const speed = keys.shift || keys.q ? 5.0 : 2.5;
   const moveZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
   const moveX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
 
@@ -2235,7 +2238,7 @@ function getCharacterMotion() {
   if (!isGrounded) return 'jump';
   const moving = keys.w || keys.a || keys.s || keys.d;
   if (!moving) return 'idle';
-  return keys.shift ? 'run' : 'walk';
+  return keys.shift || keys.q ? 'run' : 'walk';
 }
 
 function updateCharacterPresentation(dt) {
@@ -2291,17 +2294,13 @@ function pickModalScreen(e) {
   return modalPickRay.intersectObjects(modalScreens, false).length > 0;
 }
 
-// Cursor affordance: the pointer turns into a hand over any holo screen.
-renderer.domElement.addEventListener('pointermove', (e) => {
-  if (exploreMode === 'fps') return;
-  renderer.domElement.style.cursor = pickModalScreen(e) ? 'pointer' : '';
-});
-
+// Screens are used via the proximity "Press T" prompt, so the cursor no longer
+// changes over them and clicking a screen no longer opens the modal.
 const modalFrame = createModalFrame({
   trigger: renderer.domElement,
-  // In first-person the click is reserved for pointer-lock; elsewhere only an
-  // in-world hologram screen opens the fantasy modal frame.
-  canOpen: () => exploreMode !== 'fps',
+  // Screens now open with the proximity "Press T" prompt, so cursor clicks no
+  // longer open the fantasy modal. The T key calls modalFrame.open() directly.
+  canOpen: () => false,
   isScreenHit: pickModalScreen,
 });
 
@@ -2460,26 +2459,30 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
   portalPointerDown = { x: event.clientX, y: event.clientY };
 });
 
+function requestPortal(key) {
+  if (!PORTAL_INFO[key]) return;
+  // Inside the React app the host owns the dialog; standalone uses ours.
+  if (window.parent !== window) notifyHost('plotos:open-portal', { portal: key });
+  else openPortal(key);
+}
+
 renderer.domElement.addEventListener('click', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
   if (portalPointerDown) {
     const moved = Math.hypot(event.clientX - portalPointerDown.x, event.clientY - portalPointerDown.y);
     if (moved > 8) return; // orbit drag, not a click
   }
-  // Hologram screens keep the calculator; buildings open Plotos portals.
+  // Screens now open with the proximity T prompt; buildings open portals.
   if (pickModalScreen(event)) return;
   const key = pickPortalAt(event);
   if (!key) return;
-  // Inside the React app the host owns the dialog; standalone uses ours.
-  if (window.parent !== window) notifyHost('plotos:open-portal', { portal: key });
-  else openPortal(key);
+  requestPortal(key);
 });
 
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
-  if (pickModalScreen(event) || pickPortalAt(event)) {
-    renderer.domElement.style.cursor = 'pointer';
-  }
+  // Screens use the T prompt; only building silhouettes get a pointer cursor.
+  renderer.domElement.style.cursor = pickPortalAt(event) ? 'pointer' : '';
 });
 
 // Host -> world bridge.
@@ -2510,6 +2513,144 @@ window.addEventListener('message', (event) => {
 // Announce readiness even if this script is loaded outside the host app; the
 // host ignores the message, while an embedded page transitions out of loading.
 notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub'] });
+
+/* ---------------------------------------------------------------------------
+   Proximity screens — when the avatar walks up to a holo screen, a "Press T"
+   hint pops up and the T key opens the fantasy modal. No more cursor clicking
+   on the screen itself.
+   --------------------------------------------------------------------------- */
+const SCREEN_INTERACT_RADIUS = 5.5; // world units around a holo screen
+const _screenBox = new THREE.Box3();
+let nearScreen = false;
+let screenAnchors = [];
+let screenAnchorCount = -1;
+const screenHintText = document.querySelector('.screen-hint-text');
+
+// Buildings use the same T interaction, so the prompt explains which action the
+// key will take (screen vs. portal) before the visitor presses it.
+const PORTAL_INTERACT_RADIUS = 2.5;
+const _portalBox = new THREE.Box3();
+const _portalPoint = new THREE.Vector3();
+let nearPortal = null;
+let hintMode = null;
+
+// Cache each screen's world-space centre once (the meshes are static after the
+// world loads). Uses the bounding box centre so big wall panels anchor to the
+// visible screen rather than an arbitrary mesh origin.
+function refreshScreenAnchors() {
+  if (screenAnchorCount === modalScreens.length) return;
+  screenAnchorCount = modalScreens.length;
+  screenAnchors = modalScreens.map((mesh) => {
+    _screenBox.setFromObject(mesh);
+    if (_screenBox.isEmpty()) {
+      return mesh.getWorldPosition(new THREE.Vector3());
+    }
+    return _screenBox.getCenter(new THREE.Vector3());
+  });
+}
+
+function distanceToNearestScreen() {
+  if (!modalScreens.length) return Infinity;
+  refreshScreenAnchors();
+  let best = Infinity;
+  const cx = characterGroup.position.x;
+  const cy = characterGroup.position.y + EYE_HEIGHT;
+  const cz = characterGroup.position.z;
+  for (let i = 0; i < screenAnchors.length; i++) {
+    const p = screenAnchors[i];
+    const dx = p.x - cx;
+    const dz = p.z - cz;
+    const dy = (p.y - cy) * 0.5;
+    const dist = Math.sqrt(dx * dx + dz * dz + dy * dy);
+    if (dist < best) best = dist;
+  }
+  return best;
+}
+
+function distanceToNearestPortal() {
+  let best = Infinity;
+  let key = null;
+  _portalPoint.set(
+    characterGroup.position.x,
+    characterGroup.position.y + EYE_HEIGHT,
+    characterGroup.position.z
+  );
+  Object.entries(portalBuildingRoots).forEach(([portalKey, root]) => {
+    if (!root) return;
+    _portalBox.setFromObject(root);
+    const dist = _portalBox.distanceToPoint(_portalPoint);
+    if (dist < best) {
+      best = dist;
+      key = portalKey;
+    }
+  });
+  return { key, distance: best };
+}
+
+function updateScreenHint() {
+  // Works in every explore mode so the prompt follows the avatar on foot.
+  const modalOpen = !!document.querySelector('.modal-overlay.is-open');
+  const screenDist = distanceToNearestScreen();
+  nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
+
+  const portalHit = distanceToNearestPortal();
+  nearPortal = portalHit.distance <= PORTAL_INTERACT_RADIUS ? portalHit.key : null;
+  const insideBuilding = portalHit.distance <= 0.01;
+
+  // Outside/at an entrance, T enters the building. Once inside, a nearby holo
+  // screen takes priority so the same key can use it.
+  const nextMode = modalOpen || activePortal
+    ? null
+    : nearPortal && (!insideBuilding || !nearScreen)
+      ? nearPortal
+      : nearScreen
+        ? 'screen'
+        : nearPortal;
+  const shouldShow = Boolean(nextMode);
+  if (nextMode === hintMode) return;
+  hintMode = nextMode;
+
+  if (!screenHint) return;
+  if (shouldShow) {
+    if (screenHintText) {
+      screenHintText.textContent = nextMode === 'screen'
+        ? 'Use screen'
+        : `Enter ${PORTAL_INFO[nextMode].label}`;
+    }
+    screenHint.classList.remove('hidden');
+    // Force a reflow so the transition animates every time it appears.
+    void screenHint.offsetWidth;
+    screenHint.classList.add('is-visible');
+  } else {
+    screenHint.classList.remove('is-visible');
+    // Keep it in the DOM until the fade finishes, then hide fully.
+    window.setTimeout(() => {
+      if (!hintMode) screenHint.classList.add('hidden');
+    }, 240);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 't' && e.key !== 'T') return;
+  if (isTypingTarget(e.target)) return;
+  if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
+  if (!hintMode) return;
+  e.preventDefault();
+  if (hintMode === 'screen') modalFrame.open();
+  else requestPortal(hintMode);
+});
+
+// Expose the proximity helpers for debugging (?debug).
+if (new URLSearchParams(window.location.search).has('debug')) {
+  window.__TES3D_SCREEN_HINT__ = {
+    get near() { return nearScreen; },
+    get nearPortal() { return nearPortal; },
+    distance: distanceToNearestScreen,
+    portalDistance: () => distanceToNearestPortal().distance,
+    open: () => modalFrame.open(),
+    openPortal: (key) => requestPortal(key),
+  };
+}
 
 /* ---------------------------------------------------------------------------
    Chat — press Enter to open the composer, Enter again to send.
@@ -2666,6 +2807,7 @@ function animate() {
   }
 
   updateCharacterPresentation(dt);
+  updateScreenHint();
   updateChatBubbles();
 
   if (charMixer) {
