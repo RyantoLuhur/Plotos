@@ -25,12 +25,7 @@
   <header class="navbar">
     <div class="navbar-inner">
       <div class="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-          <circle cx="16" cy="16" r="13" stroke="#3730A3" stroke-width="1.5" stroke-opacity="0.25" />
-          <circle cx="16" cy="16" r="8.5" stroke="#3730A3" stroke-width="1.5" stroke-opacity="0.5" />
-          <circle cx="16" cy="16" r="3" fill="#3730A3" />
-          <line x1="16" y1="16" x2="26" y2="8" stroke="#3730A3" stroke-width="2" stroke-linecap="round" />
-        </svg>
+        <img class="brand-mark" src="./assets/plotos-mark.png" alt="" aria-hidden="true" />
         <span class="wordmark">plotos</span>
         <span class="badge badge-brand">3D Workspace</span>
       </div>
@@ -71,57 +66,14 @@
         <label class="control-label">Explore Mode</label>
         <div class="segmented-control" role="group" aria-label="Explore Mode">
           <button class="seg-btn mode-btn active" data-mode="orbit" type="button">Orbit</button>
-          <button class="seg-btn mode-btn" data-mode="fps" type="button">First Person</button>
-          <button class="seg-btn mode-btn" data-mode="top" type="button">Top WASD</button>
         </div>
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-time">Time of Day</label>
-          <span id="val-time" class="mono-val tabular-nums">10:30 · Pagi</span>
-        </div>
-        <input id="slider-time" type="range" min="6" max="22" step="0.25" value="10.5" />
       </div>
 
       <div class="control-group">
         <label class="control-label">Shader Mode</label>
         <div class="segmented-control" role="group" aria-label="Shader Mode">
           <button class="seg-btn shader-btn active" data-shader="pbr" type="button">Toon Dream</button>
-          <button class="seg-btn shader-btn" data-shader="fresnel" type="button">Pastel Glow</button>
-          <button class="seg-btn shader-btn" data-shader="blueprint" type="button">Blueprint</button>
         </div>
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-intensity">Shader Intensity</label>
-          <span id="val-intensity" class="mono-val tabular-nums">0.75</span>
-        </div>
-        <input id="slider-intensity" type="range" min="0" max="1.5" step="0.05" value="0.75" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-sun">Sun Elevation</label>
-          <span id="val-sun" class="mono-val tabular-nums">14°</span>
-        </div>
-        <input id="slider-sun" type="range" min="5" max="85" step="1" value="14" />
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Camera Presets</label>
-        <div class="preset-grid">
-          <button class="btn btn-secondary btn-sm" data-cam="iso" type="button">Isometric</button>
-          <button class="btn btn-secondary btn-sm" data-cam="front" type="button">Front Plaza</button>
-          <button class="btn btn-secondary btn-sm" data-cam="top" type="button">Aerial</button>
-          <button class="btn btn-secondary btn-sm" data-cam="detail" type="button">Detail</button>
-        </div>
-      </div>
-
-      <div class="control-group toggle-row">
-        <label class="control-label" for="toggle-rotate">Auto-Orbit</label>
-        <input id="toggle-rotate" type="checkbox" />
       </div>
 
       <div class="inspector-footer">

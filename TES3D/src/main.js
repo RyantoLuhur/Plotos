@@ -16,6 +16,7 @@ import { createWorkspaceVFX } from './workspace-vfx.js';
 import { createMap } from './map.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
+import { applyPlotosLogos } from './plotos-logo.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -24,16 +25,9 @@ const loadingProgress = document.getElementById('loading-progress');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
 const modeButtons = document.querySelectorAll('.mode-btn');
-const timeSlider = document.getElementById('slider-time');
-const timeVal = document.getElementById('val-time');
 const shaderButtons = document.querySelectorAll('.shader-btn');
-const intensitySlider = document.getElementById('slider-intensity');
-const intensityVal = document.getElementById('val-intensity');
-const sunSlider = document.getElementById('slider-sun');
-const sunVal = document.getElementById('val-sun');
 const camButtons = document.querySelectorAll('[data-cam]');
 const resetCamBtn = document.getElementById('btn-reset-cam');
-const autoRotateToggle = document.getElementById('toggle-rotate');
 const controlsHint = document.getElementById('controls-hint');
 const fpsCrosshair = document.getElementById('fps-crosshair');
 const screenHint = document.getElementById('screen-hint');
@@ -799,7 +793,7 @@ const blueprintMaterial = new THREE.ShaderMaterial({
   `,
 });
 
-updateSunPosition(Number(sunSlider.value));
+updateSunPosition(20);
 
 // --- Load GLB Model ---
 let pavilionRoot = null;
@@ -1338,6 +1332,11 @@ Promise.all([
   // stair entrance (+Z) faces the spawn plaza.
   const academyRoot = academyGltf.scene;
   academyRoot.name = 'Workspace';
+  // Drop the GLB's baked entrance staircase (+Z): the north cloud bridge now
+  // lands straight on the platform rim, so the steps would float in the gap.
+  for (const name of ['Stairs_marble', 'Stairs_gold']) {
+    academyRoot.getObjectByName(name)?.removeFromParent();
+  }
   // workspace.glb ships POSITION/TEXCOORD only (trimesh export), so every
   // shaded material would go black without normals. Compute them once here.
   academyRoot.traverse((child) => {
@@ -1406,6 +1405,10 @@ Promise.all([
 
   addSpawnFountain(spawnRoot);
 
+  // Every in-world logo (workspace main screen, hub hologram) uses the exact
+  // same brand mark as the site header.
+  applyPlotosLogos({ workspaceRoot: academyRoot, hubRoot });
+
   // Tag each main building so its whole silhouette is clickable. Hologram
   // screens keep their own website modal, so they are excluded here.
   portalBuildingRoots.academy = academyRoot;
@@ -1451,7 +1454,7 @@ Promise.all([
   // the -Z gate and the explore pavilion on the +X gate, both joined by a
   // cloud bridge so the hub reads as one scattered archipelago.
   const spawnStone = stoneBox(spawnRoot, ['Spawn_Cream_Stone']);
-  const academyStone = stoneBox(academyRoot, ['Cream_Stone']);
+  const academyStone = stoneBox(academyRoot, ['Platform_marble', 'Platform_floor']);
   const exploreStone = stoneBox(exploreRoot, ['IslandSlab_Rim']);
   const spaStone = stoneBox(spaRoot, ['Deck']);
   const hubStone = stoneBox(hubRoot, ['marble']);
@@ -1543,7 +1546,8 @@ Promise.all([
   spawnPoint.copy(characterGroup.position);
 
   setCameraPreset('iso');
-  setTimeOfDay(parseFloat(timeSlider.value));
+  setTimeOfDay(22);
+  updateSunPosition(20);
 
   // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
   // merged chain, with the portal aligned to the academy entrance (+Z).
@@ -1898,23 +1902,12 @@ mapUI = createMap({
   getPlayer: () => characterGroup.position,
 });
 
-// --- Time of Day Slider (06:00 Pagi -> 22:00 Malam) ---
+// --- Time of Day (fixed at 22:00 night) ---
 function setTimeOfDay(hour) {
-  const hh = Math.floor(hour);
-  const mm = Math.round((hour - hh) * 60);
-  const timeStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
-  let label = 'Siang';
-  if (hour < 10) label = 'Pagi';
-  else if (hour >= 16 && hour < 18.5) label = 'Senja';
-  else if (hour >= 18.5) label = 'Malam';
-  timeVal.textContent = `${timeStr} · ${label}`;
-
   // Sun elevation arc (peaks at 12:00 = 75 deg, low at 06:00 & 18:00 = 8 deg)
   const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 12));
   const elev = hour <= 18 ? 8 + Math.sin(dayProgress * Math.PI) * 67 : 12;
   updateSunPosition(elev);
-  sunSlider.value = Math.round(elev);
-  sunVal.textContent = `${Math.round(elev)}°`;
 
   // Pastel keyframes: Dawn (6), Day (12), Sunset (17.5), Moonlit (20+)
   const cZenith = new THREE.Color();
@@ -2007,10 +2000,9 @@ function setTimeOfDay(hour) {
   );
 }
 
-timeSlider.addEventListener('input', (e) => {
-  setTimeOfDay(parseFloat(e.target.value));
-});
-setTimeOfDay(parseFloat(timeSlider.value));
+// Night, with a low 20° sun so the pastel lamps carry the scene.
+setTimeOfDay(22);
+updateSunPosition(20);
 
 // --- Shader Mode Switching ---
 // Each mesh gets its own shader instance that keeps the model's original
@@ -2076,18 +2068,9 @@ shaderButtons.forEach((btn) => {
   });
 });
 
-intensitySlider.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  intensityVal.textContent = val.toFixed(2);
-  fresnelMaterial.uniforms.uIntensity.value = val;
-  blueprintMaterial.uniforms.uIntensity.value = val;
-});
-
-sunSlider.addEventListener('input', (e) => {
-  const deg = parseInt(e.target.value, 10);
-  sunVal.textContent = `${deg}°`;
-  updateSunPosition(deg);
-});
+// Shader intensity is fixed at 0.75 (only the toon look is exposed).
+fresnelMaterial.uniforms.uIntensity.value = 0.75;
+blueprintMaterial.uniforms.uIntensity.value = 0.75;
 
 // --- Camera Presets ---
 function setCameraPreset(preset) {
@@ -2111,11 +2094,6 @@ camButtons.forEach((btn) => {
 });
 
 resetCamBtn.addEventListener('click', () => setCameraPreset('iso'));
-
-autoRotateToggle.addEventListener('change', (e) => {
-  controls.autoRotate = e.target.checked;
-  controls.autoRotateSpeed = 1.2;
-});
 
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
