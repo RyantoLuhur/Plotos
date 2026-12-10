@@ -29,6 +29,11 @@ function spaRouteHtmlFallback(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), spaRouteHtmlFallback()],
+  optimizeDeps: {
+    // The 3D campus lives under public/campus and resolves three through its own
+    // import map. Keep the dependency scanner on the React app entry only.
+    entries: ["index.html"],
+  },
   server: {
     proxy: {
       "/api": { target: "http://127.0.0.1:8000", changeOrigin: true },

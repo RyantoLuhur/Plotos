@@ -15,7 +15,7 @@ const targetDir = resolve(frontendDir, "public", "campus");
 rmSync(targetDir, { recursive: true, force: true });
 mkdirSync(targetDir, { recursive: true });
 
-for (const entry of ["index.html", "src", "assets"]) {
+for (const entry of ["index.html", "src", "assets", "After the Storm.mp3"]) {
   cpSync(resolve(sourceDir, entry), resolve(targetDir, entry), { recursive: true });
 }
 

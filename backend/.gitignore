@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 .env
 *.db
+*.db-shm
+*.db-wal
+backend-run.log
 *.sqlite
 *.sqlite3
 .cache/
