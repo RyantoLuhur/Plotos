@@ -1,8 +1,8 @@
-# TES3D — Plotos 3D Career Academy
+# TES3D — Plotos 3D Workspace
 
 A Three.js scene that blends several floating islands into one explorable
-archipelago: the spawn plaza, career academy, explore pavilion, sky spa, and
-the PLOTOS floating hub. A small pink octopus NPC floats beside the spawn.
+archipelago: the spawn plaza, the Plotos workspace, explore pavilion, sky spa,
+and the PLOTOS floating hub. A small pink octopus NPC floats beside the spawn.
 
 ## Folder layout
 
@@ -15,9 +15,13 @@ TES3D/
 │  ├─ vfx.js             Shared fantasy VFX
 │  ├─ spa-vfx.js         Sky Spa water/steam VFX
 │  ├─ hub-vfx.js         PLOTOS floating hub VFX
+│  ├─ workspace-vfx.js   Workspace motes, rings, proximity + sparkle pools
+│  ├─ map.js             SVG campus minimap + full-screen map
 │  ├─ octopus-npc.js     Floating octopus companion
+│  ├─ npc-dialog.js      Choice-based dialogue overlay (no LLM)
+│  ├─ npc-dialog-data.js Static branching dialogue content
 │  └─ style.css          UI styling
-├─ assets/               All 3D models (.glb)
+├─ assets/               All 3D models (.glb, including workspace.glb)
 └─ docs/
    └─ PRD.md             Product/feature notes
 ```

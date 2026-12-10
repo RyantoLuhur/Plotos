@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Plotos — Futuristic Career Academy (3D)</title>
+  <title>Plotos — Workspace (3D)</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -32,7 +32,7 @@
           <line x1="16" y1="16" x2="26" y2="8" stroke="#3730A3" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span class="wordmark">plotos</span>
-        <span class="badge badge-brand">3D Career Academy</span>
+        <span class="badge badge-brand">3D Workspace</span>
       </div>
 
       <div class="nav-actions">
@@ -40,6 +40,7 @@
           <span class="dot"></span>
           <span id="status-text">Loading GLB…</span>
         </span>
+        <button id="btn-map" class="btn btn-secondary" type="button" aria-keyshortcuts="M">Map</button>
         <button id="btn-reset-cam" class="btn btn-secondary" type="button">Reset View</button>
       </div>
     </div>
@@ -47,13 +48,13 @@
 
   <!-- Main 3D Viewport + Floating Workbench Inspector -->
   <main class="viewport-shell">
-    <div id="canvas-container" aria-label="3D Futuristic Career Academy"></div>
+    <div id="canvas-container" aria-label="3D Plotos Workspace"></div>
 
     <!-- Loading Overlay -->
     <div id="loading-overlay" class="loading-overlay">
       <div class="loading-card">
         <div class="spinner"></div>
-        <p class="loading-title">Loading <code>futuristic_career_academy.glb</code></p>
+        <p class="loading-title">Loading <code>workspace.glb</code></p>
         <p id="loading-progress" class="loading-sub tabular-nums">0%</p>
       </div>
     </div>
@@ -62,7 +63,7 @@
     <aside class="inspector-card" aria-label="Shader &amp; Camera Controls">
       <div class="inspector-header">
         <span class="eyebrow">Architectural Shader Lab · VFX</span>
-        <h1>Futuristic Career Academy</h1>
+        <h1>Plotos Workspace</h1>
         <p class="subtitle">Pastel toon shaders, GPU particles and living sky magic.</p>
       </div>
 
@@ -151,7 +152,7 @@
           <span class="teleport-dot"></span>Spawn Plaza
         </button>
         <button class="teleport-btn" type="button" data-teleport="academy">
-          <span class="teleport-dot"></span>Career Academy
+          <span class="teleport-dot"></span>Workspace
         </button>
         <button class="teleport-btn" type="button" data-teleport="explore">
           <span class="teleport-dot"></span>Explore Pavilion
@@ -178,6 +179,38 @@
     </nav>
     <div id="teleport-flash" class="teleport-flash" aria-hidden="true"></div>
     <span id="teleport-toast" class="teleport-toast" aria-live="polite"></span>
+
+    <!-- Campus map: small panel, "Perbesar peta" opens the big one, R closes -->
+    <section id="map-panel" class="map-panel hidden" aria-label="Campus map" aria-hidden="true">
+      <div class="map-head">
+        <div>
+          <span class="map-title">Plotos Map</span>
+          <span class="map-sub">Campus overview</span>
+        </div>
+        <button id="map-close" class="map-close" type="button" aria-label="Tutup peta">×</button>
+      </div>
+      <div class="map-stage"></div>
+      <div class="map-foot">
+        <button id="map-expand" class="btn btn-secondary btn-sm" type="button">Perbesar peta</button>
+        <span class="map-hint"><kbd>M</kbd> toggle</span>
+      </div>
+    </section>
+
+    <div id="map-overlay" class="map-overlay hidden" aria-hidden="true">
+      <div class="map-modal" role="dialog" aria-modal="true" aria-label="Peta kampus Plotos">
+        <div class="map-head map-head--big">
+          <div>
+            <span class="map-title">Plotos Campus</span>
+            <span class="map-sub">Workspace · Explore · Sky Spa · Hub</span>
+          </div>
+          <button id="map-overlay-close" class="map-close map-close--wide" type="button">
+            Tutup <kbd>R</kbd>
+          </button>
+        </div>
+        <div class="map-stage map-stage--big"></div>
+        <p class="map-hint map-hint--big">Tekan <kbd>R</kbd> untuk menutup peta</p>
+      </div>
+    </div>
 
     <!-- Chat: press Enter to talk, bubbles float above the avatar -->
     <div id="chat-bubble-layer" class="chat-bubble-layer" aria-live="polite"></div>

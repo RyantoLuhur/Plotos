@@ -12,6 +12,8 @@ import { createFantasyVFX } from './vfx.js';
 import { createSpaVFX } from './spa-vfx.js';
 import { createOctopusNPC } from './octopus-npc.js';
 import { createHubVFX } from './hub-vfx.js';
+import { createWorkspaceVFX } from './workspace-vfx.js';
+import { createMap } from './map.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 
@@ -386,6 +388,7 @@ window.addEventListener('keydown', (e) => {
   // Otty's dialogue is open.
   if (isTypingTarget(e.target)) return;
   if (npcDialog && npcDialog.isOpen()) return;
+  if (mapUI && mapUI.isOpen()) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -873,6 +876,8 @@ let spaVFX = null;
 let octopusNPC = null;
 let npcDialog = null;
 let hubVFX = null;
+let workspaceVFX = null;
+let mapUI = null;
 let currentNightFactor = 0;
 
 function toToonMaterial(src) {
@@ -900,6 +905,16 @@ function toToonMaterial(src) {
   } else if (/(Lamp|Lantern)_Glow/i.test(mat.name)) {
     mat.emissive.setHex(0xffd27a);
     mat.emissiveIntensity = 1.8;
+  } else if (/^(glow|screen)$/i.test(mat.name)) {
+    // workspace.glb names its emissive surfaces exactly glow/screen.
+    mat.emissive.setHex(0x9be8ff);
+    mat.emissiveIntensity = 1.35;
+  } else if (/^crystal$/i.test(mat.name)) {
+    mat.emissive.setHex(0x9be8ff);
+    mat.emissiveIntensity = 0.85;
+  } else if (/^lamp$/i.test(mat.name)) {
+    mat.emissive.setHex(0xffd27a);
+    mat.emissiveIntensity = 1.6;
   } else if (/(Screen_Blue|Holo_Screen)/i.test(mat.name)) {
     mat.emissive.setHex(0x9be8ff);
     mat.emissiveIntensity = 1.15;
@@ -941,7 +956,7 @@ function prepareBuilding(root, { passThrough = /cloud/i, castShadow = true } = {
 
     toonMats.forEach((mat) => {
       if (!mat) return;
-      if (/(Gold_Trim|Lamp_Glow|Lantern_Glow|Screen_Blue|Holo_Screen|Star_Ornament|Celestial_Crystal|Crystal_Core|Blue_Glass)/.test(mat.name)) {
+      if (/(Gold_Trim|Lamp_Glow|Lantern_Glow|Screen_Blue|Holo_Screen|Star_Ornament|Celestial_Crystal|Crystal_Core|Blue_Glass|^(?:glow|crystal|lamp|screen)$)/.test(mat.name)) {
         neonMaterials.push({
           mat,
           baseEmissive: mat.emissive.clone(),
@@ -1283,7 +1298,7 @@ function collectScreenMeshes(root, names, portal) {
 
 Promise.all([
   loadGLBAsync('./assets/explore.glb'),
-  loadGLBAsync('./assets/futuristic_career_academy.glb'),
+  loadGLBAsync('./assets/workspace.glb'),
   loadGLBAsync('./assets/spawn_plaza.glb'),
   loadGLBAsync('./assets/pastel_cloud_bridge.glb'),
   loadGLBAsync('./assets/sky_spa_island.glb'),
@@ -1291,7 +1306,7 @@ Promise.all([
 ]).then(([exploreGltf, academyGltf, spawnGltf, bridgeGltf, spaGltf, hubGltf]) => {
   const missing = [];
   if (!exploreGltf?.scene) missing.push('explore.glb');
-  if (!academyGltf?.scene) missing.push('futuristic_career_academy.glb');
+  if (!academyGltf?.scene) missing.push('workspace.glb');
   if (!spawnGltf?.scene) missing.push('spawn_plaza.glb');
   if (!bridgeGltf?.scene) missing.push('pastel_cloud_bridge.glb');
   if (!spaGltf?.scene) missing.push('sky_spa_island.glb');
@@ -1317,12 +1332,20 @@ Promise.all([
   exploreRoot.position.x = EXPLORE_CENTER_X;
   exploreRoot.position.z = 0;
 
-  // --- 2 · Raoul's career academy ------------------------------------
-  // North of the hub, entrance (+Z) facing the spawn plaza.
+  // --- 2 · Plotos workspace (replaces the career academy) -------------
+  // North of the hub. workspace.glb is a toon-ready marble platform with four
+  // project stations, a submission podium, a main screen and a hologram; its
+  // stair entrance (+Z) faces the spawn plaza.
   const academyRoot = academyGltf.scene;
-  academyRoot.name = 'CareerAcademy';
-  removeAcademyEntranceColumn(academyRoot);
-  normalizeBuilding(academyRoot, 22.54, (s) => 1.02 * s);
+  academyRoot.name = 'Workspace';
+  // workspace.glb ships POSITION/TEXCOORD only (trimesh export), so every
+  // shaded material would go black without normals. Compute them once here.
+  academyRoot.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    if (!child.geometry.getAttribute('normal')) child.geometry.computeVertexNormals();
+  });
+  // The marble platform floor is 17.8 units across and its top sits at y=0.04.
+  normalizeBuilding(academyRoot, 17.8, (s) => 0.04 * s);
   academyRoot.position.x = 0;
   academyRoot.position.z = ACADEMY_CENTER_Z;
 
@@ -1409,6 +1432,20 @@ Promise.all([
 
   pavilionRoot.updateMatrixWorld(true);
 
+  // Lightweight magical layer over the workspace: 22 ambient motes, proximity
+  // glows/indicators, ground rings, pooled sparkle bursts and activation rings.
+  if (workspaceVFX) {
+    workspaceVFX.dispose();
+    workspaceVFX = null;
+  }
+  workspaceVFX = createWorkspaceVFX({
+    scene,
+    camera,
+    root: academyRoot,
+    groundY: DECK_Y,
+    getPlayer: () => characterGroup.position,
+  });
+
   // --- Bridges across the spawn plaza's cardinal gates -----------------
   // The plaza has bridge-ready openings at ±Z and ±X. Put the academy on
   // the -Z gate and the explore pavilion on the +X gate, both joined by a
@@ -1462,9 +1499,8 @@ Promise.all([
   // Explore pavilion: reuse its built-in front display.
   collectScreenMeshes(exploreRoot, ['Screens', 'FrontScreen_Wall', 'FrontScreen_Panels_Blue'], 'explore');
 
-  // Academy: its built-in holographic briefcase screen is the natural click
-  // target, so the modal matches the screen the visitor actually sees.
-  collectScreenMeshes(academyRoot, ['Holo_Screen'], 'academy');
+  // Workspace: its main display is the natural interaction target.
+  collectScreenMeshes(academyRoot, ['MainScreen_glow'], 'academy');
 
   // PLOTOS floating hub: its 'holo' screen opens the same fantasy modal.
   collectScreenMeshes(hubRoot, ['holo'], 'hub');
@@ -1587,6 +1623,7 @@ Promise.all([
     window.__TES3D_SPA_VFX__ = spaVFX;
     window.__TES3D_OCTO__ = octopusNPC;
     window.__TES3D_HUB_VFX__ = hubVFX;
+    window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
   }
 
   loadingOverlay.classList.add('hidden');
@@ -1729,7 +1766,7 @@ modeButtons.forEach((btn) => {
 // --- Teleport: click a place name to jump the avatar there ---
 const TELEPORT_SPOTS = {
   spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z + 3.0, look: 'academy' },
-  academy: { name: 'Career Academy', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
+  academy: { name: 'Workspace', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
   explore: { name: 'Explore Pavilion', x: EXPLORE_CENTER_X - 1.6, z: 0, look: 'explore' },
   spa: { name: 'Sky Spa', x: SPA_CENTER_X + 5.2, z: 0, look: 'spa' },
   hub: { name: 'Plotos Hub', x: 0, z: HUB_CENTER_Z - 4.0, look: 'hub' },
@@ -1829,6 +1866,36 @@ function teleportTo(key) {
 
 teleportButtons.forEach((btn) => {
   btn.addEventListener('click', () => teleportTo(btn.dataset.teleport));
+});
+
+// Gentle activation ring the first time the avatar walks/jumps into an area.
+let activeArea = null;
+function updateAreaActivation() {
+  if (!workspaceVFX) return;
+  const p = characterGroup.position;
+  let next = null;
+  for (const [key, spot] of Object.entries(TELEPORT_SPOTS)) {
+    if (key.startsWith('bridge')) continue;
+    if (Math.hypot(p.x - spot.x, p.z - spot.z) <= 5.5) {
+      next = key;
+      break;
+    }
+  }
+  if (!next || next === activeArea) return;
+  activeArea = next;
+  workspaceVFX.activate({ x: p.x, z: p.z });
+}
+
+// --- Campus map: minimap panel + full-screen map, closed with R ---------
+mapUI = createMap({
+  spots: [
+    { key: 'academy', label: 'Workspace', x: 0, z: ACADEMY_CENTER_Z, kind: 'workspace' },
+    { key: 'explore', label: 'Explore', x: EXPLORE_CENTER_X, z: 0, kind: 'island' },
+    { key: 'spa', label: 'Sky Spa', x: SPA_CENTER_X, z: 0, kind: 'island' },
+    { key: 'hub', label: 'Plotos Hub', x: 0, z: HUB_CENTER_Z, kind: 'island' },
+    { key: 'spawn', label: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, kind: 'spawn' },
+  ],
+  getPlayer: () => characterGroup.position,
 });
 
 // --- Time of Day Slider (06:00 Pagi -> 22:00 Malam) ---
@@ -2282,6 +2349,9 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     camera,
     renderer,
     controls,
+    composer,
+    bloomPass,
+    gradePass,
     characterGroup,
     charRig,
     poseBone,
@@ -2333,7 +2403,7 @@ const modalFrame = createModalFrame({
    ------------------------------------------------------------------------- */
 const PORTAL_INFO = {
   academy: {
-    label: 'Career Academy',
+    label: 'Workspace',
     route: '/account',
     copy: 'Open your workspace: saved roles, assessment progress, and the next useful step in one place.',
   },
@@ -2375,7 +2445,7 @@ portalOverlay.innerHTML = `
       <span aria-hidden="true">&times;</span>
     </button>
     <span class="portal-kicker">PLOTOS CAMPUS PORTAL</span>
-    <h2 id="portal-title">Career Academy</h2>
+    <h2 id="portal-title">Workspace</h2>
     <p id="portal-copy"></p>
     <div class="portal-meta">
       <span>Destination</span>
@@ -2632,7 +2702,8 @@ function updateScreenHint() {
   // Works in every explore mode so the prompt follows the avatar on foot.
   const modalOpen =
     !!document.querySelector('.modal-overlay.is-open') ||
-    !!(npcDialog && npcDialog.isOpen());
+    !!(npcDialog && npcDialog.isOpen()) ||
+    !!(mapUI && mapUI.isOpen());
   const screenDist = distanceToNearestScreen();
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
 
@@ -2678,8 +2749,11 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
   if (npcDialog && npcDialog.isOpen()) return;
+  if (mapUI && mapUI.isOpen()) return;
   if (!hintMode) return;
   e.preventDefault();
+  const avatar = characterGroup.position;
+  workspaceVFX?.burst({ x: avatar.x, y: avatar.y + 0.8, z: avatar.z });
   if (hintMode === 'screen') modalFrame.open(pageForPortal(nearestScreenPortal));
   else requestPortal(hintMode);
 });
@@ -2718,7 +2792,7 @@ function updateNpcHint() {
   const dist = dialogOpen ? Infinity : distanceToNpc();
   nearNpc = dist <= NPC_INTERACT_RADIUS;
 
-  const shouldShow = nearNpc && !modalOpen && !dialogOpen;
+  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(mapUI && mapUI.isOpen());
   if (shouldShow === npcHintVisible) return;
   npcHintVisible = shouldShow;
 
@@ -2740,6 +2814,8 @@ function openNpcDialog() {
   if (document.pointerLockElement) document.exitPointerLock?.();
   npcDialog.open();
   octopusNPC.triggerBounce?.(1.1);
+  const p = octopusNPC.group.position;
+  workspaceVFX?.burst({ x: p.x, y: DECK_Y + 1.4, z: p.z });
 }
 
 window.addEventListener('keydown', (e) => {
@@ -2747,6 +2823,7 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open')) return;
   if (npcDialog && npcDialog.isOpen()) return;
+  if (mapUI && mapUI.isOpen()) return;
   if (!nearNpc) return;
   e.preventDefault();
   openNpcDialog();
@@ -2915,7 +2992,8 @@ function animate() {
   });
 
   const npcTalking = !!(npcDialog && npcDialog.isOpen());
-  if (!npcTalking && (exploreMode === 'fps' || exploreMode === 'top')) {
+  const mapOpen = !!(mapUI && mapUI.isOpen());
+  if (!npcTalking && !mapOpen && (exploreMode === 'fps' || exploreMode === 'top')) {
     updateCharacterMovement(dt);
   }
 
@@ -2941,6 +3019,11 @@ function animate() {
 
   // Lightweight blue/cyan magic around the PLOTOS floating hub.
   if (hubVFX) hubVFX.update(elapsed, dt);
+
+  // Subtle motes, proximity feedback and pooled sparkles for the workspace.
+  if (workspaceVFX) workspaceVFX.update(elapsed, dt);
+  if (workspaceVFX) updateAreaActivation();
+  if (mapUI) mapUI.update();
 
   composer.render();
 }
@@ -2970,6 +3053,14 @@ window.addEventListener('pagehide', () => {
   if (hubVFX) {
     hubVFX.dispose();
     hubVFX = null;
+  }
+  if (workspaceVFX) {
+    workspaceVFX.dispose();
+    workspaceVFX = null;
+  }
+  if (mapUI) {
+    mapUI.dispose();
+    mapUI = null;
   }
   scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();
