@@ -13,6 +13,7 @@ import { createSpaVFX } from './spa-vfx.js';
 import { createOctopusNPC } from './octopus-npc.js';
 import { createHubVFX } from './hub-vfx.js';
 import { createModalFrame } from './modal.js';
+import { createNpcDialog } from './npc-dialog.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -34,6 +35,7 @@ const autoRotateToggle = document.getElementById('toggle-rotate');
 const controlsHint = document.getElementById('controls-hint');
 const fpsCrosshair = document.getElementById('fps-crosshair');
 const screenHint = document.getElementById('screen-hint');
+const npcHint = document.getElementById('npc-hint');
 
 // --- Scene, Camera, Renderer ---
 const scene = new THREE.Scene();
@@ -380,8 +382,10 @@ const GRAVITY = -14.0;
 const JUMP_FORCE = 4.6;
 
 window.addEventListener('keydown', (e) => {
-  // Never let WASD/jump fire while the user is typing in a field.
+  // Never let WASD/jump fire while the user is typing in a field, or while
+  // Otty's dialogue is open.
   if (isTypingTarget(e.target)) return;
+  if (npcDialog && npcDialog.isOpen()) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -867,6 +871,7 @@ const toonMaterialCache = new Map();
 let fantasyVFX = null;
 let spaVFX = null;
 let octopusNPC = null;
+let npcDialog = null;
 let hubVFX = null;
 let currentNightFactor = 0;
 
@@ -1546,6 +1551,20 @@ Promise.all([
     pavilionMeshes.push(octopusNPC.collisionBox);
   }
 
+  // Otty's branching dialogue. Static tree, no LLM: teleport choices call the
+  // same teleportTo() the teleport panel uses.
+  if (npcDialog) {
+    npcDialog.dispose();
+    npcDialog = null;
+  }
+  npcDialog = createNpcDialog({
+    onAction: (action) => {
+      if (action?.type === 'teleport' && action.target) {
+        teleportTo(action.target);
+      }
+    },
+  });
+
   // Living blue/cyan layer for the newly bridged PLOTOS floating hub.
   if (hubVFX) {
     hubVFX.dispose();
@@ -1663,7 +1682,7 @@ function setExploreMode(mode) {
     controls.enabled = true;
     characterGroup.visible = true;
     fpsCrosshair.classList.add('hidden');
-    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan · Approach a screen and press T';
+    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Approach a screen and press T · Press P near Otty to chat';
     setCameraPreset('iso');
   } else if (mode === 'fps') {
     controls.enabled = false;
@@ -1695,7 +1714,7 @@ function setExploreMode(mode) {
       characterGroup.position.z + 5.5
     );
     controls.update();
-    controlsHint.textContent = 'WASD to move · Shift/Q sprint · Space jump · Approach a screen and press T';
+    controlsHint.textContent = 'WASD to move · Shift/Q sprint · Space jump · T for screens · P near Otty to chat';
   }
 }
 
@@ -2611,7 +2630,9 @@ function distanceToNearestPortal() {
 
 function updateScreenHint() {
   // Works in every explore mode so the prompt follows the avatar on foot.
-  const modalOpen = !!document.querySelector('.modal-overlay.is-open');
+  const modalOpen =
+    !!document.querySelector('.modal-overlay.is-open') ||
+    !!(npcDialog && npcDialog.isOpen());
   const screenDist = distanceToNearestScreen();
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
 
@@ -2656,6 +2677,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key !== 't' && e.key !== 'T') return;
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
+  if (npcDialog && npcDialog.isOpen()) return;
   if (!hintMode) return;
   e.preventDefault();
   if (hintMode === 'screen') modalFrame.open(pageForPortal(nearestScreenPortal));
@@ -2671,6 +2693,72 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     portalDistance: () => distanceToNearestPortal().distance,
     open: () => modalFrame.open(),
     openPortal: (key) => requestPortal(key),
+  };
+}
+
+/* ---------------------------------------------------------------------------
+   NPC guide — walk near Otty, a "P" hint appears, press P to open the
+   branching dialogue. The dialogue itself is static (no LLM).
+   --------------------------------------------------------------------------- */
+const NPC_INTERACT_RADIUS = 3.0;
+let npcHintVisible = false;
+let nearNpc = false;
+
+function distanceToNpc() {
+  if (!octopusNPC) return Infinity;
+  const p = octopusNPC.group.position;
+  const dx = p.x - characterGroup.position.x;
+  const dz = p.z - characterGroup.position.z;
+  return Math.hypot(dx, dz);
+}
+
+function updateNpcHint() {
+  const modalOpen = !!document.querySelector('.modal-overlay.is-open');
+  const dialogOpen = !!(npcDialog && npcDialog.isOpen());
+  const dist = dialogOpen ? Infinity : distanceToNpc();
+  nearNpc = dist <= NPC_INTERACT_RADIUS;
+
+  const shouldShow = nearNpc && !modalOpen && !dialogOpen;
+  if (shouldShow === npcHintVisible) return;
+  npcHintVisible = shouldShow;
+
+  if (!npcHint) return;
+  if (shouldShow) {
+    npcHint.classList.remove('hidden');
+    void npcHint.offsetWidth;
+    npcHint.classList.add('is-visible');
+  } else {
+    npcHint.classList.remove('is-visible');
+    window.setTimeout(() => {
+      if (!npcHintVisible) npcHint.classList.add('hidden');
+    }, 240);
+  }
+}
+
+function openNpcDialog() {
+  if (!npcDialog || !octopusNPC) return;
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  npcDialog.open();
+  octopusNPC.triggerBounce?.(1.1);
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'p' && e.key !== 'P') return;
+  if (isTypingTarget(e.target)) return;
+  if (document.querySelector('.modal-overlay.is-open')) return;
+  if (npcDialog && npcDialog.isOpen()) return;
+  if (!nearNpc) return;
+  e.preventDefault();
+  openNpcDialog();
+});
+
+// Expose the NPC helpers for debugging (?debug).
+if (new URLSearchParams(window.location.search).has('debug')) {
+  window.__TES3D_NPC_HINT__ = {
+    get near() { return nearNpc; },
+    distance: distanceToNpc,
+    open: openNpcDialog,
+    dialog: () => npcDialog,
   };
 }
 
@@ -2773,6 +2861,8 @@ window.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   // The embedded website owns Enter while the modal is open.
   if (document.querySelector('.modal-overlay.is-open')) return;
+  // Otty's dialogue owns the keyboard while it is open.
+  if (npcDialog && npcDialog.isOpen()) return;
 
   if (isTypingTarget(e.target)) {
     if (e.target !== chatInput) return;
@@ -2824,12 +2914,14 @@ function animate() {
     f.obj.rotation.y += dt * (i % 2 ? -0.06 : 0.06);
   });
 
-  if (exploreMode === 'fps' || exploreMode === 'top') {
+  const npcTalking = !!(npcDialog && npcDialog.isOpen());
+  if (!npcTalking && (exploreMode === 'fps' || exploreMode === 'top')) {
     updateCharacterMovement(dt);
   }
 
   updateCharacterPresentation(dt);
   updateScreenHint();
+  updateNpcHint();
   updateChatBubbles();
 
   if (charMixer) {
@@ -2870,6 +2962,10 @@ window.addEventListener('pagehide', () => {
   if (octopusNPC) {
     octopusNPC.dispose();
     octopusNPC = null;
+  }
+  if (npcDialog) {
+    npcDialog.dispose();
+    npcDialog = null;
   }
   if (hubVFX) {
     hubVFX.dispose();

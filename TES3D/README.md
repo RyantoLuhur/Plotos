@@ -42,6 +42,7 @@ repository root.
 
 - **Orbit** — drag to orbit, scroll to zoom, right-drag to pan.
 - **First Person / Top WASD** — `W A S D` (or arrow keys) to walk, `Shift` or `Q` to sprint, `Space` to jump.
-- **Screens** — walk up to any holo screen; a **Press T** prompt appears and `T` opens it (no cursor click needed).
+- **Screens** — walk up to any holo screen; a **Press T** prompt appears and `T` opens it (no cursor click needed). Press `R` (or `Esc`) to quit the open screen.
 - **Buildings** — walk to a building entrance; the same **Press T** prompt enters its Plotos route (Academy, Explore, or Hub).
+- **NPC** — walk up to Otty the octopus; a **Press P** prompt appears and `P` opens the branching chat.
 - **Chat** — `Enter` opens the composer, `Enter` again sends.

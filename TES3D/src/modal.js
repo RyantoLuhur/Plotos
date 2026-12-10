@@ -62,6 +62,7 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
             <span class="modal-webapp-dot"></span>
             <span class="modal-webapp-dot"></span>
             <span class="modal-webapp-title">Plotos</span>
+            <span class="modal-quit-hint"><kbd>R</kbd> Quit</span>
           </div>
           <div class="modal-webapp-body">
             <iframe
@@ -502,7 +503,8 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
-    if (e.key === 'Escape') close();
+    // Escape or R quits the screen (opened with the proximity "Press T" prompt).
+    if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') close();
   });
 
   // --- Animation loop ----------------------------------------------------
