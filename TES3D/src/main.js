@@ -1460,7 +1460,7 @@ Promise.all([
   // turn it to face the plaza, and float it ~2.2 m above the deck.
   const SHARE_WALL_X = 7.2;
   const SHARE_WALL_Z = -7.2;
-  const SHARE_WALL_FLOAT = 2.2;
+  const SHARE_WALL_FLOAT = 1.8;
   const shareScene = shareGltf.scene;
   shareScene.name = 'ShareWallMesh';
   // The asset includes two benches of its own; the plaza already has seating
