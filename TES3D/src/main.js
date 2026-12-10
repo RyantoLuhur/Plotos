@@ -13,9 +13,10 @@ import { createSpaVFX } from './spa-vfx.js';
 import { createOctopusNPC } from './octopus-npc.js';
 import { createHubVFX } from './hub-vfx.js';
 import { createWorkspaceVFX } from './workspace-vfx.js';
-import { createMap } from './map.js';
+import { createTeleportMenu } from './teleport-menu.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
+import { createBackgroundMusic } from './audio.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -24,8 +25,7 @@ const loadingProgress = document.getElementById('loading-progress');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
 const modeButtons = document.querySelectorAll('.mode-btn');
-const timeSlider = document.getElementById('slider-time');
-const timeVal = document.getElementById('val-time');
+const timeToggle = document.getElementById('btn-time');
 const shaderButtons = document.querySelectorAll('.shader-btn');
 const intensitySlider = document.getElementById('slider-intensity');
 const intensityVal = document.getElementById('val-intensity');
@@ -38,6 +38,7 @@ const controlsHint = document.getElementById('controls-hint');
 const fpsCrosshair = document.getElementById('fps-crosshair');
 const screenHint = document.getElementById('screen-hint');
 const npcHint = document.getElementById('npc-hint');
+const runHint = document.getElementById('run-hint');
 
 // --- Scene, Camera, Renderer ---
 const scene = new THREE.Scene();
@@ -376,7 +377,7 @@ function applyProceduralCharacterPose(dt, motion) {
 }
 
 // --- Exploration State & WASD + Jump Input ---
-let exploreMode = 'orbit'; // 'orbit' | 'fps' | 'top'
+let exploreMode = 'top'; // 'fps' | 'top'
 const keys = { w: false, a: false, s: false, d: false, shift: false, q: false };
 let velocityY = 0;
 let isGrounded = true;
@@ -388,7 +389,7 @@ window.addEventListener('keydown', (e) => {
   // Otty's dialogue is open.
   if (isTypingTarget(e.target)) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (mapUI && mapUI.isOpen()) return;
+  if (teleportMenu && teleportMenu.isOpen()) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -799,7 +800,7 @@ const blueprintMaterial = new THREE.ShaderMaterial({
   `,
 });
 
-updateSunPosition(Number(sunSlider.value));
+updateSunPosition(14);
 
 // --- Load GLB Model ---
 let pavilionRoot = null;
@@ -877,7 +878,7 @@ let octopusNPC = null;
 let npcDialog = null;
 let hubVFX = null;
 let workspaceVFX = null;
-let mapUI = null;
+let teleportMenu = null;
 let currentNightFactor = 0;
 
 function toToonMaterial(src) {
@@ -1542,8 +1543,8 @@ Promise.all([
   characterGroup.position.set(spawnWorld.x, groundY + 0.01, spawnWorld.z);
   spawnPoint.copy(characterGroup.position);
 
-  setCameraPreset('iso');
-  setTimeOfDay(parseFloat(timeSlider.value));
+  setExploreMode('top');
+  setTimeOfDay(currentHour);
 
   // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
   // merged chain, with the portal aligned to the academy entrance (+Z).
@@ -1627,6 +1628,7 @@ Promise.all([
   }
 
   loadingOverlay.classList.add('hidden');
+  showRunHint();
   statusPill.classList.remove('badge-neutral');
   statusPill.classList.add('badge-positive');
   statusText.textContent = 'Dream VFX Ready';
@@ -1719,7 +1721,7 @@ function setExploreMode(mode) {
     controls.enabled = true;
     characterGroup.visible = true;
     fpsCrosshair.classList.add('hidden');
-    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Approach a screen and press T · Press P near Otty to chat';
+    if (controlsHint) controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Approach a screen and press T · Press P near Otty to chat';
     setCameraPreset('iso');
   } else if (mode === 'fps') {
     controls.enabled = false;
@@ -1735,7 +1737,7 @@ function setExploreMode(mode) {
       characterGroup.position.y + EYE_HEIGHT,
       modelCenter.z
     );
-    controlsHint.textContent = 'Click viewport to look · WASD to walk · Shift/Q to sprint · Esc to unlock';
+    if (controlsHint) controlsHint.textContent = 'Click viewport to look · WASD to walk · Shift/Q to sprint · Esc to unlock';
   } else if (mode === 'top') {
     controls.enabled = true;
     characterGroup.visible = true;
@@ -1751,14 +1753,18 @@ function setExploreMode(mode) {
       characterGroup.position.z + 5.5
     );
     controls.update();
-    controlsHint.textContent = 'WASD to move · Shift/Q sprint · Space jump · T for screens · P near Otty to chat';
+    if (controlsHint) controlsHint.textContent = 'WASD to move · Shift/Q sprint · Space jump · T for screens · P near Otty to chat';
   }
 }
 
 modeButtons.forEach((btn) => {
   btn.addEventListener('click', () => {
-    modeButtons.forEach((b) => b.classList.remove('active'));
+    modeButtons.forEach((b) => {
+      b.classList.remove('active');
+      b.setAttribute('aria-pressed', 'false');
+    });
     btn.classList.add('active');
+    btn.setAttribute('aria-pressed', 'true');
     setExploreMode(btn.dataset.mode);
   });
 });
@@ -1776,7 +1782,6 @@ const TELEPORT_SPOTS = {
   bridgeSouth: { name: 'South Bridge', x: 0, z: 13, look: 'hub' },
 };
 
-const teleportButtons = document.querySelectorAll('.teleport-btn');
 const teleportFlash = document.getElementById('teleport-flash');
 const teleportToast = document.getElementById('teleport-toast');
 let teleportToastTimer = 0;
@@ -1864,10 +1869,6 @@ function teleportTo(key) {
   showTeleportToast(spot.name);
 }
 
-teleportButtons.forEach((btn) => {
-  btn.addEventListener('click', () => teleportTo(btn.dataset.teleport));
-});
-
 // Gentle activation ring the first time the avatar walks/jumps into an area.
 let activeArea = null;
 function updateAreaActivation() {
@@ -1886,20 +1887,43 @@ function updateAreaActivation() {
   workspaceVFX.activate({ x: p.x, z: p.z });
 }
 
-// --- Campus map: minimap panel + full-screen map, closed with R ---------
-mapUI = createMap({
+// --- Teleport: navbar dropdown listing every destination -----------------
+// Replaces the old minimap/fullscreen map. Click "Teleport", pick a place,
+// and the avatar jumps straight there.
+teleportMenu = createTeleportMenu({
   spots: [
-    { key: 'academy', label: 'Workspace', x: 0, z: ACADEMY_CENTER_Z, kind: 'workspace' },
-    { key: 'explore', label: 'Explore', x: EXPLORE_CENTER_X, z: 0, kind: 'island' },
-    { key: 'spa', label: 'Sky Spa', x: SPA_CENTER_X, z: 0, kind: 'island' },
-    { key: 'hub', label: 'Plotos Hub', x: 0, z: HUB_CENTER_Z, kind: 'island' },
-    { key: 'spawn', label: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, kind: 'spawn' },
+    { key: 'academy', label: 'Workspace' },
+    { key: 'explore', label: 'Explore Pavilion' },
+    { key: 'spa', label: 'Sky Spa' },
+    { key: 'hub', label: 'Plotos Hub' },
+    { key: 'spawn', label: 'Spawn Plaza' },
+    { key: 'bridgeNorth', label: 'North Bridge' },
+    { key: 'bridgeEast', label: 'East Bridge' },
+    { key: 'bridgeWest', label: 'West Bridge' },
+    { key: 'bridgeSouth', label: 'South Bridge' },
   ],
-  getPlayer: () => characterGroup.position,
+  teleport: teleportTo,
 });
 
-// --- Time of Day Slider (06:00 Pagi -> 22:00 Malam) ---
+// --- Time of Day (sun/moon toggle: Pagi <-> Malam) ---
+const DAY_HOUR = 10.5;
+const NIGHT_HOUR = 20;
+let currentHour = DAY_HOUR;
+let isDayTime = true;
+
+function applyTimeToggleState(hour, timeStr, label) {
+  const night = hour >= 18.5;
+  isDayTime = !night;
+  if (!timeToggle) return;
+  timeToggle.classList.toggle('is-night', night);
+  timeToggle.setAttribute('aria-pressed', night ? 'true' : 'false');
+  const msg = `${timeStr} · ${label} — switch to ${night ? 'day' : 'night'} mode`;
+  timeToggle.setAttribute('aria-label', msg);
+  timeToggle.title = msg;
+}
+
 function setTimeOfDay(hour) {
+  currentHour = hour;
   const hh = Math.floor(hour);
   const mm = Math.round((hour - hh) * 60);
   const timeStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
@@ -1907,14 +1931,14 @@ function setTimeOfDay(hour) {
   if (hour < 10) label = 'Pagi';
   else if (hour >= 16 && hour < 18.5) label = 'Senja';
   else if (hour >= 18.5) label = 'Malam';
-  timeVal.textContent = `${timeStr} · ${label}`;
+  applyTimeToggleState(hour, timeStr, label);
 
   // Sun elevation arc (peaks at 12:00 = 75 deg, low at 06:00 & 18:00 = 8 deg)
   const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 12));
   const elev = hour <= 18 ? 8 + Math.sin(dayProgress * Math.PI) * 67 : 12;
   updateSunPosition(elev);
-  sunSlider.value = Math.round(elev);
-  sunVal.textContent = `${Math.round(elev)}°`;
+  if (sunSlider) sunSlider.value = Math.round(elev);
+  if (sunVal) sunVal.textContent = `${Math.round(elev)}°`;
 
   // Pastel keyframes: Dawn (6), Day (12), Sunset (17.5), Moonlit (20+)
   const cZenith = new THREE.Color();
@@ -2007,10 +2031,14 @@ function setTimeOfDay(hour) {
   );
 }
 
-timeSlider.addEventListener('input', (e) => {
-  setTimeOfDay(parseFloat(e.target.value));
-});
-setTimeOfDay(parseFloat(timeSlider.value));
+function toggleTimeOfDay() {
+  setTimeOfDay(isDayTime ? NIGHT_HOUR : DAY_HOUR);
+}
+
+if (timeToggle) {
+  timeToggle.addEventListener('click', toggleTimeOfDay);
+}
+setTimeOfDay(currentHour);
 
 // --- Shader Mode Switching ---
 // Each mesh gets its own shader instance that keeps the model's original
@@ -2076,18 +2104,22 @@ shaderButtons.forEach((btn) => {
   });
 });
 
-intensitySlider.addEventListener('input', (e) => {
-  const val = parseFloat(e.target.value);
-  intensityVal.textContent = val.toFixed(2);
-  fresnelMaterial.uniforms.uIntensity.value = val;
-  blueprintMaterial.uniforms.uIntensity.value = val;
-});
+if (intensitySlider) {
+  intensitySlider.addEventListener('input', (e) => {
+    const val = parseFloat(e.target.value);
+    if (intensityVal) intensityVal.textContent = val.toFixed(2);
+    fresnelMaterial.uniforms.uIntensity.value = val;
+    blueprintMaterial.uniforms.uIntensity.value = val;
+  });
+}
 
-sunSlider.addEventListener('input', (e) => {
-  const deg = parseInt(e.target.value, 10);
-  sunVal.textContent = `${deg}°`;
-  updateSunPosition(deg);
-});
+if (sunSlider) {
+  sunSlider.addEventListener('input', (e) => {
+    const deg = parseInt(e.target.value, 10);
+    if (sunVal) sunVal.textContent = `${deg}°`;
+    updateSunPosition(deg);
+  });
+}
 
 // --- Camera Presets ---
 function setCameraPreset(preset) {
@@ -2112,10 +2144,12 @@ camButtons.forEach((btn) => {
 
 resetCamBtn.addEventListener('click', () => setCameraPreset('iso'));
 
-autoRotateToggle.addEventListener('change', (e) => {
-  controls.autoRotate = e.target.checked;
-  controls.autoRotateSpeed = 1.2;
-});
+if (autoRotateToggle) {
+  autoRotateToggle.addEventListener('change', (e) => {
+    controls.autoRotate = e.target.checked;
+    controls.autoRotateSpeed = 1.2;
+  });
+}
 
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
@@ -2703,7 +2737,7 @@ function updateScreenHint() {
   const modalOpen =
     !!document.querySelector('.modal-overlay.is-open') ||
     !!(npcDialog && npcDialog.isOpen()) ||
-    !!(mapUI && mapUI.isOpen());
+    !!(teleportMenu && teleportMenu.isOpen());
   const screenDist = distanceToNearestScreen();
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
 
@@ -2749,7 +2783,7 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (mapUI && mapUI.isOpen()) return;
+  if (teleportMenu && teleportMenu.isOpen()) return;
   if (!hintMode) return;
   e.preventDefault();
   const avatar = characterGroup.position;
@@ -2786,13 +2820,32 @@ function distanceToNpc() {
   return Math.hypot(dx, dz);
 }
 
+// Spawn tutorial: show the run hint, then let it fade away on its own.
+let runHintTimer = 0;
+let runHintHideTimer = 0;
+
+function showRunHint() {
+  if (!runHint) return;
+  window.clearTimeout(runHintTimer);
+  window.clearTimeout(runHintHideTimer);
+  runHint.classList.remove('hidden');
+  void runHint.offsetWidth;
+  runHint.classList.add('is-visible');
+  runHintTimer = window.setTimeout(() => {
+    runHint.classList.remove('is-visible');
+    runHintHideTimer = window.setTimeout(() => {
+      runHint.classList.add('hidden');
+    }, 1700);
+  }, 6000);
+}
+
 function updateNpcHint() {
   const modalOpen = !!document.querySelector('.modal-overlay.is-open');
   const dialogOpen = !!(npcDialog && npcDialog.isOpen());
   const dist = dialogOpen ? Infinity : distanceToNpc();
   nearNpc = dist <= NPC_INTERACT_RADIUS;
 
-  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(mapUI && mapUI.isOpen());
+  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(teleportMenu && teleportMenu.isOpen());
   if (shouldShow === npcHintVisible) return;
   npcHintVisible = shouldShow;
 
@@ -2823,7 +2876,7 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open')) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (mapUI && mapUI.isOpen()) return;
+  if (teleportMenu && teleportMenu.isOpen()) return;
   if (!nearNpc) return;
   e.preventDefault();
   openNpcDialog();
@@ -2992,8 +3045,8 @@ function animate() {
   });
 
   const npcTalking = !!(npcDialog && npcDialog.isOpen());
-  const mapOpen = !!(mapUI && mapUI.isOpen());
-  if (!npcTalking && !mapOpen && (exploreMode === 'fps' || exploreMode === 'top')) {
+  const menuOpen = !!(teleportMenu && teleportMenu.isOpen());
+  if (!npcTalking && !menuOpen && (exploreMode === 'fps' || exploreMode === 'top')) {
     updateCharacterMovement(dt);
   }
 
@@ -3023,17 +3076,20 @@ function animate() {
   // Subtle motes, proximity feedback and pooled sparkles for the workspace.
   if (workspaceVFX) workspaceVFX.update(elapsed, dt);
   if (workspaceVFX) updateAreaActivation();
-  if (mapUI) mapUI.update();
 
   composer.render();
 }
 animate();
+
+// Background music — "After the Storm" (looped, toggleable from the navbar).
+const bgMusic = createBackgroundMusic();
 
 // --- Resource cleanup ---
 // Prevents GPU memory leaks when the viewer is torn down / navigated away.
 window.addEventListener('pagehide', () => {
   renderLoopActive = false;
   modalFrame.dispose();
+  bgMusic.dispose();
   if (fantasyVFX) {
     fantasyVFX.dispose();
     fantasyVFX = null;
@@ -3058,9 +3114,9 @@ window.addEventListener('pagehide', () => {
     workspaceVFX.dispose();
     workspaceVFX = null;
   }
-  if (mapUI) {
-    mapUI.dispose();
-    mapUI = null;
+  if (teleportMenu) {
+    teleportMenu.dispose();
+    teleportMenu = null;
   }
   scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();

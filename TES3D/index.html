@@ -40,7 +40,17 @@
           <span class="dot"></span>
           <span id="status-text">Loading GLB…</span>
         </span>
-        <button id="btn-map" class="btn btn-secondary" type="button" aria-keyshortcuts="M">Map</button>
+        <div class="teleport-menu">
+          <button id="btn-teleport" class="btn btn-secondary" type="button" aria-haspopup="listbox" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
+              <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+              <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
+            </svg>
+            Teleport
+          </button>
+          <ul id="teleport-menu-list" class="teleport-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+        </div>
         <button id="btn-reset-cam" class="btn btn-secondary" type="button">Reset View</button>
       </div>
     </div>
@@ -59,76 +69,6 @@
       </div>
     </div>
 
-    <!-- Floating Inspector Panel (Plotos Card Style) -->
-    <aside class="inspector-card" aria-label="Shader &amp; Camera Controls">
-      <div class="inspector-header">
-        <span class="eyebrow">Architectural Shader Lab · VFX</span>
-        <h1>Plotos Workspace</h1>
-        <p class="subtitle">Pastel toon shaders, GPU particles and living sky magic.</p>
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Explore Mode</label>
-        <div class="segmented-control" role="group" aria-label="Explore Mode">
-          <button class="seg-btn mode-btn active" data-mode="orbit" type="button">Orbit</button>
-          <button class="seg-btn mode-btn" data-mode="fps" type="button">First Person</button>
-          <button class="seg-btn mode-btn" data-mode="top" type="button">Top WASD</button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-time">Time of Day</label>
-          <span id="val-time" class="mono-val tabular-nums">10:30 · Pagi</span>
-        </div>
-        <input id="slider-time" type="range" min="6" max="22" step="0.25" value="10.5" />
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Shader Mode</label>
-        <div class="segmented-control" role="group" aria-label="Shader Mode">
-          <button class="seg-btn shader-btn active" data-shader="pbr" type="button">Toon Dream</button>
-          <button class="seg-btn shader-btn" data-shader="fresnel" type="button">Pastel Glow</button>
-          <button class="seg-btn shader-btn" data-shader="blueprint" type="button">Blueprint</button>
-        </div>
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-intensity">Shader Intensity</label>
-          <span id="val-intensity" class="mono-val tabular-nums">0.75</span>
-        </div>
-        <input id="slider-intensity" type="range" min="0" max="1.5" step="0.05" value="0.75" />
-      </div>
-
-      <div class="control-group">
-        <div class="control-row">
-          <label class="control-label" for="slider-sun">Sun Elevation</label>
-          <span id="val-sun" class="mono-val tabular-nums">14°</span>
-        </div>
-        <input id="slider-sun" type="range" min="5" max="85" step="1" value="14" />
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Camera Presets</label>
-        <div class="preset-grid">
-          <button class="btn btn-secondary btn-sm" data-cam="iso" type="button">Isometric</button>
-          <button class="btn btn-secondary btn-sm" data-cam="front" type="button">Front Plaza</button>
-          <button class="btn btn-secondary btn-sm" data-cam="top" type="button">Aerial</button>
-          <button class="btn btn-secondary btn-sm" data-cam="detail" type="button">Detail</button>
-        </div>
-      </div>
-
-      <div class="control-group toggle-row">
-        <label class="control-label" for="toggle-rotate">Auto-Orbit</label>
-        <input id="toggle-rotate" type="checkbox" />
-      </div>
-
-      <div class="inspector-footer">
-        <span id="controls-hint" class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</span>
-      </div>
-    </aside>
-
     <!-- First Person Crosshair -->
     <div id="fps-crosshair" class="fps-crosshair hidden" aria-hidden="true"></div>
 
@@ -144,72 +84,58 @@
       <span class="screen-hint-text">Talk to Otty</span>
     </div>
 
-    <!-- Teleport: click a place name to jump there instantly -->
-    <nav class="teleport-panel" aria-label="Teleport">
-      <span class="teleport-title">Teleport</span>
-      <div class="teleport-list">
-        <button class="teleport-btn" type="button" data-teleport="spawn">
-          <span class="teleport-dot"></span>Spawn Plaza
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="academy">
-          <span class="teleport-dot"></span>Workspace
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="explore">
-          <span class="teleport-dot"></span>Explore Pavilion
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="spa">
-          <span class="teleport-dot"></span>Sky Spa
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="hub">
-          <span class="teleport-dot"></span>Plotos Hub
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="bridgeNorth">
-          <span class="teleport-dot"></span>North Bridge
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="bridgeEast">
-          <span class="teleport-dot"></span>East Bridge
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="bridgeWest">
-          <span class="teleport-dot"></span>West Bridge
-        </button>
-        <button class="teleport-btn" type="button" data-teleport="bridgeSouth">
-          <span class="teleport-dot"></span>South Bridge
-        </button>
-      </div>
-    </nav>
+    <!-- Spawn tutorial hint: fades away on its own and is never clickable -->
+    <div id="run-hint" class="screen-hint screen-hint--run hidden" aria-live="polite">
+      <span class="screen-hint-text run-hint-text">Press <span class="run-key">Q</span> / <span class="run-key">Shift</span> to run</span>
+    </div>
+
+    <!-- Teleport moved into the map: click an area block to jump there -->
     <div id="teleport-flash" class="teleport-flash" aria-hidden="true"></div>
     <span id="teleport-toast" class="teleport-toast" aria-live="polite"></span>
 
-    <!-- Campus map: small panel, "Perbesar peta" opens the big one, R closes -->
-    <section id="map-panel" class="map-panel hidden" aria-label="Campus map" aria-hidden="true">
-      <div class="map-head">
-        <div>
-          <span class="map-title">Plotos Map</span>
-          <span class="map-sub">Campus overview</span>
-        </div>
-        <button id="map-close" class="map-close" type="button" aria-label="Tutup peta">×</button>
-      </div>
-      <div class="map-stage"></div>
-      <div class="map-foot">
-        <button id="map-expand" class="btn btn-secondary btn-sm" type="button">Perbesar peta</button>
-        <span class="map-hint"><kbd>M</kbd> toggle</span>
-      </div>
-    </section>
+    <!-- Small music mute toggle, tucked just under the navbar -->
+    <button id="btn-mute" class="btn-mute" type="button" aria-pressed="false" aria-label="Mute music" title="Mute music">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M4 9h3.2L12 4.6v14.8L7.2 15H4z" fill="currentColor" />
+        <path class="mute-wave" d="M15 8.6a4.2 4.2 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <path class="mute-wave" d="M17.7 6a7.6 7.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <line class="mute-slash" x1="4.5" y1="19.5" x2="19.5" y2="4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+    </button>
 
-    <div id="map-overlay" class="map-overlay hidden" aria-hidden="true">
-      <div class="map-modal" role="dialog" aria-modal="true" aria-label="Peta kampus Plotos">
-        <div class="map-head map-head--big">
-          <div>
-            <span class="map-title">Plotos Campus</span>
-            <span class="map-sub">Workspace · Explore · Sky Spa · Hub</span>
-          </div>
-          <button id="map-overlay-close" class="map-close map-close--wide" type="button">
-            Tutup <kbd>R</kbd>
-          </button>
-        </div>
-        <div class="map-stage map-stage--big"></div>
-        <p class="map-hint map-hint--big">Tekan <kbd>R</kbd> untuk menutup peta</p>
-      </div>
+    <!-- Time of day: sun/moon toggle beside the volume button -->
+    <button id="btn-time" class="time-toggle" type="button" aria-pressed="false" aria-label="Switch to night mode" title="Switch to night mode">
+      <svg class="time-icon time-icon--sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+        <g stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <line x1="12" y1="2.6" x2="12" y2="5" />
+          <line x1="12" y1="19" x2="12" y2="21.4" />
+          <line x1="2.6" y1="12" x2="5" y2="12" />
+          <line x1="19" y1="12" x2="21.4" y2="12" />
+          <line x1="5.4" y1="5.4" x2="7" y2="7" />
+          <line x1="17" y1="17" x2="18.6" y2="18.6" />
+          <line x1="5.4" y1="18.6" x2="7" y2="17" />
+          <line x1="17" y1="7" x2="18.6" y2="5.4" />
+        </g>
+      </svg>
+      <svg class="time-icon time-icon--moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.4 14.6A8.4 8.4 0 0 1 9.4 3.6a8.4 8.4 0 1 0 11 11z" fill="currentColor" />
+      </svg>
+    </button>
+
+    <!-- Point of view: icon buttons at the top-right, aligned with the left icon row -->
+    <div class="pov-dock" role="group" aria-label="Point of view">
+      <button class="pov-btn mode-btn" data-mode="fps" type="button" aria-label="First person view" aria-pressed="false" title="First Person">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <circle cx="12" cy="12" r="3.1" fill="currentColor" />
+        </svg>
+      </button>
+      <button class="pov-btn mode-btn active" data-mode="top" type="button" aria-label="Top-down view" aria-pressed="true" title="Top WASD">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2.4 15 5.4h-2V10h4.6V7.9l3 3-3 3V12H13v4.6h2.1l-3 3-3-3H11V12H6.4v1.9l-3-3 3-3V10H11V5.4H8.9z" fill="currentColor" />
+        </svg>
+      </button>
     </div>
 
     <!-- Chat: press Enter to talk, bubbles float above the avatar -->
