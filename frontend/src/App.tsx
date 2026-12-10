@@ -287,7 +287,7 @@ export function App() {
   };
 
   const handlePortalEnter = (portal: PortalKey) => {
-    if (portal === "academy") {
+    if (portal === "hub") {
       navigateToPath(deriveAcademyResumePath());
       return;
     }

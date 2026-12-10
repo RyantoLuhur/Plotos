@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   PORTALS,
   PORTAL_KEYS,
@@ -31,11 +31,6 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
   const readyRef = useRef(false);
 
   const activeDefinition = activePortal ? PORTALS[activePortal] : null;
-
-  const statusLine = useMemo(() => {
-    if (!resume.lastStep) return "New visitor · the Academy starts at Step 1";
-    return `${resume.resumeLabel} reached · Academy will resume there`;
-  }, [resume]);
 
   const sendToWorld = (message: Record<string, unknown>) => {
     const target = iframeRef.current?.contentWindow;
@@ -153,32 +148,6 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
         onError={() => setFailed(true)}
       />
 
-      <header className="world-hud">
-        <button type="button" className="world-back" onClick={onExit}>
-          <span aria-hidden="true">←</span> Plotos website
-        </button>
-        <div className="world-hud-copy">
-          <strong>Plotos 3D Campus</strong>
-          <span>{statusLine}</span>
-        </div>
-        <div className="world-hud-actions">
-          <span className={`world-status ${ready ? "is-ready" : failed ? "is-failed" : ""}`}>
-            <span className="world-status-dot" aria-hidden="true" />
-            {ready ? "World online" : failed ? "World slow" : "Loading world"}
-          </span>
-          <button
-            type="button"
-            className="world-ghost"
-            onClick={() => {
-              setWorldKey((value) => value + 1);
-              setActivePortal(null);
-            }}
-          >
-            Reload
-          </button>
-        </div>
-      </header>
-
       {!ready && !failed && (
         <div className="world-loading" role="status" aria-live="polite">
           <span className="world-spinner" aria-hidden="true" />
@@ -206,19 +175,6 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
           </div>
         </div>
       )}
-
-      <nav className="world-dock" aria-label="Campus buildings">
-        <span className="world-dock-title">Enter a building</span>
-        {PORTAL_KEYS.map((key) => (
-          <button key={key} type="button" className="world-dock-button" onClick={() => openPortal(key)}>
-            <span className="world-dock-dot" style={{ background: PORTALS[key].accent }} aria-hidden="true" />
-            <span>
-              <strong>{PORTALS[key].label}</strong>
-              <small>{key === "academy" ? resume.resumeLabel : PORTALS[key].shortLabel}</small>
-            </span>
-          </button>
-        ))}
-      </nav>
 
       {activeDefinition && (
         <div className="world-modal-layer" onMouseDown={() => setActivePortal(null)}>
@@ -252,7 +208,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
               </div>
               <div>
                 <dt>Your progress</dt>
-                <dd>{activeDefinition.key === "academy" ? resume.resumeLabel : "Workspace data stays in sync"}</dd>
+                <dd>{activeDefinition.key === "hub" ? resume.resumeLabel : "Workspace data stays in sync"}</dd>
               </div>
             </dl>
 

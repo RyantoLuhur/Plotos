@@ -61,41 +61,15 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
             <span class="modal-webapp-dot"></span>
             <span class="modal-webapp-dot"></span>
             <span class="modal-webapp-dot"></span>
-            <span class="modal-webapp-title">Career Academy</span>
+            <span class="modal-webapp-title">Plotos</span>
           </div>
           <div class="modal-webapp-body">
-            <div class="calc" role="application" aria-label="Calculator">
-              <div class="calc-display">
-                <span class="calc-expression"></span>
-                <span class="calc-value">0</span>
-              </div>
-              <div class="calc-keys">
-                <button type="button" class="calc-key calc-key--fn" data-action="clear">C</button>
-                <button type="button" class="calc-key calc-key--fn" data-action="back">⌫</button>
-                <button type="button" class="calc-key calc-key--fn" data-action="percent">%</button>
-                <button type="button" class="calc-key calc-key--op" data-op="/">÷</button>
-
-                <button type="button" class="calc-key" data-digit="7">7</button>
-                <button type="button" class="calc-key" data-digit="8">8</button>
-                <button type="button" class="calc-key" data-digit="9">9</button>
-                <button type="button" class="calc-key calc-key--op" data-op="*">×</button>
-
-                <button type="button" class="calc-key" data-digit="4">4</button>
-                <button type="button" class="calc-key" data-digit="5">5</button>
-                <button type="button" class="calc-key" data-digit="6">6</button>
-                <button type="button" class="calc-key calc-key--op" data-op="-">−</button>
-
-                <button type="button" class="calc-key" data-digit="1">1</button>
-                <button type="button" class="calc-key" data-digit="2">2</button>
-                <button type="button" class="calc-key" data-digit="3">3</button>
-                <button type="button" class="calc-key calc-key--op" data-op="+">+</button>
-
-                <button type="button" class="calc-key calc-key--fn" data-action="negate">±</button>
-                <button type="button" class="calc-key" data-digit="0">0</button>
-                <button type="button" class="calc-key" data-action="dot">.</button>
-                <button type="button" class="calc-key calc-key--equals" data-action="equals">=</button>
-              </div>
-            </div>
+            <iframe
+              class="modal-webapp-frame"
+              title="Plotos website"
+              loading="lazy"
+              referrerpolicy="same-origin"
+            ></iframe>
           </div>
         </div>
       </div>
@@ -105,120 +79,26 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   const stage = overlay.querySelector('.modal-stage');
   const canvas = overlay.querySelector('.modal-canvas');
+  const pageFrame = overlay.querySelector('.modal-webapp-frame');
 
-  // --- Simple calculator ------------------------------------------------
-  const calcValueEl = overlay.querySelector('.calc-value');
-  const calcExprEl = overlay.querySelector('.calc-expression');
-  const calcKeys = overlay.querySelector('.calc-keys');
-
-  const calc = { cur: '0', acc: null, op: null, waiting: false, expr: '' };
-
-  const OP_SYMBOL = { '+': '+', '-': '−', '*': '×', '/': '÷' };
-
-  function calcFmt(n) {
-    if (!Number.isFinite(n)) return 'Error';
-    const r = Math.round(n * 1e10) / 1e10;
-    if (Math.abs(r) >= 1e12) return r.toExponential(6);
-    return String(r);
+  // Each building opens its own Plotos page inside the frame. Standalone TES3D
+  // leaves the frame blank rather than loading the 3D page again.
+  function pageSrc(pageUrl) {
+    if (window.parent === window) return 'about:blank';
+    return pageUrl || '/';
   }
 
-  function calcRender() {
-    calcValueEl.textContent = calc.cur;
-    calcExprEl.textContent = calc.expr;
+  function onPageKeyDown(e) {
+    if (e.key === 'Escape') close();
   }
 
-  function calcApply(a, b, op) {
-    if (op === '+') return a + b;
-    if (op === '-') return a - b;
-    if (op === '*') return a * b;
-    if (op === '/') return b === 0 ? NaN : a / b;
-    return b;
-  }
-
-  function calcInputDigit(d) {
-    if (calc.cur === 'Error') calc.cur = '0';
-    if (calc.waiting) {
-      calc.cur = d;
-      calc.waiting = false;
-    } else {
-      const digits = calc.cur.replace(/[-.]/g, '').length;
-      if (digits >= 12) return;
-      calc.cur = calc.cur === '0' ? d : calc.cur + d;
+  pageFrame.addEventListener('load', () => {
+    try {
+      pageFrame.contentWindow?.addEventListener('keydown', onPageKeyDown);
+    } catch {
+      // Cross-origin page: the close button still works.
     }
-  }
-
-  function calcInputDot() {
-    if (calc.waiting) {
-      calc.cur = '0.';
-      calc.waiting = false;
-    } else if (!calc.cur.includes('.')) {
-      calc.cur += '.';
-    }
-  }
-
-  function calcClear() {
-    calc.cur = '0';
-    calc.acc = null;
-    calc.op = null;
-    calc.waiting = false;
-    calc.expr = '';
-  }
-
-  function calcBack() {
-    if (calc.waiting) return;
-    calc.cur = calc.cur.length > 1 ? calc.cur.slice(0, -1) : '0';
-    if (calc.cur === '-' || calc.cur === '') calc.cur = '0';
-  }
-
-  function calcNegate() {
-    if (calc.cur === '0' || calc.cur === 'Error') return;
-    calc.cur = calc.cur.startsWith('-') ? calc.cur.slice(1) : '-' + calc.cur;
-  }
-
-  function calcPercent() {
-    calc.cur = calcFmt(parseFloat(calc.cur) / 100);
-  }
-
-  function calcChooseOp(nextOp) {
-    const input = parseFloat(calc.cur);
-    if (calc.acc === null) {
-      calc.acc = input;
-    } else if (!calc.waiting) {
-      const result = calcApply(calc.acc, input, calc.op);
-      calc.acc = Number.isFinite(result) ? result : calc.acc;
-      calc.cur = calcFmt(calc.acc);
-    }
-    calc.op = nextOp;
-    calc.waiting = true;
-    calc.expr = `${calcFmt(calc.acc)} ${OP_SYMBOL[nextOp]}`;
-  }
-
-  function calcEquals() {
-    if (calc.op === null || calc.acc === null) return;
-    const input = parseFloat(calc.cur);
-    const result = calcApply(calc.acc, input, calc.op);
-    calc.expr = `${calcFmt(calc.acc)} ${OP_SYMBOL[calc.op]} ${calcFmt(input)} =`;
-    calc.cur = calcFmt(result);
-    calc.acc = null;
-    calc.op = null;
-    calc.waiting = true;
-  }
-
-  calcKeys.addEventListener('click', (e) => {
-    const btn = e.target.closest('button');
-    if (!btn) return;
-    if (btn.dataset.digit !== undefined) calcInputDigit(btn.dataset.digit);
-    else if (btn.dataset.op) calcChooseOp(btn.dataset.op);
-    else if (btn.dataset.action === 'clear') calcClear();
-    else if (btn.dataset.action === 'back') calcBack();
-    else if (btn.dataset.action === 'percent') calcPercent();
-    else if (btn.dataset.action === 'negate') calcNegate();
-    else if (btn.dataset.action === 'dot') calcInputDot();
-    else if (btn.dataset.action === 'equals') calcEquals();
-    calcRender();
   });
-
-  calcRender();
 
   // --- Renderer / scene -------------------------------------------------
   const renderer = new THREE.WebGLRenderer({
@@ -578,7 +458,12 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     }
   }
 
-  function open() {
+  function open(pageUrl) {
+    const src = pageSrc(pageUrl);
+    if (pageFrame.dataset.src !== src) {
+      pageFrame.dataset.src = src;
+      pageFrame.src = src;
+    }
     setOpen(true);
   }
 
@@ -617,25 +502,7 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   window.addEventListener('keydown', (e) => {
     if (!isOpen) return;
-    if (e.key === 'Escape') {
-      close();
-      return;
-    }
-    // Calculator keyboard support while the modal is open.
-    if (/^[0-9]$/.test(e.key)) calcInputDigit(e.key);
-    else if (e.key === '.' || e.key === ',') calcInputDot();
-    else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') calcChooseOp(e.key);
-    else if (e.key === 'Enter' || e.key === '=') {
-      e.preventDefault();
-      calcEquals();
-    } else if (e.key === 'Backspace') {
-      calcBack();
-    } else if (e.key === 'Delete' || e.key.toLowerCase() === 'c') {
-      calcClear();
-    } else {
-      return;
-    }
-    calcRender();
+    if (e.key === 'Escape') close();
   });
 
   // --- Animation loop ----------------------------------------------------

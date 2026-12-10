@@ -1264,12 +1264,14 @@ function addBridgeLamps(bridgeRoot, sB) {
 
 // Register an existing GLB screen (e.g. the explore pavilion's front display)
 // as a modal trigger so clicking it opens the modal too.
-function collectScreenMeshes(root, names) {
+function collectScreenMeshes(root, names, portal) {
   for (const name of names) {
     const node = root.getObjectByName(name);
     if (!node) continue;
     node.traverse((c) => {
-      if (c.isMesh) modalScreens.push(c);
+      if (!c.isMesh) return;
+      c.userData.screenPortal = portal;
+      modalScreens.push(c);
     });
   }
 }
@@ -1377,7 +1379,7 @@ Promise.all([
   addSpawnFountain(spawnRoot);
 
   // Tag each main building so its whole silhouette is clickable. Hologram
-  // screens keep their own calculator modal, so they are excluded here.
+  // screens keep their own website modal, so they are excluded here.
   portalBuildingRoots.academy = academyRoot;
   portalBuildingRoots.explore = exploreRoot;
   portalBuildingRoots.hub = hubRoot;
@@ -1453,14 +1455,14 @@ Promise.all([
 
   // --- Hologram screens: the only click targets that open the modal -----
   // Explore pavilion: reuse its built-in front display.
-  collectScreenMeshes(exploreRoot, ['Screens', 'FrontScreen_Wall', 'FrontScreen_Panels_Blue']);
+  collectScreenMeshes(exploreRoot, ['Screens', 'FrontScreen_Wall', 'FrontScreen_Panels_Blue'], 'explore');
 
   // Academy: its built-in holographic briefcase screen is the natural click
   // target, so the modal matches the screen the visitor actually sees.
-  collectScreenMeshes(academyRoot, ['Holo_Screen']);
+  collectScreenMeshes(academyRoot, ['Holo_Screen'], 'academy');
 
   // PLOTOS floating hub: its 'holo' screen opens the same fantasy modal.
-  collectScreenMeshes(hubRoot, ['holo']);
+  collectScreenMeshes(hubRoot, ['holo'], 'hub');
 
   pavilionRoot.updateMatrixWorld(true);
 
@@ -2313,8 +2315,8 @@ const modalFrame = createModalFrame({
 const PORTAL_INFO = {
   academy: {
     label: 'Career Academy',
-    route: '/upload',
-    copy: 'Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.',
+    route: '/account',
+    copy: 'Open your workspace: saved roles, assessment progress, and the next useful step in one place.',
   },
   explore: {
     label: 'Explore Pavilion',
@@ -2323,8 +2325,8 @@ const PORTAL_INFO = {
   },
   hub: {
     label: 'Plotos Hub',
-    route: '/account',
-    copy: 'Open your workspace: saved roles, assessment progress, and the next useful step in one place.',
+    route: '/upload',
+    copy: 'Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.',
   },
 };
 
@@ -2376,7 +2378,7 @@ const portalCloseEl = portalOverlay.querySelector('.portal-close');
 let activePortal = null;
 
 function destinationFor(key) {
-  if (key === 'academy') return worldBridgeState.resumePath || '/upload';
+  if (key === 'hub') return worldBridgeState.resumePath || '/upload';
   return PORTAL_INFO[key]?.route || '/upload';
 }
 
@@ -2386,7 +2388,7 @@ function refreshPortalCopy() {
   portalTitleEl.textContent = info.label;
   portalCopyEl.textContent = info.copy;
   portalRouteEl.textContent = destinationFor(activePortal);
-  if (activePortal === 'academy') {
+  if (activePortal === 'hub') {
     portalEnterEl.innerHTML = `${worldBridgeState.resumeLabel} <span aria-hidden="true">&rarr;</span>`;
   } else {
     portalEnterEl.innerHTML = `Enter ${info.label} <span aria-hidden="true">&rarr;</span>`;
@@ -2459,11 +2461,25 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
   portalPointerDown = { x: event.clientX, y: event.clientY };
 });
 
+// Which real Plotos page each building shows inside the fantasy modal.
+const PORTAL_PAGE = {
+  academy: () => '/account',
+  explore: () => '/explore',
+  hub: () => worldBridgeState.resumePath || '/upload',
+};
+
+function pageForPortal(key) {
+  return (PORTAL_PAGE[key] || (() => '/'))();
+}
+
 function requestPortal(key) {
   if (!PORTAL_INFO[key]) return;
-  // Inside the React app the host owns the dialog; standalone uses ours.
-  if (window.parent !== window) notifyHost('plotos:open-portal', { portal: key });
-  else openPortal(key);
+  // Inside the React app, open the building's real page in the modal.
+  if (window.parent !== window) {
+    modalFrame.open(pageForPortal(key));
+    return;
+  }
+  openPortal(key);
 }
 
 renderer.domElement.addEventListener('click', (event) => {
@@ -2549,7 +2565,10 @@ function refreshScreenAnchors() {
   });
 }
 
+let nearestScreenPortal = null;
+
 function distanceToNearestScreen() {
+  nearestScreenPortal = null;
   if (!modalScreens.length) return Infinity;
   refreshScreenAnchors();
   let best = Infinity;
@@ -2562,7 +2581,10 @@ function distanceToNearestScreen() {
     const dz = p.z - cz;
     const dy = (p.y - cy) * 0.5;
     const dist = Math.sqrt(dx * dx + dz * dz + dy * dy);
-    if (dist < best) best = dist;
+    if (dist < best) {
+      best = dist;
+      nearestScreenPortal = modalScreens[i].userData.screenPortal || null;
+    }
   }
   return best;
 }
@@ -2636,7 +2658,7 @@ window.addEventListener('keydown', (e) => {
   if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
   if (!hintMode) return;
   e.preventDefault();
-  if (hintMode === 'screen') modalFrame.open();
+  if (hintMode === 'screen') modalFrame.open(pageForPortal(nearestScreenPortal));
   else requestPortal(hintMode);
 });
 
@@ -2749,7 +2771,7 @@ function updateChatBubbles() {
 
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
-  // The calculator owns Enter while the modal is open.
+  // The embedded website owns Enter while the modal is open.
   if (document.querySelector('.modal-overlay.is-open')) return;
 
   if (isTypingTarget(e.target)) {

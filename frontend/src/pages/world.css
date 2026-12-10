@@ -20,109 +20,15 @@
   background: #0c0a17;
 }
 
-.world-hud {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: calc(100vw - 24px);
-  padding: 8px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 999px;
-  background: rgba(16, 13, 31, 0.74);
-  box-shadow: 0 18px 40px rgba(6, 4, 15, 0.32);
-  backdrop-filter: blur(16px);
-  transform: translateX(-50%);
-  pointer-events: auto;
-}
-
-.world-back,
 .world-ghost,
-.world-primary,
-.world-dock-button {
+.world-primary {
   font: inherit;
   cursor: pointer;
 }
 
-.world-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 9px 13px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #f7f3ff;
-  font-size: 0.82rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background 160ms ease, border-color 160ms ease;
-}
-
-.world-back:hover,
 .world-ghost:hover {
   background: rgba(255, 255, 255, 0.13);
   border-color: rgba(255, 255, 255, 0.3);
-}
-
-.world-hud-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.world-hud-copy strong {
-  font-size: 0.9rem;
-  letter-spacing: -0.01em;
-}
-
-.world-hud-copy span {
-  overflow: hidden;
-  color: rgba(240, 235, 255, 0.68);
-  font-size: 0.74rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.world-hud-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
-.world-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 11px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(240, 235, 255, 0.72);
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-.world-status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #f2c14e;
-  box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.14);
-}
-
-.world-status.is-ready .world-status-dot {
-  background: #57d6a0;
-  box-shadow: 0 0 0 4px rgba(87, 214, 160, 0.16);
-}
-
-.world-status.is-failed .world-status-dot {
-  background: #ff8d7a;
-  box-shadow: 0 0 0 4px rgba(255, 141, 122, 0.16);
 }
 
 .world-ghost {
@@ -197,76 +103,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-.world-dock {
-  position: absolute;
-  bottom: 16px;
-  left: 50%;
-  z-index: 5;
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  max-width: calc(100vw - 24px);
-  padding: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 18px;
-  background: rgba(16, 13, 31, 0.74);
-  box-shadow: 0 18px 40px rgba(6, 4, 15, 0.32);
-  backdrop-filter: blur(16px);
-  transform: translateX(-50%);
-}
-
-.world-dock-title {
-  display: flex;
-  align-items: center;
-  padding: 0 8px;
-  color: rgba(240, 235, 255, 0.56);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
-.world-dock-button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 13px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #f7f3ff;
-  text-align: left;
-  transition: background 160ms ease, transform 160ms ease;
-}
-
-.world-dock-button:hover {
-  background: rgba(255, 255, 255, 0.1);
-  transform: translateY(-1px);
-}
-
-.world-dock-button span:last-child {
-  display: grid;
-  gap: 1px;
-}
-
-.world-dock-button strong {
-  font-size: 0.78rem;
-  font-weight: 600;
-}
-
-.world-dock-button small {
-  color: rgba(240, 235, 255, 0.6);
-  font-size: 0.68rem;
-}
-
-.world-dock-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.06);
 }
 
 .world-modal-layer {

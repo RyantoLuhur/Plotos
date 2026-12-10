@@ -36,6 +36,7 @@ export function LandingPage({ onStart, onExplore, onEnterWorld }: { onStart: () 
   const [panel, setPanel] = useState<PreviewPanel>("requirements");
   const [task, setTask] = useState<number | null>(null);
   const [markings, setMarkings] = useState<Record<string, string>>({});
+  const embedded = window.self !== window.top;
   const track = PLOTOS_TRACKS.find(item => item.id === trackId)!;
   const jobTitle = selectedJob ? track.alternative : track.role;
   const taskKey = `${trackId}:${selectedJob}:${task}`;
@@ -48,7 +49,7 @@ export function LandingPage({ onStart, onExplore, onEnterWorld }: { onStart: () 
       <nav aria-label="Main navigation" className={menu ? "main-links is-open" : "main-links"} id="main-links">
         <button onClick={() => scrollPreview("requirements")}>Preview</button><button onClick={onExplore}>Explore Roles</button><button onClick={() => { setMenu(false); document.getElementById("how-it-works")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); }}>How it works</button>
       </nav>
-      <div className="nav-actions"><a className="nav-signin" href="/account">{localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}</a><button className="nav-signin" onClick={onEnterWorld}>3D campus</button><button className="hardware-button compact" onClick={onStart}>Check my skills</button><button className="menu-toggle" aria-controls="main-links" aria-expanded={menu} aria-label={menu ? "Close navigation" : "Open navigation"} onClick={() => setMenu(!menu)}>{menu ? "×" : "☰"}</button></div>
+      <div className="nav-actions"><a className="nav-signin" href="/account">{localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}</a>{!embedded && <button className="nav-signin" onClick={onEnterWorld}>3D campus</button>}<button className="hardware-button compact" onClick={onStart}>Check my skills</button><button className="menu-toggle" aria-controls="main-links" aria-expanded={menu} aria-label={menu ? "Close navigation" : "Open navigation"} onClick={() => setMenu(!menu)}>{menu ? "×" : "☰"}</button></div>
     </div></header>
 
     <main id="main-content">
@@ -56,7 +57,7 @@ export function LandingPage({ onStart, onExplore, onEnterWorld }: { onStart: () 
         <div className="hero-copy"><span className="announcement"><span className="little-star">✧</span> Your next step, with evidence</span>
           <h1 id="hero-title">Build your next <span>opportunity.</span></h1>
           <p className="hero-description">Understand how your skills match real roles. Turn a selected gap into a focused learning roadmap.</p>
-          <div className="action-row"><button className="hardware-button" onClick={onStart}>Check my skills</button><button className="text-action" onClick={onExplore}>Explore a career <span aria-hidden="true">↗</span></button><button className="text-action" onClick={onEnterWorld}>Enter 3D campus <span aria-hidden="true">→</span></button></div>
+          <div className="action-row"><button className="hardware-button" onClick={onStart}>Check my skills</button><button className="text-action" onClick={onExplore}>Explore a career <span aria-hidden="true">↗</span></button>{!embedded && <button className="text-action" onClick={onEnterWorld}>Enter 3D campus <span aria-hidden="true">→</span></button>}</div>
           <p className="hero-note">All majors. Worldwide. Your evidence.</p>
         </div>
         <div className="hero-sculpture"><InteractiveGlobe variant="hero" selectedLocation={location} onSelectLocation={setLocation} /><span className="sculpture-caption" aria-hidden="true">A LITTLE DIRECTION. A WORLD OF POSSIBILITY.</span></div>

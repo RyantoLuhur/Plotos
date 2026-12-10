@@ -20,10 +20,10 @@ export const PORTALS: Record<PortalKey, PortalDefinition> = {
   academy: {
     key: "academy",
     label: "Career Academy",
-    shortLabel: "Academy",
+    shortLabel: "Workspace",
     description:
-      "Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.",
-    route: "/upload",
+      "Open your workspace: saved roles, assessment progress, and the next useful step in one place.",
+    route: "/account",
     accent: "#7c5cff",
   },
   explore: {
@@ -38,10 +38,10 @@ export const PORTALS: Record<PortalKey, PortalDefinition> = {
   hub: {
     key: "hub",
     label: "Plotos Hub",
-    shortLabel: "Hub",
+    shortLabel: "Intake",
     description:
-      "Open your workspace: saved roles, assessment progress, and the next useful step in one place.",
-    route: "/account",
+      "Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.",
+    route: "/upload",
     accent: "#e38b4d",
   },
 };
