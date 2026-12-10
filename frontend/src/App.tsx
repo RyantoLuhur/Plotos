@@ -6,8 +6,10 @@ import { IntakePage } from "./pages/IntakePage";
 import { RankedJobsPage } from "./pages/RankedJobsPage";
 import { RoadmapPage } from "./pages/RoadmapPage";
 import { ExplorePage } from "./pages/ExplorePage";
+import { WorldPage } from "./pages/WorldPage";
 import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./api/client";
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
+import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
 import {
   computeJobMatch,
   deriveSkillConfidence,
@@ -26,7 +28,7 @@ import {
   type SkillItem,
 } from "./types/assessment";
 
-type RouteView = "landing" | "explore" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
+type RouteView = "landing" | "world" | "explore" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
 const LIVE_SESSION_KEY = "plotos:liveAssessment";
 const LIVE_MODE_KEY = "plotos:liveMode";
 
@@ -81,6 +83,9 @@ function readRouteFromUrl(): { view: RouteView } {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === "/explore") {
     return { view: "explore" };
+  }
+  if (path === "/world") {
+    return { view: "world" };
   }
   if (path === "/upload") {
     return { view: "upload" };
@@ -169,6 +174,13 @@ export function App() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
+  // Remember the furthest real product step so the 3D Academy can resume it.
+  useEffect(() => {
+    const step = stepForView(route.view);
+    if (!step) return;
+    recordReachedStep(step, `${window.location.pathname}${window.location.search}`);
+  }, [route]);
+
   useEffect(() => {
     if (!liveMode) return;
     try {
@@ -234,6 +246,56 @@ export function App() {
       setRoute({ view: "explore" });
     });
     window.scrollTo({ top: 0 });
+  };
+
+  const navigateToWorld = () => {
+    window.history.pushState({}, "", "/world");
+    runTransition(() => {
+      setRoute({ view: "world" });
+    });
+  };
+
+  /** Navigate to any in-app product path (used by campus portals). */
+  const navigateToPath = (path: string) => {
+    if (path.startsWith("/account")) {
+      window.location.assign(path);
+      return;
+    }
+    const url = new URL(path, window.location.origin);
+    let view: RouteView = "upload";
+    if (url.pathname === "/explore") view = "explore";
+    else if (url.pathname === "/upload" || url.pathname === "/live") view = "upload";
+    else if (url.pathname === "/confirm") view = "confirm";
+    else if (url.pathname === "/jobs") view = "jobs";
+    else if (url.pathname === "/gaps") view = "gaps";
+    else if (url.pathname === "/roadmap") view = "roadmap";
+    else if (url.pathname === "/world") view = "world";
+    else if (url.pathname === "/") view = "landing";
+
+    if (view === "roadmap") {
+      const jobId = url.searchParams.get("jobId");
+      const skill = url.searchParams.get("skill");
+      if (jobId) setRoadmapJobId(jobId);
+      if (skill) setRoadmapSkill(skill);
+    }
+
+    window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
+    runTransition(() => {
+      setRoute({ view });
+    });
+    window.scrollTo({ top: 0 });
+  };
+
+  const handlePortalEnter = (portal: PortalKey) => {
+    if (portal === "academy") {
+      navigateToPath(deriveAcademyResumePath());
+      return;
+    }
+    if (portal === "explore") {
+      navigateToExplore();
+      return;
+    }
+    window.location.assign("/account");
   };
 
   const requireSignedIn = (nextPath: string) => {
@@ -858,6 +920,10 @@ export function App() {
     navigateToUpload();
   };
 
+  if (route.view === "world") {
+    return <WorldPage onExit={navigateHome} onEnterPortal={handlePortalEnter} />;
+  }
+
   if (route.view === "explore") {
     return (
       <ExplorePage
@@ -1008,5 +1074,11 @@ export function App() {
     );
   }
 
-  return <LandingPage onStart={() => navigateToUpload()} onExplore={() => navigateToExplore()} />;
+  return (
+    <LandingPage
+      onStart={() => navigateToUpload()}
+      onExplore={() => navigateToExplore()}
+      onEnterWorld={navigateToWorld}
+    />
+  );
 }

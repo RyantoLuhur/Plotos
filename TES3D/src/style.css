@@ -1042,7 +1042,211 @@ input[type="range"] {
 }
 
 /* ---------------------------------------------------------------------------
-   Proximity hint — "Press T" when the character stands near a holo screen
+   Explicit modal close affordance
+   ------------------------------------------------------------------------- */
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  background: rgba(28, 21, 54, 0.72);
+  color: #fff7e8;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+.modal-close:hover {
+  background: rgba(80, 60, 140, 0.9);
+  transform: scale(1.04);
+}
+
+.modal-close:focus-visible {
+  outline: 2px solid #ffd489;
+  outline-offset: 3px;
+}
+
+/* ---------------------------------------------------------------------------
+   Plotos campus portal dialog (world fallback + direct building entry)
+   ------------------------------------------------------------------------- */
+.portal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.portal-overlay.is-open {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.portal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 6, 22, 0.68);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+
+.portal-overlay.is-open .portal-backdrop {
+  opacity: 1;
+}
+
+.portal-card {
+  position: relative;
+  width: min(460px, 100%);
+  padding: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(124, 92, 255, 0.24), transparent 58%),
+    #17122b;
+  box-shadow: 0 30px 80px rgba(3, 2, 10, 0.62);
+  color: #f7f3ff;
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.portal-overlay.is-open .portal-card {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.portal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f3ff;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.portal-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.portal-close:focus-visible,
+.portal-enter:focus-visible,
+.portal-cancel:focus-visible {
+  outline: 2px solid #b9a4ff;
+  outline-offset: 3px;
+}
+
+.portal-kicker {
+  display: block;
+  margin-bottom: 8px;
+  color: #b9a4ff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+}
+
+.portal-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+
+.portal-card > p {
+  margin: 0 0 18px;
+  color: rgba(240, 235, 255, 0.72);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.portal-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 22px;
+  padding: 13px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.portal-meta span {
+  color: rgba(240, 235, 255, 0.55);
+  font-size: 0.72rem;
+}
+
+.portal-meta strong {
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: right;
+  word-break: break-word;
+}
+
+.portal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.portal-enter,
+.portal-cancel {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 999px;
+}
+
+.portal-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 17px;
+  border: 0;
+  background: linear-gradient(120deg, #8b6cff, #6f8cff);
+  box-shadow: 0 12px 30px rgba(111, 108, 255, 0.35);
+  color: #fff;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.portal-enter:hover {
+  filter: brightness(1.08);
+}
+
+.portal-cancel {
+  padding: 11px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #f7f3ff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.portal-cancel:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+/* ---------------------------------------------------------------------------
+   Proximity hint — "Press T" near holo screens or building entrances
    --------------------------------------------------------------------------- */
 .screen-hint {
   position: fixed;
@@ -1101,7 +1305,12 @@ input[type="range"] {
   color: #f3eeff;
 }
 
-/* NPC hint uses the same pill, but a warmer key to match Otty. */
+/* NPC hint uses the same pill, but a warmer key to match Otty and sits a
+   little higher so it never overlaps the screen/portal prompt. */
+.screen-hint--npc {
+  bottom: 158px;
+}
+
 .screen-hint--npc .screen-hint-key {
   background: linear-gradient(150deg, #ffd9ec, #ffb3d4);
   color: #451a33;
@@ -1345,5 +1554,12 @@ input[type="range"] {
 
   .npc-dialog-foot span:first-child {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-card,
+  .portal-backdrop {
+    transition: none;
   }
 }
