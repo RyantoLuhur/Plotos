@@ -24,7 +24,9 @@ const loadingOverlay = document.getElementById('loading-overlay');
 const loadingProgress = document.getElementById('loading-progress');
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
-const modeButtons = document.querySelectorAll('.mode-btn');
+const modeSelect = document.getElementById('mode-select');
+const timeSlider = document.getElementById('slider-time');
+const timeVal = document.getElementById('val-time');
 const shaderButtons = document.querySelectorAll('.shader-btn');
 const camButtons = document.querySelectorAll('[data-cam]');
 const resetCamBtn = document.getElementById('btn-reset-cam');
@@ -1546,8 +1548,7 @@ Promise.all([
   spawnPoint.copy(characterGroup.position);
 
   setCameraPreset('iso');
-  setTimeOfDay(22);
-  updateSunPosition(20);
+  setTimeOfDay(parseFloat(timeSlider.value));
 
   // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
   // merged chain, with the portal aligned to the academy entrance (+Z).
@@ -1759,12 +1760,8 @@ function setExploreMode(mode) {
   }
 }
 
-modeButtons.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    modeButtons.forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    setExploreMode(btn.dataset.mode);
-  });
+modeSelect.addEventListener('change', (e) => {
+  setExploreMode(e.target.value);
 });
 
 // --- Teleport: click a place name to jump the avatar there ---
@@ -1902,12 +1899,16 @@ mapUI = createMap({
   getPlayer: () => characterGroup.position,
 });
 
-// --- Time of Day (fixed at 22:00 night) ---
+// --- Time of Day (19:30 pink dusk -> 22:00 night) ---
 function setTimeOfDay(hour) {
-  // Sun elevation arc (peaks at 12:00 = 75 deg, low at 06:00 & 18:00 = 8 deg)
-  const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 12));
-  const elev = hour <= 18 ? 8 + Math.sin(dayProgress * Math.PI) * 67 : 12;
-  updateSunPosition(elev);
+  const hh = Math.floor(hour);
+  const mm = Math.round((hour - hh) * 60);
+  const timeStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  timeVal.textContent = `${timeStr} · Malam`;
+  timeSlider.value = hour;
+
+  // Sun stays low (20°) across the whole evening slider.
+  updateSunPosition(20);
 
   // Pastel keyframes: Dawn (6), Day (12), Sunset (17.5), Moonlit (20+)
   const cZenith = new THREE.Color();
@@ -1938,12 +1939,14 @@ function setTimeOfDay(hour) {
     cSun.setHex(0xffe9b8);
     sunLight.intensity = 1.45 - t * 0.25;
   } else {
-    nightFactor = Math.min(1, (hour - 18.5) / 1.5);
-    cZenith.lerpColors(new THREE.Color(0x5c6cc0), new THREE.Color(0x171f47), nightFactor);
-    cMid.lerpColors(new THREE.Color(0xd2aede), new THREE.Color(0x32386f), nightFactor);
-    cHorizon.lerpColors(new THREE.Color(0xf7d6e2), new THREE.Color(0x5e5a94), nightFactor);
-    cSun.lerpColors(new THREE.Color(0xffe9b8), new THREE.Color(0xd8d6ff), nightFactor);
-    sunLight.intensity = 1.2 - nightFactor * 0.55;
+    // Dusk (19:30) still has a pink horizon; 22:00 is full moonlit night.
+    const t = Math.min(1, Math.max(0, (hour - 19) / 3));
+    nightFactor = 0.18 + t * 0.82;
+    cZenith.lerpColors(new THREE.Color(0x4a5aa8), new THREE.Color(0x171f47), t);
+    cMid.lerpColors(new THREE.Color(0xd8b3e6), new THREE.Color(0x32386f), t);
+    cHorizon.lerpColors(new THREE.Color(0xf7b6cf), new THREE.Color(0x5e5a94), t);
+    cSun.lerpColors(new THREE.Color(0xffd9c2), new THREE.Color(0xd8d6ff), t);
+    sunLight.intensity = 1.15 - t * 0.5;
   }
 
   currentNightFactor = nightFactor;
@@ -2000,9 +2003,10 @@ function setTimeOfDay(hour) {
   );
 }
 
-// Night, with a low 20° sun so the pastel lamps carry the scene.
-setTimeOfDay(22);
-updateSunPosition(20);
+timeSlider.addEventListener('input', (e) => {
+  setTimeOfDay(parseFloat(e.target.value));
+});
+setTimeOfDay(parseFloat(timeSlider.value));
 
 // --- Shader Mode Switching ---
 // Each mesh gets its own shader instance that keeps the model's original

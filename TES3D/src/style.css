@@ -138,6 +138,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-decoration: none;
   padding: 8px 14px;
   font-family: var(--font-inter);
   font-size: 13px;
@@ -338,6 +339,23 @@ input:focus-visible {
 
 .segmented-control.two-col {
   grid-template-columns: repeat(2, 1fr);
+}
+
+.segmented-control.one-col {
+  grid-template-columns: 1fr;
+}
+
+.mode-select {
+  width: 100%;
+  padding: 8px 10px;
+  background: var(--color-warm-fog);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  color: var(--color-ink);
+  font-family: var(--font-inter);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .seg-btn {
