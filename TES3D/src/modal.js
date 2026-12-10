@@ -68,7 +68,6 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
             <iframe
               class="modal-webapp-frame"
               title="Plotos website"
-              loading="lazy"
               referrerpolicy="same-origin"
             ></iframe>
           </div>
@@ -505,6 +504,11 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     if (!isOpen) return;
     // Escape or R quits the screen (opened with the proximity "Press T" prompt).
     if (e.key === 'Escape' || e.key === 'r' || e.key === 'R') close();
+  });
+
+  // The embedded page's own "Back" button asks the world to close the modal.
+  window.addEventListener('message', (e) => {
+    if (e.data?.type === 'plotos:close-modal') close();
   });
 
   // --- Animation loop ----------------------------------------------------

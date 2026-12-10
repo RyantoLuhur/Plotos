@@ -107,6 +107,17 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [tab, setTab] = useState<"wall" | "post">("wall");
+
+  // Inside the 3D building modal, "Back" must close the modal, not leave the
+  // page the visitor was exploring.
+  const handleBack = () => {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "plotos:close-modal" }, "*");
+      return;
+    }
+    onBackHome();
+  };
 
   const loadPosts = useCallback(async () => {
     if (IS_DUMMY_MODE) return;
@@ -201,7 +212,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-4 px-5 sm:px-8">
           <button
             type="button"
-            onClick={onBackHome}
+            onClick={handleBack}
             className="flex items-center gap-2 transition-opacity hover:opacity-80"
             aria-label="Back to Plotos"
           >
@@ -210,7 +221,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
           </button>
           <button
             type="button"
-            onClick={onBackHome}
+            onClick={handleBack}
             className="rounded-[10px] border border-[var(--color-border)] bg-white px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-ember-200)] hover:bg-[var(--color-ember-50)]"
           >
             Back
@@ -232,8 +243,38 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
           </p>
         </div>
 
-        <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,1fr)_380px]">
-          <section aria-label="Community posts" className="order-2 lg:order-1">
+        <div className="mb-7 flex w-full max-w-sm gap-1 rounded-[12px] border border-[var(--color-border)] bg-white p-1">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "wall"}
+            onClick={() => setTab("wall")}
+            className={`flex-1 rounded-[9px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === "wall"
+                ? "bg-[var(--color-ember)] text-white"
+                : "text-[var(--color-graphite)] hover:bg-[var(--color-ember-50)]"
+            }`}
+          >
+            Wall <span className={tab === "wall" ? "text-white/70" : "text-[var(--color-pewter)]"}>· {posts.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "post"}
+            onClick={() => setTab("post")}
+            className={`flex-1 rounded-[9px] px-4 py-2 text-sm font-semibold transition-colors ${
+              tab === "post"
+                ? "bg-[var(--color-ember)] text-white"
+                : "text-[var(--color-graphite)] hover:bg-[var(--color-ember-50)]"
+            }`}
+          >
+            Post your info
+          </button>
+        </div>
+
+        <div className="grid items-start gap-8">
+          {tab === "wall" ? (
+          <section aria-label="Community posts">
             <div className="mb-4 flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-[var(--color-ink)]">
                 On the wall <span className="text-[var(--color-pewter)]">· {posts.length}</span>
@@ -344,8 +385,8 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
               ))}
             </div>
           </section>
-
-          <aside className="order-1 lg:sticky lg:top-24 lg:order-2">
+          ) : (
+          <aside className="mx-auto w-full max-w-xl">
             <form
               onSubmit={handleSubmit}
               className="rounded-[18px] border border-[var(--color-border)] bg-white p-5 shadow-[0_18px_48px_-32px_rgba(15,23,42,0.32)]"
@@ -482,6 +523,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
               </button>
             </form>
           </aside>
+          )}
         </div>
       </main>
     </div>

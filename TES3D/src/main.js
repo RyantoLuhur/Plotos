@@ -992,47 +992,71 @@ function loadGLBAsync(url) {
 let fountainWaterMat = null;
 let fountainDropsMat = null;
 
-// The Share Wall GLB's screen is an untextured emissive slab. Paint the brand
-// sign onto a canvas texture so the wall reads as a Plotos landmark.
+// The Share Wall GLB's screen is an untextured slab with no UVs, so paint a
+// bright community panel and then project UVs onto the screen geometry.
 function makeShareWallScreenTexture() {
   const c = document.createElement('canvas');
   c.width = 1024;
-  c.height = 310;
+  c.height = 320;
   const ctx = c.getContext('2d');
 
   const bg = ctx.createLinearGradient(0, 0, 0, c.height);
-  bg.addColorStop(0, '#252055');
-  bg.addColorStop(1, '#141a3d');
+  bg.addColorStop(0, '#f6f3ff');
+  bg.addColorStop(0.55, '#e9e2ff');
+  bg.addColorStop(1, '#d8ccff');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // Sparse pastel twinkles.
-  for (let i = 0; i < 90; i++) {
-    const x = Math.random() * c.width;
-    const y = Math.random() * c.height;
-    const r = Math.random() * 1.6 + 0.4;
-    ctx.fillStyle = `rgba(${180 + Math.random() * 60}, ${190 + Math.random() * 60}, 255, ${0.18 + Math.random() * 0.4})`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
+  // Soft pastel glows behind the content.
+  for (const [x, y, r, color] of [
+    [190, 80, 150, 'rgba(183,164,255,0.35)'],
+    [820, 60, 170, 'rgba(168,216,255,0.35)'],
+    [520, 300, 220, 'rgba(255,255,255,0.5)'],
+  ]) {
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, r);
+    glow.addColorStop(0, color);
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  ctx.strokeStyle = 'rgba(255, 211, 132, 0.7)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(18, 18, c.width - 36, c.height - 36);
+  ctx.strokeStyle = 'rgba(212, 175, 103, 0.85)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(16, 16, c.width - 32, c.height - 32);
 
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#f7f4ff';
-  ctx.font = '600 62px "Instrument Serif", Georgia, serif';
-  ctx.fillText('Share Wall', c.width / 2, 140);
+  ctx.fillStyle = '#241f49';
+  ctx.font = '600 66px "Instrument Serif", Georgia, serif';
+  ctx.fillText('Connect with Builders', c.width / 2, 128);
 
-  ctx.fillStyle = 'rgba(199, 210, 254, 0.92)';
-  ctx.font = '600 22px Inter, system-ui, sans-serif';
-  ctx.fillText('POST YOUR PROFILE  ·  MEET THE BUILDERS', c.width / 2, 190);
+  ctx.fillStyle = '#4f4a76';
+  ctx.font = '600 24px Inter, system-ui, sans-serif';
+  ctx.fillText('POST YOUR PROFILE  ·  FIND YOUR NEXT COLLABORATOR', c.width / 2, 174);
 
-  ctx.fillStyle = 'rgba(255, 211, 132, 0.9)';
+  // Friendly pastel avatars so the wall never reads as a blank black board.
+  const avatars = [
+    ['AR', '#c7b4ff'],
+    ['MT', '#a8d8ff'],
+    ['JS', '#ffc9e2'],
+    ['KL', '#b9f0d8'],
+    ['DN', '#ffe0a8'],
+  ];
+  const startX = c.width / 2 - ((avatars.length - 1) * 78) / 2;
+  avatars.forEach(([initials, color], i) => {
+    const x = startX + i * 78;
+    const y = 228;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, 27, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2b2550';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText(initials, x, y + 7);
+  });
+
+  ctx.fillStyle = '#3730a3';
   ctx.font = '600 20px Inter, system-ui, sans-serif';
-  ctx.fillText('PLOTOS  ·  SPAWN PLAZA', c.width / 2, 238);
+  ctx.fillText('PLOTOS  ·  SHARE WALL  ·  SPAWN PLAZA', c.width / 2, 292);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1163,8 +1187,7 @@ const HUB_CENTER_Z = 26;        // south gate (+Z) · PLOTOS floating hub
 // The spawn plaza GLB baked its entrance staircase into the plaza meshes.
 // Strip every triangle beyond z = 9.2 (the plaza rim) so only the round
 // plaza remains — no stairs hanging into the void.
-function removeSpawnStairs(root, zCut = 9.2) {
-  root.updateMatrixWorld(true);
+function removeSpawnStairs(root, zCut = 9.2) {  root.updateMatrixWorld(true);
   root.traverse((child) => {
     if (!child.isMesh || !child.geometry) return;
     const geo = child.geometry;
@@ -1407,11 +1430,6 @@ Promise.all([
   const spawnRoot = spawnGltf.scene;
   spawnRoot.name = 'SpawnPlaza';
   removeSpawnStairs(spawnRoot);
-  // The Share Wall needs the tree/bench ring gone: it sits on the north-east
-  // quarter of the plaza and those props would clip through its base.
-  for (const name of ['Spawn_Foliage_Green', 'Spawn_Tree_Trunk', 'Spawn_Bench_Purple']) {
-    spawnRoot.getObjectByName(name)?.removeFromParent();
-  }
   normalizeBuilding(spawnRoot, 18.29, (s) => 0.142 * s);
   spawnRoot.position.x = SPAWN_CENTER_X;
   spawnRoot.position.z = SPAWN_CENTER_Z;
@@ -1437,13 +1455,21 @@ Promise.all([
   hubRoot.position.set(0, DECK_Y - 0.5 * hubScale, HUB_CENTER_Z);
   hubRoot.updateMatrixWorld(true);
 
-  // --- 6 · Plotos Share Wall (north-east quarter of the spawn plaza) ---
-  // The asset is 13 units wide and faces local +Z (screens and benches on
-  // +Z). Shrink it to fit the plaza and turn it to face the fountain.
-  const SHARE_WALL_X = 3.46;
-  const SHARE_WALL_Z = -3.46;
+  // --- 6 · Plotos Share Wall (floating over the clouds, north-east) ---
+  // The asset is 13 units wide and faces local +Z (screen on +Z). Shrink it,
+  // turn it to face the plaza, and float it ~2.2 m above the deck.
+  const SHARE_WALL_X = 7.2;
+  const SHARE_WALL_Z = -7.2;
+  const SHARE_WALL_FLOAT = 2.2;
   const shareScene = shareGltf.scene;
   shareScene.name = 'ShareWallMesh';
+  // The asset includes two benches of its own; the plaza already has seating
+  // and the leftover pair sits inside the wall's footprint.
+  const shareBenches = [];
+  shareScene.traverse((child) => {
+    if (/^Bench/i.test(child.name || '')) shareBenches.push(child);
+  });
+  shareBenches.forEach((child) => child.removeFromParent());
   const shareScale = 6.2 / 13;
   shareScene.scale.setScalar(shareScale);
   // plotos_share_wall.glb ships POSITION only (trimesh export). MeshToonMaterial
@@ -1458,22 +1484,38 @@ Promise.all([
   shareScene.position.set(-shareCenter.x, -shareBox.min.y, -shareCenter.z);
 
   const shareScreen = shareScene.getObjectByName('Screen_1');
-  if (shareScreen?.material) {
+  if (shareScreen?.geometry) {
+    // The GLB has POSITION only — build planar UVs so the canvas sign shows.
+    const geo = shareScreen.geometry;
+    if (!geo.getAttribute('uv')) {
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      const pos = geo.getAttribute('position');
+      const w = (bb.max.x - bb.min.x) || 1;
+      const h = (bb.max.y - bb.min.y) || 1;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        uv[i * 2] = (pos.getX(i) - bb.min.x) / w;
+        uv[i * 2 + 1] = (pos.getY(i) - bb.min.y) / h;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
+
     const screenMap = makeShareWallScreenTexture();
     shareScreen.material = shareScreen.material.clone();
     shareScreen.material.name = 'ShareScreen';
     shareScreen.material.map = screenMap;
     shareScreen.material.color.setHex(0xffffff);
-    shareScreen.material.emissive = new THREE.Color(0x44406f);
+    shareScreen.material.emissive = new THREE.Color(0xffffff);
     shareScreen.material.emissiveMap = screenMap;
-    shareScreen.material.emissiveIntensity = 0.7;
+    shareScreen.material.emissiveIntensity = 0.55;
     shareScreen.material.needsUpdate = true;
   }
 
   const shareRoot = new THREE.Group();
   shareRoot.name = 'ShareWall';
   shareRoot.add(shareScene);
-  shareRoot.position.set(SHARE_WALL_X, DECK_Y, SHARE_WALL_Z);
+  shareRoot.position.set(SHARE_WALL_X, DECK_Y + SHARE_WALL_FLOAT, SHARE_WALL_Z);
   // Local +Z must point from the north-east spot back to the plaza centre.
   shareRoot.rotation.y = -Math.PI / 4;
 
@@ -1559,7 +1601,7 @@ Promise.all([
   shareWallVFX = createShareWallVFX({
     scene,
     root: shareRoot,
-    groundY: DECK_Y,
+    groundY: DECK_Y + SHARE_WALL_FLOAT,
   });
 
   // --- Bridges across the spawn plaza's cardinal gates -----------------
@@ -1888,7 +1930,7 @@ modeButtons.forEach((btn) => {
 // --- Teleport: click a place name to jump the avatar there ---
 const TELEPORT_SPOTS = {
   spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z + 3.0, look: 'academy' },
-  sharewall: { name: 'Share Wall', x: 1.9, z: -1.9, look: 'sharewall' },
+  sharewall: { name: 'Share Wall', x: 4.4, z: -4.4, look: 'sharewall' },
   academy: { name: 'Workspace', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
   explore: { name: 'Explore Pavilion', x: EXPLORE_CENTER_X - 1.6, z: 0, look: 'explore' },
   spa: { name: 'Sky Spa', x: SPA_CENTER_X + 5.2, z: 0, look: 'spa' },
@@ -1932,12 +1974,12 @@ function frameCameraOnCharacter(spot) {
     const lookX =
       spot.look === 'explore' ? EXPLORE_CENTER_X :
       spot.look === 'spa' ? SPA_CENTER_X :
-      spot.look === 'sharewall' ? 3.46 : 0;
+      spot.look === 'sharewall' ? 7.2 : 0;
     const lookZ =
       spot.look === 'explore' ? 0 :
       spot.look === 'spa' ? 0 :
       spot.look === 'hub' ? HUB_CENTER_Z :
-      spot.look === 'sharewall' ? -3.46 : ACADEMY_CENTER_Z;
+      spot.look === 'sharewall' ? -7.2 : ACADEMY_CENTER_Z;
     camera.lookAt(lookX, characterGroup.position.y + EYE_HEIGHT, lookZ);
     return;
   }
@@ -2057,8 +2099,6 @@ function setTimeOfDay(hour) {
   const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 12));
   const elev = hour <= 18 ? 8 + Math.sin(dayProgress * Math.PI) * 67 : 12;
   updateSunPosition(elev);
-  if (sunSlider) sunSlider.value = Math.round(elev);
-  if (sunVal) sunVal.textContent = `${Math.round(elev)}°`;
 
   // Pastel keyframes: Dawn (6), Day (12), Sunset (17.5), Moonlit (20+)
   const cZenith = new THREE.Color();
@@ -2226,23 +2266,6 @@ shaderButtons.forEach((btn) => {
   });
 });
 
-if (intensitySlider) {
-  intensitySlider.addEventListener('input', (e) => {
-    const val = parseFloat(e.target.value);
-    if (intensityVal) intensityVal.textContent = val.toFixed(2);
-    fresnelMaterial.uniforms.uIntensity.value = val;
-    blueprintMaterial.uniforms.uIntensity.value = val;
-  });
-}
-
-if (sunSlider) {
-  sunSlider.addEventListener('input', (e) => {
-    const deg = parseInt(e.target.value, 10);
-    if (sunVal) sunVal.textContent = `${deg}°`;
-    updateSunPosition(deg);
-  });
-}
-
 // Shader intensity is fixed at 0.75 (only the toon look is exposed).
 fresnelMaterial.uniforms.uIntensity.value = 0.75;
 blueprintMaterial.uniforms.uIntensity.value = 0.75;
@@ -2270,12 +2293,6 @@ camButtons.forEach((btn) => {
 
 resetCamBtn.addEventListener('click', () => setCameraPreset('iso'));
 
-if (autoRotateToggle) {
-  autoRotateToggle.addEventListener('change', (e) => {
-    controls.autoRotate = e.target.checked;
-    controls.autoRotateSpeed = 1.2;
-  });
-}
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
   camera.aspect = container.clientWidth / container.clientHeight;
@@ -2873,7 +2890,10 @@ function updateScreenHint() {
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
 
   const portalHit = distanceToNearestPortal();
-  nearPortal = portalHit.distance <= PORTAL_INTERACT_RADIUS ? portalHit.key : null;
+  // The Share Wall floats above the clouds, so let visitors use it from the
+  // plaza edge instead of having to stand directly under it.
+  const interactRadius = portalHit.key === 'sharewall' ? 7.5 : PORTAL_INTERACT_RADIUS;
+  nearPortal = portalHit.distance <= interactRadius ? portalHit.key : null;
   const insideBuilding = portalHit.distance <= 0.01;
 
   // Outside/at an entrance, T enters the building. Once inside, a nearby holo
