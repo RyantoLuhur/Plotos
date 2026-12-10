@@ -7,6 +7,7 @@ import { RankedJobsPage } from "./pages/RankedJobsPage";
 import { RoadmapPage } from "./pages/RoadmapPage";
 import { ExplorePage } from "./pages/ExplorePage";
 import { WorldPage } from "./pages/WorldPage";
+import { ShareWallPage } from "./pages/ShareWallPage";
 import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./api/client";
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
 import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
@@ -28,7 +29,7 @@ import {
   type SkillItem,
 } from "./types/assessment";
 
-type RouteView = "landing" | "world" | "explore" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
+type RouteView = "landing" | "world" | "explore" | "sharewall" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
 const LIVE_SESSION_KEY = "plotos:liveAssessment";
 const LIVE_MODE_KEY = "plotos:liveMode";
 
@@ -86,6 +87,9 @@ function readRouteFromUrl(): { view: RouteView } {
   }
   if (path === "/world") {
     return { view: "world" };
+  }
+  if (path === "/sharewall") {
+    return { view: "sharewall" };
   }
   if (path === "/upload") {
     return { view: "upload" };
@@ -264,6 +268,7 @@ export function App() {
     const url = new URL(path, window.location.origin);
     let view: RouteView = "upload";
     if (url.pathname === "/explore") view = "explore";
+    else if (url.pathname === "/sharewall") view = "sharewall";
     else if (url.pathname === "/upload" || url.pathname === "/live") view = "upload";
     else if (url.pathname === "/confirm") view = "confirm";
     else if (url.pathname === "/jobs") view = "jobs";
@@ -293,6 +298,10 @@ export function App() {
     }
     if (portal === "explore") {
       navigateToExplore();
+      return;
+    }
+    if (portal === "sharewall") {
+      navigateToPath("/sharewall");
       return;
     }
     window.location.assign("/account");
@@ -922,6 +931,10 @@ export function App() {
 
   if (route.view === "world") {
     return <WorldPage onExit={navigateHome} onEnterPortal={handlePortalEnter} />;
+  }
+
+  if (route.view === "sharewall") {
+    return <ShareWallPage onBackHome={navigateHome} />;
   }
 
   if (route.view === "explore") {

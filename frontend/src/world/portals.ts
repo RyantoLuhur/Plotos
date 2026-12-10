@@ -5,7 +5,7 @@
  * open a portal, and the host decides which product route the visitor resumes.
  */
 
-export type PortalKey = "academy" | "explore" | "hub";
+export type PortalKey = "academy" | "explore" | "hub" | "sharewall";
 
 export interface PortalDefinition {
   key: PortalKey;
@@ -44,9 +44,18 @@ export const PORTALS: Record<PortalKey, PortalDefinition> = {
     route: "/upload",
     accent: "#e38b4d",
   },
+  sharewall: {
+    key: "sharewall",
+    label: "Share Wall",
+    shortLabel: "Share",
+    description:
+      "Post your profile to the Plotos wall and browse other builders — name, headline, university, skills, links and achievements.",
+    route: "/sharewall",
+    accent: "#8b6ce0",
+  },
 };
 
-export const PORTAL_KEYS: PortalKey[] = ["academy", "explore", "hub"];
+export const PORTAL_KEYS: PortalKey[] = ["academy", "explore", "hub", "sharewall"];
 
 export const LAST_STEP_KEY = "plotos:lastStep";
 export const LAST_PATH_KEY = "plotos:lastPath";

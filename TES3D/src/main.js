@@ -13,6 +13,7 @@ import { createSpaVFX } from './spa-vfx.js';
 import { createOctopusNPC } from './octopus-npc.js';
 import { createHubVFX } from './hub-vfx.js';
 import { createWorkspaceVFX } from './workspace-vfx.js';
+import { createShareWallVFX } from './share-wall-vfx.js';
 import { createMap } from './map.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
@@ -818,7 +819,7 @@ const floatingFragments = [];
 const modalScreens = [];
 // Portal roots are tagged so a click on any part of a building opens its
 // Plotos destination instead of only the hologram screens.
-const portalBuildingRoots = { academy: null, explore: null, hub: null };
+const portalBuildingRoots = { academy: null, explore: null, hub: null, sharewall: null };
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
@@ -873,6 +874,7 @@ let octopusNPC = null;
 let npcDialog = null;
 let hubVFX = null;
 let workspaceVFX = null;
+let shareWallVFX = null;
 let mapUI = null;
 let currentNightFactor = 0;
 
@@ -901,7 +903,7 @@ function toToonMaterial(src) {
   } else if (/(Lamp|Lantern)_Glow/i.test(mat.name)) {
     mat.emissive.setHex(0xffd27a);
     mat.emissiveIntensity = 1.8;
-  } else if (/^(glow|screen)$/i.test(mat.name)) {
+  } else if (/^(glow|screen|screenglow)$/i.test(mat.name)) {
     // workspace.glb names its emissive surfaces exactly glow/screen.
     mat.emissive.setHex(0x9be8ff);
     mat.emissiveIntensity = 1.35;
@@ -988,6 +990,54 @@ function loadGLBAsync(url) {
 
 let fountainWaterMat = null;
 let fountainDropsMat = null;
+
+// The Share Wall GLB's screen is an untextured emissive slab. Paint the brand
+// sign onto a canvas texture so the wall reads as a Plotos landmark.
+function makeShareWallScreenTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024;
+  c.height = 310;
+  const ctx = c.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, 0, c.height);
+  bg.addColorStop(0, '#252055');
+  bg.addColorStop(1, '#141a3d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // Sparse pastel twinkles.
+  for (let i = 0; i < 90; i++) {
+    const x = Math.random() * c.width;
+    const y = Math.random() * c.height;
+    const r = Math.random() * 1.6 + 0.4;
+    ctx.fillStyle = `rgba(${180 + Math.random() * 60}, ${190 + Math.random() * 60}, 255, ${0.18 + Math.random() * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = 'rgba(255, 211, 132, 0.7)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(18, 18, c.width - 36, c.height - 36);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f7f4ff';
+  ctx.font = '600 62px "Instrument Serif", Georgia, serif';
+  ctx.fillText('Share Wall', c.width / 2, 140);
+
+  ctx.fillStyle = 'rgba(199, 210, 254, 0.92)';
+  ctx.font = '600 22px Inter, system-ui, sans-serif';
+  ctx.fillText('POST YOUR PROFILE  ·  MEET THE BUILDERS', c.width / 2, 190);
+
+  ctx.fillStyle = 'rgba(255, 211, 132, 0.9)';
+  ctx.font = '600 20px Inter, system-ui, sans-serif';
+  ctx.fillText('PLOTOS  ·  SPAWN PLAZA', c.width / 2, 238);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
 
 function addSpawnFountain(spawnRoot) {
   // Animated cascading water on the spawn plaza fountain.
@@ -1299,7 +1349,8 @@ Promise.all([
   loadGLBAsync('./assets/pastel_cloud_bridge.glb'),
   loadGLBAsync('./assets/sky_spa_island.glb'),
   loadGLBAsync('./assets/plotos_floating_hub.glb'),
-]).then(([exploreGltf, academyGltf, spawnGltf, bridgeGltf, spaGltf, hubGltf]) => {
+  loadGLBAsync('./assets/plotos_share_wall.glb'),
+]).then(([exploreGltf, academyGltf, spawnGltf, bridgeGltf, spaGltf, hubGltf, shareGltf]) => {
   const missing = [];
   if (!exploreGltf?.scene) missing.push('explore.glb');
   if (!academyGltf?.scene) missing.push('workspace.glb');
@@ -1307,6 +1358,7 @@ Promise.all([
   if (!bridgeGltf?.scene) missing.push('pastel_cloud_bridge.glb');
   if (!spaGltf?.scene) missing.push('sky_spa_island.glb');
   if (!hubGltf?.scene) missing.push('plotos_floating_hub.glb');
+  if (!shareGltf?.scene) missing.push('plotos_share_wall.glb');
   if (missing.length) {
     console.error('Failed to load:', missing.join(', '));
     loadingProgress.textContent = 'Failed to load GLB. Serve via HTTP server.';
@@ -1354,6 +1406,11 @@ Promise.all([
   const spawnRoot = spawnGltf.scene;
   spawnRoot.name = 'SpawnPlaza';
   removeSpawnStairs(spawnRoot);
+  // The Share Wall needs the tree/bench ring gone: it sits on the north-east
+  // quarter of the plaza and those props would clip through its base.
+  for (const name of ['Spawn_Foliage_Green', 'Spawn_Tree_Trunk', 'Spawn_Bench_Purple']) {
+    spawnRoot.getObjectByName(name)?.removeFromParent();
+  }
   normalizeBuilding(spawnRoot, 18.29, (s) => 0.142 * s);
   spawnRoot.position.x = SPAWN_CENTER_X;
   spawnRoot.position.z = SPAWN_CENTER_Z;
@@ -1379,7 +1436,47 @@ Promise.all([
   hubRoot.position.set(0, DECK_Y - 0.5 * hubScale, HUB_CENTER_Z);
   hubRoot.updateMatrixWorld(true);
 
-  pavilionRoot.add(exploreRoot, academyRoot, spawnRoot, spaRoot, hubRoot);
+  // --- 6 · Plotos Share Wall (north-east quarter of the spawn plaza) ---
+  // The asset is 13 units wide and faces local +Z (screens and benches on
+  // +Z). Shrink it to fit the plaza and turn it to face the fountain.
+  const SHARE_WALL_X = 3.46;
+  const SHARE_WALL_Z = -3.46;
+  const shareScene = shareGltf.scene;
+  shareScene.name = 'ShareWallMesh';
+  const shareScale = 6.2 / 13;
+  shareScene.scale.setScalar(shareScale);
+  // plotos_share_wall.glb ships POSITION only (trimesh export). MeshToonMaterial
+  // needs normals or the whole merge renders black.
+  shareScene.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    if (!child.geometry.getAttribute('normal')) child.geometry.computeVertexNormals();
+  });
+  shareScene.updateMatrixWorld(true);
+  const shareBox = new THREE.Box3().setFromObject(shareScene);
+  const shareCenter = shareBox.getCenter(new THREE.Vector3());
+  shareScene.position.set(-shareCenter.x, -shareBox.min.y, -shareCenter.z);
+
+  const shareScreen = shareScene.getObjectByName('Screen_1');
+  if (shareScreen?.material) {
+    const screenMap = makeShareWallScreenTexture();
+    shareScreen.material = shareScreen.material.clone();
+    shareScreen.material.name = 'ShareScreen';
+    shareScreen.material.map = screenMap;
+    shareScreen.material.color.setHex(0xffffff);
+    shareScreen.material.emissive = new THREE.Color(0x44406f);
+    shareScreen.material.emissiveMap = screenMap;
+    shareScreen.material.emissiveIntensity = 0.7;
+    shareScreen.material.needsUpdate = true;
+  }
+
+  const shareRoot = new THREE.Group();
+  shareRoot.name = 'ShareWall';
+  shareRoot.add(shareScene);
+  shareRoot.position.set(SHARE_WALL_X, DECK_Y, SHARE_WALL_Z);
+  // Local +Z must point from the north-east spot back to the plaza centre.
+  shareRoot.rotation.y = -Math.PI / 4;
+
+  pavilionRoot.add(exploreRoot, academyRoot, spawnRoot, spaRoot, hubRoot, shareRoot);
 
   // Our toon/material + texture pipeline across all four islands. None of
   // Raoul's raw PBR look survives; clouds/water/crystals are visual-only.
@@ -1404,6 +1501,7 @@ Promise.all([
       castShadow: true,
     }
   );
+  prepareBuilding(shareRoot, { passThrough: /banner|emblem|screen|glow/i });
 
   addSpawnFountain(spawnRoot);
 
@@ -1416,6 +1514,7 @@ Promise.all([
   portalBuildingRoots.academy = academyRoot;
   portalBuildingRoots.explore = exploreRoot;
   portalBuildingRoots.hub = hubRoot;
+  portalBuildingRoots.sharewall = shareRoot;
   Object.entries(portalBuildingRoots).forEach(([key, root]) => {
     root?.traverse((child) => {
       if (!child.isMesh) return;
@@ -1449,6 +1548,17 @@ Promise.all([
     root: academyRoot,
     groundY: DECK_Y,
     getPlayer: () => characterGroup.position,
+  });
+
+  // Subtle magical motes around the Plotos Share Wall (12 points, one draw).
+  if (shareWallVFX) {
+    shareWallVFX.dispose();
+    shareWallVFX = null;
+  }
+  shareWallVFX = createShareWallVFX({
+    scene,
+    root: shareRoot,
+    groundY: DECK_Y,
   });
 
   // --- Bridges across the spawn plaza's cardinal gates -----------------
@@ -1629,13 +1739,14 @@ Promise.all([
     window.__TES3D_OCTO__ = octopusNPC;
     window.__TES3D_HUB_VFX__ = hubVFX;
     window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
+    window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
   }
 
   loadingOverlay.classList.add('hidden');
   statusPill.classList.remove('badge-neutral');
   statusPill.classList.add('badge-positive');
   statusText.textContent = 'Dream VFX Ready';
-  notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub'] });
+  notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub', 'sharewall'] });
 });
 
 // --- Load Character GLB (celestial_girl_rigged_nostaff.glb) & Animations ---
@@ -1767,6 +1878,7 @@ modeSelect.addEventListener('change', (e) => {
 // --- Teleport: click a place name to jump the avatar there ---
 const TELEPORT_SPOTS = {
   spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z + 3.0, look: 'academy' },
+  sharewall: { name: 'Share Wall', x: 1.9, z: -1.9, look: 'sharewall' },
   academy: { name: 'Workspace', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
   explore: { name: 'Explore Pavilion', x: EXPLORE_CENTER_X - 1.6, z: 0, look: 'explore' },
   spa: { name: 'Sky Spa', x: SPA_CENTER_X + 5.2, z: 0, look: 'spa' },
@@ -1810,11 +1922,13 @@ function frameCameraOnCharacter(spot) {
     );
     const lookX =
       spot.look === 'explore' ? EXPLORE_CENTER_X :
-      spot.look === 'spa' ? SPA_CENTER_X : 0;
+      spot.look === 'spa' ? SPA_CENTER_X :
+      spot.look === 'sharewall' ? 3.46 : 0;
     const lookZ =
       spot.look === 'explore' ? 0 :
       spot.look === 'spa' ? 0 :
-      spot.look === 'hub' ? HUB_CENTER_Z : ACADEMY_CENTER_Z;
+      spot.look === 'hub' ? HUB_CENTER_Z :
+      spot.look === 'sharewall' ? -3.46 : ACADEMY_CENTER_Z;
     camera.lookAt(lookX, characterGroup.position.y + EYE_HEIGHT, lookZ);
     return;
   }
@@ -1895,6 +2009,7 @@ mapUI = createMap({
     { key: 'spa', label: 'Sky Spa', x: SPA_CENTER_X, z: 0, kind: 'island' },
     { key: 'hub', label: 'Plotos Hub', x: 0, z: HUB_CENTER_Z, kind: 'island' },
     { key: 'spawn', label: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, kind: 'spawn' },
+    { key: 'sharewall', label: 'Share Wall', x: 3.46, z: -3.46, kind: 'island' },
   ],
   getPlayer: () => characterGroup.position,
 });
@@ -2399,6 +2514,11 @@ const PORTAL_INFO = {
     route: '/upload',
     copy: 'Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.',
   },
+  sharewall: {
+    label: 'Share Wall',
+    route: '/sharewall',
+    copy: 'Post your profile to the Plotos wall and browse other builders — name, headline, university, skills, links and achievements.',
+  },
 };
 
 const worldBridgeState = {
@@ -2537,6 +2657,7 @@ const PORTAL_PAGE = {
   academy: () => '/account',
   explore: () => '/explore',
   hub: () => worldBridgeState.resumePath || '/upload',
+  sharewall: () => '/sharewall',
 };
 
 function pageForPortal(key) {
@@ -2599,7 +2720,7 @@ window.addEventListener('message', (event) => {
 
 // Announce readiness even if this script is loaded outside the host app; the
 // host ignores the message, while an embedded page transitions out of loading.
-notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub'] });
+notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub', 'sharewall'] });
 
 /* ---------------------------------------------------------------------------
    Proximity screens — when the avatar walks up to a holo screen, a "Press T"
@@ -3004,6 +3125,7 @@ function animate() {
 
   // Subtle motes, proximity feedback and pooled sparkles for the workspace.
   if (workspaceVFX) workspaceVFX.update(elapsed, dt);
+  if (shareWallVFX) shareWallVFX.update(elapsed);
   if (workspaceVFX) updateAreaActivation();
   if (mapUI) mapUI.update();
 
@@ -3039,6 +3161,10 @@ window.addEventListener('pagehide', () => {
   if (workspaceVFX) {
     workspaceVFX.dispose();
     workspaceVFX = null;
+  }
+  if (shareWallVFX) {
+    shareWallVFX.dispose();
+    shareWallVFX = null;
   }
   if (mapUI) {
     mapUI.dispose();

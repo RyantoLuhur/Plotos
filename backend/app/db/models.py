@@ -662,3 +662,19 @@ class RequirementExtractionCache(TimestampMixin, Base):
         DateTime(timezone=True), nullable=False
     )
 
+
+class ShareWallPost(TimestampMixin, Base):
+    """Public profile card posted from the Plotos Share Wall in the 3D world."""
+
+    __tablename__ = "share_wall_posts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    headline: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    university: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    major: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    linkedin_url: Mapped[str | None] = mapped_column(String(700))
+    portfolio_url: Mapped[str | None] = mapped_column(String(700))
+    skills: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    achievement: Mapped[str] = mapped_column(Text, default="", nullable=False)

@@ -94,6 +94,7 @@ def create_app() -> FastAPI:
             or path == f"{prefix}/health"
             or (path in {f"{prefix}/auth/register", f"{prefix}/auth/login"} and request.method == "POST")
             or path.startswith(f"{prefix}/uploads/")
+            or path.startswith(f"{prefix}/sharewall")
             or (path == f"{prefix}/users" and request.method == "POST")
             or (path == f"{prefix}/explore" and request.method == "POST")
         ):
