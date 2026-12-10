@@ -54,13 +54,17 @@ export function createOctopusNPC({
   shadow.position.set(anchor.x, groundY + 0.02, anchor.z);
   scene.add(shadow);
 
-  // Invisible collision box so the avatar can't walk through the octopus.
+  // Collision-only box so the avatar can't walk through the octopus. It must
+  // never be drawn: Raycaster ignores object.visible (it only tests layers),
+  // so hiding the mesh keeps the collision while removing the white box that
+  // a transparent opacity:0 material still leaves in the frame.
   const collisionBox = new THREE.Mesh(
     new THREE.BoxGeometry(0.5, 0.45, 0.5),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0 })
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, colorWrite: false, depthWrite: false })
   );
   collisionBox.position.set(anchor.x, groundY + HOVER_BASE + 0.15, anchor.z);
   collisionBox.name = 'OctopusCollision';
+  collisionBox.visible = false;
   scene.add(collisionBox);
 
   const uniforms = {
