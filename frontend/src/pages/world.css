@@ -1,0 +1,458 @@
+/* Full-screen 3D campus host. The iframe owns the scene; this layer owns the
+   Plotos navigation, portal dialog and fail-safe actions. */
+
+.world-shell {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  background: #0c0a17;
+  color: #f7f3ff;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.world-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0c0a17;
+}
+
+.world-hud {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(16, 13, 31, 0.74);
+  box-shadow: 0 18px 40px rgba(6, 4, 15, 0.32);
+  backdrop-filter: blur(16px);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.world-back,
+.world-ghost,
+.world-primary,
+.world-dock-button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.world-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f3ff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.world-back:hover,
+.world-ghost:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.world-hud-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.world-hud-copy strong {
+  font-size: 0.9rem;
+  letter-spacing: -0.01em;
+}
+
+.world-hud-copy span {
+  overflow: hidden;
+  color: rgba(240, 235, 255, 0.68);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.world-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.world-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(240, 235, 255, 0.72);
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.world-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f2c14e;
+  box-shadow: 0 0 0 4px rgba(242, 193, 78, 0.14);
+}
+
+.world-status.is-ready .world-status-dot {
+  background: #57d6a0;
+  box-shadow: 0 0 0 4px rgba(87, 214, 160, 0.16);
+}
+
+.world-status.is-failed .world-status-dot {
+  background: #ff8d7a;
+  box-shadow: 0 0 0 4px rgba(255, 141, 122, 0.16);
+}
+
+.world-ghost {
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: transparent;
+  color: #f7f3ff;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.world-loading,
+.world-fallback {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 6;
+  width: min(440px, calc(100vw - 36px));
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 20px;
+  background: rgba(16, 13, 31, 0.82);
+  box-shadow: 0 24px 70px rgba(4, 2, 12, 0.5);
+  backdrop-filter: blur(18px);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.world-loading p {
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+
+.world-loading small {
+  color: rgba(240, 235, 255, 0.62);
+}
+
+.world-spinner {
+  display: inline-block;
+  width: 30px;
+  height: 30px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-top-color: #a78bfa;
+  border-radius: 50%;
+  animation: world-spin 900ms linear infinite;
+}
+
+@keyframes world-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.world-fallback {
+  text-align: left;
+}
+
+.world-fallback h2 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.world-fallback p {
+  margin: 0 0 16px;
+  color: rgba(240, 235, 255, 0.72);
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.world-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.world-dock {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: rgba(16, 13, 31, 0.74);
+  box-shadow: 0 18px 40px rgba(6, 4, 15, 0.32);
+  backdrop-filter: blur(16px);
+  transform: translateX(-50%);
+}
+
+.world-dock-title {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  color: rgba(240, 235, 255, 0.56);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.world-dock-button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #f7f3ff;
+  text-align: left;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.world-dock-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-1px);
+}
+
+.world-dock-button span:last-child {
+  display: grid;
+  gap: 1px;
+}
+
+.world-dock-button strong {
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.world-dock-button small {
+  color: rgba(240, 235, 255, 0.6);
+  font-size: 0.68rem;
+}
+
+.world-dock-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.06);
+}
+
+.world-modal-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(7, 5, 16, 0.62);
+  backdrop-filter: blur(6px);
+  animation: world-fade 180ms ease-out;
+}
+
+.world-modal {
+  position: relative;
+  width: min(480px, 100%);
+  padding: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(124, 92, 255, 0.2), transparent 55%),
+    rgba(18, 15, 34, 0.96);
+  box-shadow: 0 30px 80px rgba(3, 2, 10, 0.6);
+  animation: world-pop 200ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.world-modal-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: #f7f3ff;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.world-modal-close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.world-modal-kicker {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.world-modal h2 {
+  margin: 0 0 8px;
+  font-size: 1.5rem;
+  letter-spacing: -0.03em;
+}
+
+.world-modal > p {
+  margin: 0 0 18px;
+  color: rgba(240, 235, 255, 0.72);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.world-modal-meta {
+  display: grid;
+  gap: 10px;
+  margin: 0 0 22px;
+  padding: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.world-modal-meta div {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.world-modal-meta dt {
+  color: rgba(240, 235, 255, 0.54);
+  font-size: 0.74rem;
+}
+
+.world-modal-meta dd {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+.world-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.world-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(120deg, #8b6cff, #6f8cff);
+  box-shadow: 0 12px 30px rgba(111, 108, 255, 0.35);
+  color: #fff;
+  font-size: 0.83rem;
+  font-weight: 700;
+}
+
+.world-primary:hover {
+  filter: brightness(1.08);
+}
+
+@keyframes world-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes world-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+@media (max-width: 720px) {
+  .world-hud {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .world-hud-copy {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .world-hud-actions {
+    margin-left: auto;
+  }
+
+  .world-status {
+    display: none;
+  }
+
+  .world-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: calc(100vw - 20px);
+  }
+
+  .world-dock-title {
+    display: none;
+  }
+
+  .world-dock-button {
+    flex: 1 1 30%;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .world-dock-button small {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world-spinner {
+    animation-duration: 2s;
+  }
+
+  .world-modal,
+  .world-modal-layer {
+    animation: none;
+  }
+
+  .world-dock-button:hover {
+    transform: none;
+  }
+}

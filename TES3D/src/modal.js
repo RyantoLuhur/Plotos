@@ -52,6 +52,9 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     <div class="modal-backdrop" data-close></div>
     <div class="modal-stage" role="dialog" aria-modal="true" aria-label="Fantasy frame">
       <canvas class="modal-canvas"></canvas>
+      <button type="button" class="modal-close" data-modal-close aria-label="Close dialog">
+        <span aria-hidden="true">&times;</span>
+      </button>
       <div class="modal-content">
         <div class="modal-webapp">
           <div class="modal-webapp-bar">
@@ -609,6 +612,7 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
   }
 
   overlay.querySelector('[data-close]').addEventListener('click', close);
+  overlay.querySelector('[data-modal-close]').addEventListener('click', close);
   stage.addEventListener('click', (e) => e.stopPropagation());
 
   window.addEventListener('keydown', (e) => {

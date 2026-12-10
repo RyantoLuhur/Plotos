@@ -810,6 +810,9 @@ const plazaBounds = new THREE.Box2(
 );
 const floatingFragments = [];
 const modalScreens = [];
+// Portal roots are tagged so a click on any part of a building opens its
+// Plotos destination instead of only the hologram screens.
+const portalBuildingRoots = { academy: null, explore: null, hub: null };
 
 const dracoLoader = new DRACOLoader();
 dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
@@ -1370,6 +1373,19 @@ Promise.all([
 
   addSpawnFountain(spawnRoot);
 
+  // Tag each main building so its whole silhouette is clickable. Hologram
+  // screens keep their own calculator modal, so they are excluded here.
+  portalBuildingRoots.academy = academyRoot;
+  portalBuildingRoots.explore = exploreRoot;
+  portalBuildingRoots.hub = hubRoot;
+  Object.entries(portalBuildingRoots).forEach(([key, root]) => {
+    root?.traverse((child) => {
+      if (!child.isMesh) return;
+      const label = `${child.name || ''} ${child.material?.name || ''}`;
+      if (/holo|screen|display/i.test(label)) return;
+      child.userData.plotosPortal = key;
+    });
+  });
   // Animate the explore pavilion's floating rock fragments.
   pavilionRoot.traverse((child) => {
     if (child.name && child.name.includes('FloatingFragment')) {
@@ -1553,6 +1569,7 @@ Promise.all([
   statusPill.classList.remove('badge-neutral');
   statusPill.classList.add('badge-positive');
   statusText.textContent = 'Dream VFX Ready';
+  notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub'] });
 });
 
 // --- Load Character GLB (celestial_girl_rigged_nostaff.glb) & Animations ---
@@ -2287,6 +2304,212 @@ const modalFrame = createModalFrame({
   canOpen: () => exploreMode !== 'fps',
   isScreenHit: pickModalScreen,
 });
+
+/* ---------------------------------------------------------------------------
+   Plotos campus portals — bridge to the React host.
+   Clicking a main building (or the fallback portal dialog) posts a message to
+   the parent app, which opens the real product route and can resume the last
+   reached assessment step. Standalone (no iframe) navigates directly.
+   ------------------------------------------------------------------------- */
+const PORTAL_INFO = {
+  academy: {
+    label: 'Career Academy',
+    route: '/upload',
+    copy: 'Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.',
+  },
+  explore: {
+    label: 'Explore Pavilion',
+    route: '/explore',
+    copy: 'Browse career deep dives, compare role families, and see what the market asks for before you commit.',
+  },
+  hub: {
+    label: 'Plotos Hub',
+    route: '/account',
+    copy: 'Open your workspace: saved roles, assessment progress, and the next useful step in one place.',
+  },
+};
+
+const worldBridgeState = {
+  lastStep: 0,
+  resumePath: '/upload',
+  resumeLabel: 'Start at Step 1 · Upload CV',
+};
+
+function notifyHost(type, payload = {}) {
+  if (window.parent === window) return;
+  const message = { type, ...payload };
+  try {
+    window.parent.postMessage(message, window.location.origin);
+  } catch {
+    window.parent.postMessage(message, '*');
+  }
+}
+
+const portalOverlay = document.createElement('div');
+portalOverlay.className = 'portal-overlay';
+portalOverlay.setAttribute('aria-hidden', 'true');
+portalOverlay.innerHTML = `
+  <div class="portal-backdrop" data-portal-close></div>
+  <section class="portal-card" role="dialog" aria-modal="true" aria-labelledby="portal-title">
+    <button type="button" class="portal-close" data-portal-close aria-label="Close building dialog">
+      <span aria-hidden="true">&times;</span>
+    </button>
+    <span class="portal-kicker">PLOTOS CAMPUS PORTAL</span>
+    <h2 id="portal-title">Career Academy</h2>
+    <p id="portal-copy"></p>
+    <div class="portal-meta">
+      <span>Destination</span>
+      <strong id="portal-route">/upload</strong>
+    </div>
+    <div class="portal-actions">
+      <button type="button" class="portal-enter" id="portal-enter">Enter building <span aria-hidden="true">&rarr;</span></button>
+      <button type="button" class="portal-cancel" data-portal-close>Not now</button>
+    </div>
+  </section>
+`;
+document.body.appendChild(portalOverlay);
+
+const portalTitleEl = portalOverlay.querySelector('#portal-title');
+const portalCopyEl = portalOverlay.querySelector('#portal-copy');
+const portalRouteEl = portalOverlay.querySelector('#portal-route');
+const portalEnterEl = portalOverlay.querySelector('#portal-enter');
+const portalCloseEl = portalOverlay.querySelector('.portal-close');
+let activePortal = null;
+
+function destinationFor(key) {
+  if (key === 'academy') return worldBridgeState.resumePath || '/upload';
+  return PORTAL_INFO[key]?.route || '/upload';
+}
+
+function refreshPortalCopy() {
+  if (!activePortal) return;
+  const info = PORTAL_INFO[activePortal];
+  portalTitleEl.textContent = info.label;
+  portalCopyEl.textContent = info.copy;
+  portalRouteEl.textContent = destinationFor(activePortal);
+  if (activePortal === 'academy') {
+    portalEnterEl.innerHTML = `${worldBridgeState.resumeLabel} <span aria-hidden="true">&rarr;</span>`;
+  } else {
+    portalEnterEl.innerHTML = `Enter ${info.label} <span aria-hidden="true">&rarr;</span>`;
+  }
+}
+
+function openPortal(key) {
+  if (!PORTAL_INFO[key]) return;
+  activePortal = key;
+  refreshPortalCopy();
+  portalOverlay.classList.add('is-open');
+  portalOverlay.setAttribute('aria-hidden', 'false');
+  if (document.pointerLockElement) document.exitPointerLock?.();
+  portalCloseEl.focus({ preventScroll: true });
+}
+
+function closePortal() {
+  if (!activePortal) return;
+  portalOverlay.classList.remove('is-open');
+  portalOverlay.setAttribute('aria-hidden', 'true');
+  activePortal = null;
+}
+
+function enterPortal() {
+  if (!activePortal) return;
+  const key = activePortal;
+  const destination = destinationFor(key);
+  notifyHost('plotos:enter-portal', { portal: key });
+  closePortal();
+  // Standalone mode (served outside the React app) navigates directly.
+  if (window.parent === window) window.location.assign(destination);
+}
+
+portalOverlay.querySelectorAll('[data-portal-close]').forEach((el) => {
+  el.addEventListener('click', closePortal);
+});
+portalEnterEl.addEventListener('click', enterPortal);
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !activePortal) return;
+  e.preventDefault();
+  closePortal();
+});
+
+// Click (not drag) on a tagged building opens its portal.
+const portalPickRay = new THREE.Raycaster();
+const portalPickNdc = new THREE.Vector2();
+let portalPointerDown = null;
+
+function pickPortalAt(event) {
+  const roots = Object.values(portalBuildingRoots).filter(Boolean);
+  if (!roots.length) return null;
+  const rect = renderer.domElement.getBoundingClientRect();
+  portalPickNdc.set(
+    ((event.clientX - rect.left) / rect.width) * 2 - 1,
+    -((event.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  portalPickRay.setFromCamera(portalPickNdc, camera);
+  const hits = portalPickRay.intersectObjects(roots, true);
+  for (const hit of hits) {
+    let node = hit.object;
+    while (node) {
+      if (node.userData?.plotosPortal) return node.userData.plotosPortal;
+      node = node.parent;
+    }
+  }
+  return null;
+}
+
+renderer.domElement.addEventListener('pointerdown', (event) => {
+  portalPointerDown = { x: event.clientX, y: event.clientY };
+});
+
+renderer.domElement.addEventListener('click', (event) => {
+  if (exploreMode === 'fps' || activePortal) return;
+  if (portalPointerDown) {
+    const moved = Math.hypot(event.clientX - portalPointerDown.x, event.clientY - portalPointerDown.y);
+    if (moved > 8) return; // orbit drag, not a click
+  }
+  // Hologram screens keep the calculator; buildings open Plotos portals.
+  if (pickModalScreen(event)) return;
+  const key = pickPortalAt(event);
+  if (!key) return;
+  // Inside the React app the host owns the dialog; standalone uses ours.
+  if (window.parent !== window) notifyHost('plotos:open-portal', { portal: key });
+  else openPortal(key);
+});
+
+renderer.domElement.addEventListener('pointermove', (event) => {
+  if (exploreMode === 'fps' || activePortal) return;
+  if (pickModalScreen(event) || pickPortalAt(event)) {
+    renderer.domElement.style.cursor = 'pointer';
+  }
+});
+
+// Host -> world bridge.
+window.addEventListener('message', (event) => {
+  if (event.origin !== window.location.origin) return;
+  const data = event.data;
+  if (!data || typeof data !== 'object') return;
+
+  if (data.type === 'plotos:state' && data.state) {
+    const state = data.state;
+    worldBridgeState.lastStep = Number(state.lastStep) || 0;
+    worldBridgeState.resumePath = String(state.resumePath || '/upload');
+    worldBridgeState.resumeLabel = String(state.resumeLabel || 'Start at Step 1 · Upload CV');
+    refreshPortalCopy();
+    return;
+  }
+
+  if (data.type === 'plotos:teleport' && typeof data.portal === 'string') {
+    if (TELEPORT_SPOTS[data.portal]) teleportTo(data.portal);
+    return;
+  }
+
+  if (data.type === 'plotos:open-portal' && PORTAL_INFO[data.portal]) {
+    openPortal(data.portal);
+  }
+});
+
+// Announce readiness even if this script is loaded outside the host app; the
+// host ignores the message, while an embedded page transitions out of loading.
+notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub'] });
 
 /* ---------------------------------------------------------------------------
    Chat — press Enter to open the composer, Enter again to send.

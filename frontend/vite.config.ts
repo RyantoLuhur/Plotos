@@ -4,7 +4,7 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-const SPA_ROUTES = ["account", "explore", "upload", "confirm", "jobs", "gaps", "roadmap", "live"];
+const SPA_ROUTES = ["account", "world", "explore", "upload", "confirm", "jobs", "gaps", "roadmap", "live"];
 
 /** Emit static HTML entrypoints for every client-side route so Vercel Services never 404s on deep links. */
 function spaRouteHtmlFallback(): Plugin {
