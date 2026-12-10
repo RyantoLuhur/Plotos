@@ -138,6 +138,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   text-decoration: none;
   padding: 8px 14px;
   font-family: var(--font-inter);
@@ -326,6 +327,72 @@ input:focus-visible {
   font-weight: 600;
 }
 
+/* Time-of-day sun/moon toggle, paired beside the volume button */
+.time-toggle {
+  position: fixed;
+  top: 78px;
+  left: 60px;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(190, 170, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(24, 18, 48, 0.82);
+  color: #ffd479;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 20px rgba(6, 12, 30, 0.4),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.14);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.time-toggle:hover {
+  background: rgba(60, 48, 110, 0.9);
+  border-color: rgba(112, 220, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.time-toggle:active {
+  transform: scale(0.95);
+}
+
+.time-toggle:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.time-toggle .time-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.time-toggle .time-icon--moon {
+  display: none;
+}
+
+.time-toggle.is-night {
+  color: #d8d6ff;
+  border-color: rgba(160, 170, 255, 0.5);
+}
+
+.time-toggle.is-night .time-icon--sun {
+  display: none;
+}
+
+.time-toggle.is-night .time-icon--moon {
+  display: block;
+}
+
 /* Segmented Control */
 .segmented-control {
   display: grid;
@@ -374,6 +441,67 @@ input:focus-visible {
 .seg-btn.active {
   background: var(--color-ember);
   color: #FFFFFF;
+}
+
+/* Point-of-view icon dock (top-right, aligned with the left icon row) */
+.pov-dock {
+  position: fixed;
+  top: 78px;
+  right: 18px;
+  z-index: 35;
+  display: flex;
+  gap: 8px;
+}
+
+.pov-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(190, 170, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(24, 18, 48, 0.82);
+  color: #cfd8ff;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 20px rgba(6, 12, 30, 0.4),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.14);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.pov-btn svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
+.pov-btn:hover {
+  background: rgba(60, 48, 110, 0.9);
+  border-color: rgba(112, 220, 255, 0.5);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.pov-btn:active {
+  transform: scale(0.95);
+}
+
+.pov-btn:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.pov-btn.active {
+  background: var(--color-ember);
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #ffffff;
 }
 
 /* Range Slider */
@@ -806,78 +934,6 @@ input[type="range"] {
 /* ---------------------------------------------------------------------------
    Teleport — click a place name to travel there instantly
    --------------------------------------------------------------------------- */
-.teleport-panel {
-  position: absolute;
-  top: 84px;
-  left: 24px;
-  z-index: 15;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--color-border);
-  box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
-}
-
-.teleport-title {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--color-ember);
-  padding: 0 4px;
-}
-
-.teleport-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.teleport-btn {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 8px 12px 8px 10px;
-  border: 0;
-  border-radius: 10px;
-  cursor: pointer;
-  text-align: left;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--color-ink);
-  background: transparent;
-  transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    transform 0.14s ease;
-}
-
-.teleport-btn:hover {
-  background: rgba(122, 96, 220, 0.12);
-  color: #4b3a8f;
-  transform: translateX(2px);
-}
-
-.teleport-btn:active {
-  transform: translateX(2px) scale(0.985);
-}
-
-.teleport-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: linear-gradient(140deg, #a78bfa, #e0a94b);
-  box-shadow: 0 0 0 3px rgba(167, 139, 250, 0.18);
-}
-
 .teleport-flash {
   position: fixed;
   inset: 0;
@@ -927,21 +983,8 @@ input[type="range"] {
 }
 
 @media (max-width: 900px) {
-  .teleport-panel {
-    top: auto;
-    bottom: 86px;
-    left: 12px;
-    padding: 8px;
-    gap: 6px;
-  }
-
-  .teleport-title {
-    display: none;
-  }
-
-  .teleport-btn {
-    font-size: 12px;
-    padding: 6px 10px;
+  .teleport-toast {
+    top: 74px;
   }
 }
 
@@ -1220,6 +1263,42 @@ input[type="range"] {
   color: #451a33;
 }
 
+/* Spawn tutorial hint — sits just below the Otty prompt and fades on its own.
+   pointer-events is inherited from .screen-hint, so it can never be clicked. */
+.screen-hint--run {
+  bottom: 100px;
+  padding: 9px 16px;
+  user-select: none;
+  transition:
+    opacity 1.6s ease,
+    transform 1.6s var(--ease-out);
+}
+
+.run-hint-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 13px;
+}
+
+.run-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 7px;
+  background: linear-gradient(150deg, #e9ddff, #c7b8ff);
+  color: #2b2450;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.2),
+    inset 0 -2px 0 rgba(55, 48, 163, 0.18);
+}
+
 /* ---------------------------------------------------------------------------
    NPC dialogue — bottom visual-novel box for the octopus guide
    --------------------------------------------------------------------------- */
@@ -1462,184 +1541,57 @@ input[type="range"] {
 }
 
 /* ---------------------------------------------------------------------------
-   Campus map — minimap panel + full-screen map (R closes the big one)
+   Teleport menu — navbar dropdown (replaces the old minimap/fullscreen map)
    --------------------------------------------------------------------------- */
-.map-panel {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  z-index: 35;
-  width: 252px;
-  transform: translateX(-50%);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-radius: 18px;
-  color: #f3eeff;
-  background: rgba(10, 18, 40, 0.86);
-  border: 1px solid rgba(112, 220, 255, 0.28);
-  box-shadow: 0 18px 48px rgba(6, 12, 30, 0.45);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+.teleport-menu {
+  position: relative;
 }
 
-.map-panel.hidden,
-.map-overlay.hidden {
+.teleport-list {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 14px;
+  color: #f3eeff;
+  background: rgba(12, 20, 44, 0.96);
+  border: 1px solid rgba(112, 220, 255, 0.28);
+  box-shadow: 0 18px 44px rgba(3, 8, 22, 0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: teleport-pop 0.18s var(--ease-out);
+}
+
+.teleport-list[hidden] {
   display: none;
 }
 
-.map-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.map-head > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.map-title {
-  font-family: var(--font-serif);
-  font-size: 20px;
-  line-height: 1.1;
-}
-
-.map-sub {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: rgba(220, 212, 239, 0.66);
-}
-
-.map-close {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border: 1px solid rgba(112, 220, 255, 0.28);
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #f3eeff;
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
+.teleport-item {
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #eaf2ff;
   cursor: pointer;
-}
-
-.map-close:hover {
-  background: rgba(112, 220, 255, 0.16);
-}
-
-.map-close--wide {
-  width: auto;
-  padding: 0 12px;
-  font-size: 13px;
-  font-weight: 600;
   white-space: nowrap;
+  transition: background-color 130ms var(--ease-out), color 130ms var(--ease-out);
 }
 
-.map-stage {
-  border-radius: 14px;
-  overflow: hidden;
-  aspect-ratio: 1;
-  background: radial-gradient(circle at 50% 45%, #16234a, #080f24 72%);
+.teleport-item:hover,
+.teleport-item:focus-visible {
+  background: rgba(112, 220, 255, 0.16);
+  color: #ffffff;
+  outline: none;
 }
 
-.map-stage svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.map-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.map-hint {
-  font-size: 11px;
-  color: rgba(220, 212, 239, 0.62);
-}
-
-.map-hint kbd {
-  display: inline-block;
-  min-width: 18px;
-  padding: 1px 5px;
-  border-radius: 6px;
-  border: 1px solid rgba(112, 220, 255, 0.35);
-  background: rgba(112, 220, 255, 0.14);
-  color: #dff6ff;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  text-align: center;
-}
-
-.map-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 90;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(4, 8, 22, 0.68);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-.map-modal {
-  width: min(86vh, 720px);
-  max-width: 94vw;
-  max-height: 92vh;
-  padding: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  border-radius: 24px;
-  color: #f3eeff;
-  background: rgba(10, 18, 40, 0.94);
-  border: 1px solid rgba(112, 220, 255, 0.3);
-  box-shadow: 0 30px 80px rgba(3, 8, 22, 0.6);
-  animation: map-pop 0.28s var(--ease-out);
-}
-
-.map-stage--big {
-  width: min(64vh, 100%);
-  margin: 0 auto;
-  box-shadow: inset 0 0 0 1px rgba(112, 220, 255, 0.14);
-}
-
-.map-hint--big {
-  text-align: center;
-}
-
-.map-avatar circle:first-child {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: map-pulse 2.6s ease-in-out infinite;
-}
-
-@keyframes map-pulse {
-  0%,
-  100% {
-    opacity: 0.55;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.35);
-  }
-}
-
-@keyframes map-pop {
+@keyframes teleport-pop {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.98);
+    transform: translateY(-6px) scale(0.98);
   }
   to {
     opacity: 1;
@@ -1647,18 +1599,100 @@ input[type="range"] {
   }
 }
 
+/* Small music mute toggle tucked under the navbar */
+.btn-mute {
+  position: fixed;
+  top: 78px;
+  left: 18px;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(190, 170, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(24, 18, 48, 0.82);
+  color: #eaf2ff;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 20px rgba(6, 12, 30, 0.4),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.14);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.btn-mute:hover {
+  background: rgba(60, 48, 110, 0.9);
+  border-color: rgba(112, 220, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.btn-mute:active {
+  transform: scale(0.95);
+}
+
+.btn-mute:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.btn-mute svg {
+  display: block;
+}
+
+.btn-mute .mute-slash {
+  display: none;
+}
+
+.btn-mute.is-muted {
+  color: #ffb3c0;
+}
+
+.btn-mute.is-muted .mute-slash {
+  display: block;
+}
+
+.btn-mute.is-muted .mute-wave {
+  display: none;
+}
+
 @media (max-width: 900px) {
-  /* Phones use the full-screen map directly (see map.js toggle). */
-  .map-panel {
-    display: none;
+  .btn-mute {
+    top: 66px;
+    left: 10px;
+    width: 32px;
+    height: 32px;
   }
 
-  .map-overlay {
-    padding: 10px;
+  .time-toggle {
+    top: 66px;
+    left: 50px;
+    width: 32px;
+    height: 32px;
   }
 
-  .map-stage--big {
-    width: min(72vh, 100%);
+  .pov-dock {
+    top: 66px;
+    right: 10px;
+    gap: 8px;
+  }
+
+  .pov-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .teleport-list {
+    position: fixed;
+    top: 66px;
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
   }
 }
 
@@ -1668,8 +1702,7 @@ input[type="range"] {
     transition: none;
   }
 
-  .map-modal,
-  .map-avatar circle:first-child {
+  .teleport-list {
     animation: none;
   }
 }

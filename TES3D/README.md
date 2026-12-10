@@ -20,8 +20,10 @@ TES3D/
 │  ├─ octopus-npc.js     Floating octopus companion
 │  ├─ npc-dialog.js      Choice-based dialogue overlay (no LLM)
 │  ├─ npc-dialog-data.js Static branching dialogue content
+│  ├─ audio.js           Looped background music (auto-play)
 │  └─ style.css          UI styling
 ├─ assets/               All 3D models (.glb, including workspace.glb)
+├─ After the Storm.mp3   Background music track
 └─ docs/
    └─ PRD.md             Product/feature notes
 ```
@@ -44,9 +46,11 @@ repository root.
 
 ## Controls
 
-- **Orbit** — drag to orbit, scroll to zoom, right-drag to pan.
-- **First Person / Top WASD** — `W A S D` (or arrow keys) to walk, `Shift` or `Q` to sprint, `Space` to jump.
+- **First Person / Top WASD** — use the two icon buttons at the top-right (aligned with the volume / day-night icons); `W A S D` (or arrow keys) to walk, `Shift` or `Q` to sprint, `Space` to jump.
+- **Day / Night** — click the sun/moon icon beside the volume button (under the navbar); the icon switches to a crescent moon at night and back to the sun during the day.
 - **Screens** — walk up to any holo screen; a **Press T** prompt appears and `T` opens it (no cursor click needed). Press `R` (or `Esc`) to quit the open screen.
 - **Buildings** — walk to a building entrance; the same **Press T** prompt enters its Plotos route (Academy, Explore, or Hub).
 - **NPC** — walk up to Otty the octopus; a **Press P** prompt appears and `P` opens the branching chat.
 - **Chat** — `Enter` opens the composer, `Enter` again sends.
+- **Teleport** — the **Teleport** button in the navbar opens a list of destinations (Workspace, Explore Pavilion, Sky Spa, Plotos Hub, Spawn Plaza and the four bridges). Pick one and the avatar jumps straight there.
+- **Music** — "After the Storm" loops automatically in the background. Browsers require one click/keypress before audio can start (autoplay policy). A small volume button under the navbar mutes/unmutes it (the icon is crossed out when muted).
