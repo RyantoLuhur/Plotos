@@ -37,6 +37,55 @@ function softDot(size = 64) {
   return tex;
 }
 
+function crystalTexture(size = 96) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.translate(size / 2, size / 2);
+  ctx.globalCompositeOperation = 'lighter';
+  const g = ctx.createRadialGradient(0, 0, 2, 0, 0, size * 0.45);
+  g.addColorStop(0, 'rgba(255,255,255,0.95)');
+  g.addColorStop(0.35, 'rgba(170,238,255,0.5)');
+  g.addColorStop(1, 'rgba(112,220,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(-size / 2, -size / 2, size, size);
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.34);
+  ctx.lineTo(size * 0.07, 0);
+  ctx.lineTo(0, size * 0.34);
+  ctx.lineTo(-size * 0.07, 0);
+  ctx.closePath();
+  ctx.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function sweepTexture(size = 256) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const r = size / 2;
+  ctx.translate(r, r);
+  ctx.lineCap = 'round';
+  const steps = 12;
+  for (let i = 0; i < 3; i++) {
+    const a0 = (i / 3) * Math.PI * 2;
+    for (let k = 0; k < steps; k++) {
+      const t = k / steps;
+      ctx.strokeStyle = `rgba(255,255,255,${0.6 * (1 - t)})`;
+      ctx.lineWidth = size * 0.06 * (1 - t * 0.55);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.82, a0 + t * 1.1, a0 + (t + 1 / steps) * 1.1);
+      ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function indicatorTexture(size = 128) {
   const c = document.createElement('canvas');
   c.width = c.height = size;
@@ -135,6 +184,7 @@ export function createWorkspaceVFX({
       uTime: { value: 0 },
       uPixelRatio: pixelRatio,
       uReduced: { value: reduced ? 1 : 0 },
+      uCenter: { value: new THREE.Vector2(deckCenter.x, deckCenter.z) },
     },
     vertexShader: /* glsl */ `
       attribute float aSeed;
@@ -143,11 +193,17 @@ export function createWorkspaceVFX({
       uniform float uTime;
       uniform float uPixelRatio;
       uniform float uReduced;
+      uniform vec2 uCenter;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
         vec3 p = position;
         float drift = 1.0 - uReduced;
+        // Slow orbit around the platform centre — the swarm circles the deck.
+        vec2 rel = p.xz - uCenter;
+        float ang = uTime * (0.05 + 0.09 * aSeed) * drift;
+        float ca = cos(ang), sa = sin(ang);
+        p.xz = uCenter + vec2(rel.x * ca - rel.y * sa, rel.x * sa + rel.y * ca);
         p.x += sin(uTime * 0.22 + aSeed * 9.0) * 0.55 * drift;
         p.z += cos(uTime * 0.18 + aSeed * 7.0) * 0.55 * drift;
         p.y += (sin(uTime * 0.32 + aSeed * 6.283) * 0.45 + 0.25) * drift;
@@ -260,6 +316,7 @@ export function createWorkspaceVFX({
      3 · Ground rings around interaction areas (flat, cheap, no lighting).
      ----------------------------------------------------------------------- */
   const ringGeoCache = new Map();
+  const sweepTex = sweepTexture(256);
   function makeRing(radius, x, z, color, phase, speed) {
     const outer = Math.max(0.75, radius);
     const inner = outer * 0.8;
@@ -272,11 +329,11 @@ export function createWorkspaceVFX({
     }
     const mat = new THREE.MeshBasicMaterial({
       color,
+      map: sweepTex,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.35,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(x, groundY + 0.035, z);
@@ -291,6 +348,36 @@ export function createWorkspaceVFX({
   }
   // Faint welcome ring in the middle of the spawn plaza.
   rings.push(makeRing(2.3, 0, 0, PLOTOS_PALETTE.cyan, 0.4, 0.8));
+
+  /* -----------------------------------------------------------------------
+     3b · Crystal orbiters — three shards circle the deck, each on its own
+     speed and height, so the platform always has something turning.
+     ----------------------------------------------------------------------- */
+  const orbitTex = crystalTexture(96);
+  const orbiters = [];
+  const ORBIT_RADIUS = Math.max(2.6, islandRadius * 0.52);
+  const ORBIT_COLORS = [PLOTOS_PALETTE.cyan, PLOTOS_PALETTE.gold, PLOTOS_PALETTE.lavender];
+  for (let i = 0; i < 3; i++) {
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: orbitTex,
+        color: ORBIT_COLORS[i],
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      })
+    );
+    sprite.scale.setScalar(1.05);
+    group.add(sprite);
+    orbiters.push({
+      sprite,
+      phase: (i / 3) * Math.PI * 2,
+      speed: 0.32 + i * 0.07,
+      lift: 1.0 + i * 0.45,
+      wobble: 0.35 + i * 0.15,
+    });
+  }
 
   /* -----------------------------------------------------------------------
      4 · Gentle crystal / tech display glow (shared toon materials).
@@ -505,8 +592,24 @@ export function createWorkspaceVFX({
     for (let i = 0; i < rings.length; i++) {
       const r = rings[i];
       r.mat.opacity = reduced
-        ? 0.3
-        : 0.2 + 0.16 * (0.5 + 0.5 * Math.sin(elapsed * r.speed + r.phase));
+        ? 0.35
+        : 0.32 + 0.22 * (0.5 + 0.5 * Math.sin(elapsed * r.speed + r.phase));
+      if (!reduced) r.mesh.rotation.y = elapsed * (0.45 + r.speed * 0.35);
+    }
+
+    for (let i = 0; i < orbiters.length; i++) {
+      const o = orbiters[i];
+      const a = o.phase + (reduced ? 0 : elapsed * o.speed);
+      o.sprite.position.set(
+        deckCenter.x + Math.cos(a) * ORBIT_RADIUS,
+        groundY + o.lift + (reduced ? 0 : Math.sin(elapsed * 0.8 + o.phase) * o.wobble),
+        deckCenter.z + Math.sin(a) * ORBIT_RADIUS
+      );
+      const twinkle = reduced ? 1 : 0.8 + 0.2 * Math.sin(elapsed * 1.4 + o.phase);
+      o.sprite.material.opacity = 0.9 * twinkle;
+      o.sprite.scale.setScalar(
+        1.05 * (reduced ? 1 : 0.88 + 0.16 * Math.sin(elapsed * 1.1 + o.phase))
+      );
     }
 
     if (floatRock && !reduced) {

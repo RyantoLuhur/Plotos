@@ -146,7 +146,7 @@ button.nav-signin { font-family: inherit; cursor: pointer; }
 .product-frame { position: relative; border: 1px solid #E2E8F0; border-radius: 22px; background: #FFFFFF; box-shadow: 0 20px 50px -20px rgba(15, 23, 42, 0.08); }
 .preview-topbar { display: flex; align-items: center; justify-content: space-between; padding: 19px 25px; border-bottom: 1px solid #E2E8F0; }
 .preview-topbar > span:first-child { display: flex; align-items: center; gap: 10px; color: #3730A3; font: 10px var(--font-mono); letter-spacing: .09em; font-weight: 600; }
-.preview-topbar svg { width: 19px; height: 19px; }
+.preview-topbar img { width: 19px; height: 19px; }
 .sample-pill { font-size: 10px; font-weight: 500; color: #3730A3; border: 1px solid #C7D2FE; background: #EEF2FF; padding: 4px 10px; border-radius: 20px; }
 .preview-workspace { display: grid; grid-template-columns: 39% 61%; }
 .job-preview { padding: 25px; border-right: 1px solid #E2E8F0; background: #F8FAFC; border-bottom-left-radius: 22px; }
@@ -234,7 +234,7 @@ button.nav-signin { font-family: inherit; cursor: pointer; }
 .capability-field h3 { font-size: 17px; font-weight: 600; letter-spacing: -.02em; margin: 22px 0 11px; color: #0F172A; }
 .capability-field p { font-size: 13px; line-height: 1.8; color: #475569; }
 .closing { padding-block: 100px 85px; text-align: center; }
-.closing > svg { margin: 0 auto 30px; width: 35px; height: 35px; color: #3730A3; }
+.closing > img { margin: 0 auto 30px; width: 35px; height: 35px; object-fit: contain; }
 .closing h2 { font: 400 clamp(52px,6.5vw,82px)/1 var(--font-serif); letter-spacing: -.025em; background: linear-gradient(130deg,#0F172A 35%,#3730A3); background-clip: text; -webkit-text-fill-color: transparent; }
 .closing p { font-size: 14px; margin-top: 24px; color: #475569; }
 .closing .hardware-button { margin-top: 30px; }

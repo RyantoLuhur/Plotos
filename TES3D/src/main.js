@@ -17,6 +17,7 @@ import { createTeleportMenu } from './teleport-menu.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 import { createBackgroundMusic } from './audio.js';
+import { applyPlotosLogos } from './plotos-logo.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -27,13 +28,8 @@ const statusText = document.getElementById('status-text');
 const modeButtons = document.querySelectorAll('.mode-btn');
 const timeToggle = document.getElementById('btn-time');
 const shaderButtons = document.querySelectorAll('.shader-btn');
-const intensitySlider = document.getElementById('slider-intensity');
-const intensityVal = document.getElementById('val-intensity');
-const sunSlider = document.getElementById('slider-sun');
-const sunVal = document.getElementById('val-sun');
 const camButtons = document.querySelectorAll('[data-cam]');
 const resetCamBtn = document.getElementById('btn-reset-cam');
-const autoRotateToggle = document.getElementById('toggle-rotate');
 const controlsHint = document.getElementById('controls-hint');
 const fpsCrosshair = document.getElementById('fps-crosshair');
 const screenHint = document.getElementById('screen-hint');
@@ -1339,6 +1335,11 @@ Promise.all([
   // stair entrance (+Z) faces the spawn plaza.
   const academyRoot = academyGltf.scene;
   academyRoot.name = 'Workspace';
+  // Drop the GLB's baked entrance staircase (+Z): the north cloud bridge now
+  // lands straight on the platform rim, so the steps would float in the gap.
+  for (const name of ['Stairs_marble', 'Stairs_gold']) {
+    academyRoot.getObjectByName(name)?.removeFromParent();
+  }
   // workspace.glb ships POSITION/TEXCOORD only (trimesh export), so every
   // shaded material would go black without normals. Compute them once here.
   academyRoot.traverse((child) => {
@@ -1407,6 +1408,10 @@ Promise.all([
 
   addSpawnFountain(spawnRoot);
 
+  // Every in-world logo (workspace main screen, hub hologram) uses the exact
+  // same brand mark as the site header.
+  applyPlotosLogos({ workspaceRoot: academyRoot, hubRoot });
+
   // Tag each main building so its whole silhouette is clickable. Hologram
   // screens keep their own website modal, so they are excluded here.
   portalBuildingRoots.academy = academyRoot;
@@ -1452,7 +1457,7 @@ Promise.all([
   // the -Z gate and the explore pavilion on the +X gate, both joined by a
   // cloud bridge so the hub reads as one scattered archipelago.
   const spawnStone = stoneBox(spawnRoot, ['Spawn_Cream_Stone']);
-  const academyStone = stoneBox(academyRoot, ['Cream_Stone']);
+  const academyStone = stoneBox(academyRoot, ['Platform_marble', 'Platform_floor']);
   const exploreStone = stoneBox(exploreRoot, ['IslandSlab_Rim']);
   const spaStone = stoneBox(spaRoot, ['Deck']);
   const hubStone = stoneBox(hubRoot, ['marble']);
@@ -1907,7 +1912,7 @@ teleportMenu = createTeleportMenu({
 
 // --- Time of Day (sun/moon toggle: Pagi <-> Malam) ---
 const DAY_HOUR = 10.5;
-const NIGHT_HOUR = 20;
+const NIGHT_HOUR = 22;
 let currentHour = DAY_HOUR;
 let isDayTime = true;
 
@@ -1969,12 +1974,14 @@ function setTimeOfDay(hour) {
     cSun.setHex(0xffe9b8);
     sunLight.intensity = 1.45 - t * 0.25;
   } else {
-    nightFactor = Math.min(1, (hour - 18.5) / 1.5);
-    cZenith.lerpColors(new THREE.Color(0x5c6cc0), new THREE.Color(0x171f47), nightFactor);
-    cMid.lerpColors(new THREE.Color(0xd2aede), new THREE.Color(0x32386f), nightFactor);
-    cHorizon.lerpColors(new THREE.Color(0xf7d6e2), new THREE.Color(0x5e5a94), nightFactor);
-    cSun.lerpColors(new THREE.Color(0xffe9b8), new THREE.Color(0xd8d6ff), nightFactor);
-    sunLight.intensity = 1.2 - nightFactor * 0.55;
+    // Dusk (19:30) still has a pink horizon; 22:00 is full moonlit night.
+    const t = Math.min(1, Math.max(0, (hour - 19) / 3));
+    nightFactor = 0.18 + t * 0.82;
+    cZenith.lerpColors(new THREE.Color(0x4a5aa8), new THREE.Color(0x171f47), t);
+    cMid.lerpColors(new THREE.Color(0xd8b3e6), new THREE.Color(0x32386f), t);
+    cHorizon.lerpColors(new THREE.Color(0xf7b6cf), new THREE.Color(0x5e5a94), t);
+    cSun.lerpColors(new THREE.Color(0xffd9c2), new THREE.Color(0xd8d6ff), t);
+    sunLight.intensity = 1.15 - t * 0.5;
   }
 
   currentNightFactor = nightFactor;
@@ -2121,6 +2128,10 @@ if (sunSlider) {
   });
 }
 
+// Shader intensity is fixed at 0.75 (only the toon look is exposed).
+fresnelMaterial.uniforms.uIntensity.value = 0.75;
+blueprintMaterial.uniforms.uIntensity.value = 0.75;
+
 // --- Camera Presets ---
 function setCameraPreset(preset) {
   const r = Math.max(modelRadius, 8);
@@ -2150,7 +2161,6 @@ if (autoRotateToggle) {
     controls.autoRotateSpeed = 1.2;
   });
 }
-
 // --- Resize Handler ---
 window.addEventListener('resize', () => {
   camera.aspect = container.clientWidth / container.clientHeight;
