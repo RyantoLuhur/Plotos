@@ -1009,3 +1009,63 @@ input[type="range"] {
     padding: 6px 10px;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Proximity hint — "Press T" when the character stands near a holo screen
+   --------------------------------------------------------------------------- */
+.screen-hint {
+  position: fixed;
+  left: 50%;
+  bottom: 108px;
+  z-index: 46;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px 10px 10px;
+  border-radius: 999px;
+  background: rgba(24, 18, 48, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow:
+    0 18px 42px rgba(12, 8, 32, 0.5),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.26);
+  transform: translate(-50%, 14px) scale(0.9);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.22s ease,
+    transform 0.3s var(--ease-out);
+}
+
+.screen-hint.hidden {
+  display: none;
+}
+
+.screen-hint.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+.screen-hint-key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #2b2450;
+  background: linear-gradient(150deg, #cfeaff, #a9c8ff);
+  box-shadow:
+    0 2px 8px rgba(0, 0, 0, 0.25),
+    inset 0 -2px 0 rgba(55, 48, 163, 0.18);
+}
+
+.screen-hint-text {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f3eeff;
+}
