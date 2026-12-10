@@ -1,0 +1,2504 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { createFantasyVFX } from './vfx.js';
+import { createSpaVFX } from './spa-vfx.js';
+import { createOctopusNPC } from './octopus-npc.js';
+import { createHubVFX } from './hub-vfx.js';
+import { createModalFrame } from './modal.js';
+
+// --- DOM Elements ---
+const container = document.getElementById('canvas-container');
+const loadingOverlay = document.getElementById('loading-overlay');
+const loadingProgress = document.getElementById('loading-progress');
+const statusPill = document.getElementById('status-pill');
+const statusText = document.getElementById('status-text');
+const modeButtons = document.querySelectorAll('.mode-btn');
+const timeSlider = document.getElementById('slider-time');
+const timeVal = document.getElementById('val-time');
+const shaderButtons = document.querySelectorAll('.shader-btn');
+const intensitySlider = document.getElementById('slider-intensity');
+const intensityVal = document.getElementById('val-intensity');
+const sunSlider = document.getElementById('slider-sun');
+const sunVal = document.getElementById('val-sun');
+const camButtons = document.querySelectorAll('[data-cam]');
+const resetCamBtn = document.getElementById('btn-reset-cam');
+const autoRotateToggle = document.getElementById('toggle-rotate');
+const controlsHint = document.getElementById('controls-hint');
+const fpsCrosshair = document.getElementById('fps-crosshair');
+
+// --- Scene, Camera, Renderer ---
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xcfe0ff);
+scene.fog = new THREE.FogExp2(0xcbd9ff, 0.0062);
+
+const camera = new THREE.PerspectiveCamera(
+  45,
+  container.clientWidth / container.clientHeight,
+  0.1,
+  300
+);
+camera.position.set(16, 11, 18);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(container.clientWidth, container.clientHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.86;
+container.appendChild(renderer.domElement);
+
+// --- Post-processing: gentle bloom + pastel colour grade + vignette ---
+const composer = new EffectComposer(renderer);
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+composer.setSize(container.clientWidth, container.clientHeight);
+
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
+
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(container.clientWidth, container.clientHeight),
+  0.2,
+  0.55,
+  0.94
+);
+composer.addPass(bloomPass);
+
+const PastelGradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uVignette: { value: 0.32 },
+    uSaturation: { value: 1.06 },
+    uCool: { value: new THREE.Color(0x8fa8ff) },
+    uWarm: { value: new THREE.Color(0xffe8c9) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uVignette;
+    uniform float uSaturation;
+    uniform vec3 uCool;
+    uniform vec3 uWarm;
+    varying vec2 vUv;
+    void main() {
+      vec4 tex = texture2D(tDiffuse, vUv);
+      vec3 col = tex.rgb;
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, uSaturation);
+      // Pastel split-tone: cool lavender shadows, warm gold highlights.
+      col = mix(col, col * uCool, smoothstep(0.55, 0.0, luma) * 0.16);
+      col = mix(col, col * uWarm, smoothstep(0.45, 1.0, luma) * 0.10);
+      col = (col - 0.5) * 1.015 + 0.5;
+      float vig = smoothstep(0.92, 0.28, distance(vUv, vec2(0.5)));
+      col *= mix(1.0, vig, uVignette);
+      gl_FragColor = vec4(col, tex.a);
+    }
+  `,
+};
+const gradePass = new ShaderPass(PastelGradeShader);
+composer.addPass(gradePass);
+composer.addPass(new OutputPass());
+
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.maxPolarAngle = Math.PI / 2 - 0.03;
+controls.minDistance = 4;
+controls.maxDistance = 65;
+controls.target.set(0, 2, 0);
+
+const fpsControls = new PointerLockControls(camera, renderer.domElement);
+
+// --- 3D Character Avatar (celestial_girl.glb, scaled to human size) ---
+const CHARACTER_HEIGHT = 0.9; // ~1.8m in the explore pavilion's units
+const EYE_HEIGHT = CHARACTER_HEIGHT * 0.9;
+const characterGroup = new THREE.Group();
+characterGroup.position.set(0, 0, -1.8);
+const spawnPoint = new THREE.Vector3(0, 0, -1.8);
+
+const ringGeo = new THREE.RingGeometry(0.16, 0.21, 32);
+const ringMat = new THREE.MeshBasicMaterial({
+  color: 0x3730A3,
+  side: THREE.DoubleSide,
+  transparent: true,
+  opacity: 0.55,
+});
+const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+ringMesh.rotation.x = -Math.PI / 2;
+ringMesh.position.y = 0.02;
+characterGroup.add(ringMesh);
+
+characterGroup.visible = true;
+scene.add(characterGroup);
+
+let charModel = null;
+let charBaseScale = 1;
+let charBaseY = 0;
+let charMixer = null;
+let charHasClips = false;
+const charActions = {};
+let activeCharAction = null;
+
+// --- Procedural skeletal animation ---
+// celestial_girl_rigged_nostaff.glb ships with a full 76-bone rig but NO
+// animation clips. Instead of leaving her frozen in bind pose, we drive the
+// bones ourselves (idle / walk / run / jump) using offsets from the rest pose.
+const charRig = {
+  bones: Object.create(null),
+  restQuat: new Map(),
+  axes: new Map(),
+};
+const CHAR_WORLD_X = new THREE.Vector3(1, 0, 0);
+const CHAR_WORLD_Y = new THREE.Vector3(0, 1, 0);
+const CHAR_WORLD_Z = new THREE.Vector3(0, 0, 1);
+const _boneWorldQ = new THREE.Quaternion();
+const _boneWorldQInv = new THREE.Quaternion();
+let charWalkPhase = 0;
+let charIdlePhase = 0;
+
+function registerCharBone(bone) {
+  charRig.bones[bone.name] = bone;
+  charRig.restQuat.set(bone.name, bone.quaternion.clone());
+  // Cache each world axis expressed in the bone's own rest space so we can
+  // rotate bones in world-aligned pitch / yaw / roll terms.
+  bone.getWorldQuaternion(_boneWorldQ);
+  _boneWorldQInv.copy(_boneWorldQ).invert();
+  charRig.axes.set(bone.name, {
+    x: CHAR_WORLD_X.clone().applyQuaternion(_boneWorldQInv).normalize(),
+    y: CHAR_WORLD_Y.clone().applyQuaternion(_boneWorldQInv).normalize(),
+    z: CHAR_WORLD_Z.clone().applyQuaternion(_boneWorldQInv).normalize(),
+  });
+}
+
+const _poseOffset = new THREE.Quaternion();
+const _poseAxisQ = new THREE.Quaternion();
+const _poseTarget = new THREE.Quaternion();
+const _poseRest = new THREE.Quaternion();
+
+function poseBone(name, pitch = 0, yaw = 0, roll = 0, damp = 16, dt = 1 / 60) {
+  const bone = charRig.bones[name];
+  const axes = charRig.axes.get(name);
+  if (!bone || !axes) return;
+  _poseOffset.set(0, 0, 0, 1);
+  if (pitch) _poseOffset.multiply(_poseAxisQ.setFromAxisAngle(axes.x, pitch));
+  if (yaw) _poseOffset.multiply(_poseAxisQ.setFromAxisAngle(axes.y, yaw));
+  if (roll) _poseOffset.multiply(_poseAxisQ.setFromAxisAngle(axes.z, roll));
+  _poseRest.copy(charRig.restQuat.get(name));
+  _poseTarget.copy(_poseRest).multiply(_poseOffset);
+  bone.quaternion.slerp(_poseTarget, 1 - Math.exp(-damp * dt));
+}
+
+function playCharAnimation(name) {
+  if (!charHasClips) return;
+  const next = charActions[name] || charActions.idle;
+  if (!next || next === activeCharAction) return;
+  if (activeCharAction) {
+    activeCharAction.fadeOut(0.18);
+  }
+  next.reset().fadeIn(0.18).play();
+  activeCharAction = next;
+}
+
+function poseRelaxedHands(side, curl, spread, dt, damp) {
+  const s = side;
+  const sign = s === 'L' ? -1 : 1; // curl toward the palm
+  const chain = [
+    ['index_finger', 0.0],
+    ['middle_finger', 0.02],
+    ['ring_finger', 0.04],
+    ['pinky', 0.07],
+  ];
+  chain.forEach(([base, spreadOffset], i) => {
+    poseBone(base + s, 0, sign * curl, sign * (spread * (i - 1.5) + spreadOffset), damp, dt);
+    poseBone(base + s + '001', 0, sign * curl * 1.05, 0, damp, dt);
+    poseBone(base + s + '002', 0, sign * curl * 0.9, 0, damp, dt);
+  });
+
+  // Thumb folds gently across the palm.
+  poseBone('thumb' + s, 0, sign * curl * 0.35, sign * -0.10, damp, dt);
+  poseBone('thumb' + s + '001', 0, sign * curl * 0.50, 0, damp, dt);
+  poseBone('thumb' + s + '002', 0, sign * curl * 0.45, 0, damp, dt);
+}
+
+function applyProceduralCharacterPose(dt, motion) {
+  if (!charModel) return;
+  const isMoving = motion === 'walk' || motion === 'run';
+  const isRun = motion === 'run';
+  const isJump = motion === 'jump';
+
+  if (isMoving) {
+    charWalkPhase += dt * (isRun ? 11.5 : 7.4);
+  }
+  charIdlePhase += dt;
+
+  const phase = charWalkPhase;
+  const swing = Math.sin(phase);
+  const cosP = Math.cos(phase);
+  const idle = charIdlePhase;
+
+  let legLPitch = 0;
+  let legRPitch = 0;
+  let kneeL = 0;
+  let kneeR = 0;
+  let armLPitch = 0;
+  let armRPitch = 0;
+  let armLRoll = 0;
+  let armRRoll = 0;
+  let elbowL = 0;
+  let elbowR = 0;
+  let spinePitch = 0;
+  let spineYaw = 0;
+  let spineRoll = 0;
+  let headPitch = 0;
+  let headYaw = 0;
+  let cloakPitch = 0;
+  let cloakRoll = 0;
+  let bob = 0;
+  let fingerCurl = 0.3;
+  let fingerSpread = 0.02;
+
+  if (isMoving) {
+    const legA = isRun ? 0.88 : 0.55;
+    const armA = isRun ? 0.80 : 0.44;
+    const kneeBase = isRun ? 0.16 : 0.06;
+    const kneeAmp = isRun ? 1.05 : 0.68;
+
+    // Legs swing in the sagittal plane. Negative pitch = forward (+Z).
+    legLPitch = -swing * legA;
+    legRPitch = swing * legA;
+    // The knee flexes most during the forward swing of the same leg.
+    kneeL = kneeBase + kneeAmp * Math.max(0, cosP);
+    kneeR = kneeBase + kneeAmp * Math.max(0, -cosP);
+
+    // Arms counter-swing against the legs.
+    armLPitch = swing * armA;
+    armRPitch = -swing * armA;
+    armLRoll = -0.20;
+    armRRoll = 0.20;
+    elbowL = -(0.26 + (isRun ? 0.60 : 0.30) * Math.max(0, -swing));
+    elbowR = -(0.26 + (isRun ? 0.60 : 0.30) * Math.max(0, swing));
+    fingerCurl = isRun ? 0.72 : 0.42;
+    fingerSpread = 0.02;
+
+    spinePitch = isRun ? 0.22 : 0.06;
+    spineYaw = -swing * (isRun ? 0.11 : 0.05);
+    spineRoll = swing * (isRun ? 0.06 : 0.03);
+    headPitch = isRun ? -0.12 : -0.03;
+    headYaw = swing * 0.05;
+    cloakPitch = isRun ? 0.40 : 0.18 + Math.max(0, swing) * 0.10;
+    cloakRoll = Math.sin(phase * 0.5) * 0.05;
+    bob = Math.abs(Math.sin(phase)) * (isRun ? 0.030 : 0.015);
+  } else if (isJump) {
+    legLPitch = -0.45;
+    legRPitch = 0.18;
+    kneeL = 1.0;
+    kneeR = 0.62;
+    armLPitch = -0.55;
+    armRPitch = -0.55;
+    armLRoll = -0.38;
+    armRRoll = 0.38;
+    elbowL = -0.55;
+    elbowR = -0.55;
+    spinePitch = 0.10;
+    headPitch = -0.06;
+    cloakPitch = 0.60;
+    fingerCurl = 0.78;
+  } else {
+    // Idle: soft breathing, tiny weight shift, curious head turns.
+    const breathe = Math.sin(idle * 1.6);
+    spinePitch = 0.02 + breathe * 0.014;
+    spineYaw = Math.sin(idle * 0.42) * 0.035;
+    spineRoll = Math.sin(idle * 0.55) * 0.02;
+    headPitch = -0.02 + Math.sin(idle * 1.15) * 0.012;
+    headYaw = Math.sin(idle * 0.38) * 0.16;
+    armLPitch = Math.sin(idle * 1.05) * 0.03;
+    armRPitch = Math.sin(idle * 1.05 + 0.9) * 0.03;
+    armLRoll = -0.24;
+    armRRoll = 0.24;
+    elbowL = -0.24 + Math.sin(idle * 1.05) * 0.03;
+    elbowR = -0.24 + Math.sin(idle * 1.05 + 0.7) * 0.035;
+    kneeL = 0.03;
+    kneeR = 0.03;
+    cloakPitch = 0.05 + breathe * 0.02;
+    cloakRoll = Math.sin(idle * 0.5) * 0.03;
+    bob = breathe * 0.002;
+    fingerCurl = 0.26 + Math.sin(idle * 1.05) * 0.025;
+    fingerSpread = 0.02;
+  }
+
+  const damp = isMoving ? 20 : 12;
+  poseBone('spine', spinePitch, spineYaw, spineRoll, 12, dt);
+  poseBone('spine001', spinePitch * 0.55, spineYaw * 0.55, spineRoll * 0.6, 12, dt);
+  poseBone('spine002', spinePitch * 0.35, spineYaw * 0.4, -spineRoll * 0.35, 12, dt);
+  poseBone('head', headPitch, headYaw, 0, 9, dt);
+
+  poseBone('legL', legLPitch, 0, 0, damp, dt);
+  poseBone('legR', legRPitch, 0, 0, damp, dt);
+  poseBone('legL001', kneeL, 0, 0, damp, dt);
+  poseBone('legR001', kneeR, 0, 0, damp, dt);
+  poseBone('ankleL', -(legLPitch + kneeL) * 0.55, 0, 0, damp, dt);
+  poseBone('ankleR', -(legRPitch + kneeR) * 0.55, 0, 0, damp, dt);
+
+  poseBone('armL', armLPitch, 0, armLRoll, damp, dt);
+  poseBone('armR', armRPitch, 0, armRRoll, damp, dt);
+  poseBone('armL001', elbowL, 0, 0, damp, dt);
+  poseBone('armR001', elbowR, 0, 0, damp, dt);
+  poseBone('wristL', 0, 0, -0.06, damp, dt);
+  poseBone('wristR', 0, 0, 0.06, damp, dt);
+  poseRelaxedHands('L', fingerCurl, fingerSpread, dt, damp);
+  poseRelaxedHands('R', fingerCurl, fingerSpread, dt, damp);
+
+  poseBone('cloak', cloakPitch, 0, cloakRoll, 8, dt);
+  poseBone('cloakL', cloakPitch * 0.55, 0, cloakRoll * 1.8 - 0.02, 8, dt);
+  poseBone('cloakR', cloakPitch * 0.55, 0, cloakRoll * 1.8 + 0.02, 8, dt);
+
+  charModel.position.y = charBaseY + bob;
+}
+
+// --- Exploration State & WASD + Jump Input ---
+let exploreMode = 'orbit'; // 'orbit' | 'fps' | 'top'
+const keys = { w: false, a: false, s: false, d: false, shift: false };
+let velocityY = 0;
+let isGrounded = true;
+const GRAVITY = -14.0;
+const JUMP_FORCE = 4.6;
+
+window.addEventListener('keydown', (e) => {
+  // Never let WASD/jump fire while the user is typing in a field.
+  if (isTypingTarget(e.target)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
+  if (k === 's' || e.key === 'ArrowDown') keys.s = true;
+  if (k === 'a' || e.key === 'ArrowLeft') keys.a = true;
+  if (k === 'd' || e.key === 'ArrowRight') keys.d = true;
+  if (e.key === 'Shift') keys.shift = true;
+  if (e.code === 'Space' && (exploreMode === 'fps' || exploreMode === 'top') && isGrounded) {
+    e.preventDefault();
+    velocityY = JUMP_FORCE;
+    isGrounded = false;
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'w' || e.key === 'ArrowUp') keys.w = false;
+  if (k === 's' || e.key === 'ArrowDown') keys.s = false;
+  if (k === 'a' || e.key === 'ArrowLeft') keys.a = false;
+  if (k === 'd' || e.key === 'ArrowRight') keys.d = false;
+  if (e.key === 'Shift') keys.shift = false;
+});
+
+renderer.domElement.addEventListener('click', () => {
+  if (exploreMode === 'fps' && !fpsControls.isLocked) {
+    fpsControls.lock();
+  }
+});
+
+// --- Lighting (Dreamy Pastel Daylight) ---
+const hemiLight = new THREE.HemisphereLight(0xf4ecff, 0x5f6fae, 0.78);
+hemiLight.position.set(0, 30, 0);
+scene.add(hemiLight);
+
+const sunLight = new THREE.DirectionalLight(0xfff5e6, 1.45);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 1;
+sunLight.shadow.camera.far = 70;
+const d = 14;
+sunLight.shadow.camera.left = -d;
+sunLight.shadow.camera.right = d;
+sunLight.shadow.camera.top = d;
+sunLight.shadow.camera.bottom = -d;
+// Soft normal bias keeps the toon floor free of shadow acne.
+sunLight.shadow.bias = -0.0001;
+sunLight.shadow.normalBias = 0.04;
+sunLight.shadow.radius = 4;
+scene.add(sunLight);
+
+const fillLight = new THREE.DirectionalLight(0xbfe9ff, 0.38);
+fillLight.position.set(-14, 10, -12);
+scene.add(fillLight);
+
+// Soft ambient fill so the pavilion never turns pitch black at night.
+const ambientLight = new THREE.AmbientLight(0xb9c6ff, 0.14);
+scene.add(ambientLight);
+
+// Colored plaza uplights that fade in after dusk.
+const plazaGlowA = new THREE.PointLight(0xa9b6ff, 0, 30, 1.7);
+plazaGlowA.position.set(-6.5, 3.2, 4.5);
+scene.add(plazaGlowA);
+
+const plazaGlowB = new THREE.PointLight(0x8ff0e4, 0, 28, 1.8);
+plazaGlowB.position.set(6.5, 2.6, -4.5);
+scene.add(plazaGlowB);
+
+function updateSunPosition(elevationDeg) {
+  const rad = THREE.MathUtils.degToRad(elevationDeg);
+  const azimuth = THREE.MathUtils.degToRad(38);
+  const radius = 32;
+  sunLight.position.set(
+    radius * Math.cos(rad) * Math.sin(azimuth),
+    radius * Math.sin(rad),
+    radius * Math.cos(rad) * Math.cos(azimuth)
+  );
+  if (fresnelMaterial) {
+    fresnelMaterial.uniforms.uSunDir.value.copy(sunLight.position).normalize();
+  }
+  if (typeof skyMaterial !== 'undefined') {
+    skyMaterial.uniforms.uSunDir.value.copy(sunLight.position).normalize();
+  }
+}
+
+// --- Custom GLSL Shader 0: Atmospheric Sky Dome with Sun Halo & Drifting Clouds ---
+const skyGeo = new THREE.SphereGeometry(140, 32, 24);
+const skyMaterial = new THREE.ShaderMaterial({
+  side: THREE.BackSide,
+  depthWrite: false,
+  uniforms: {
+    uTime: { value: 0 },
+    uSunDir: { value: new THREE.Vector3(1, 1, 1).normalize() },
+    uZenithColor: { value: new THREE.Color(0x6d9be6) },  // Pastel Sky Blue
+    uMidColor: { value: new THREE.Color(0xb6c7f2) },     // Lavender Haze
+    uHorizonColor: { value: new THREE.Color(0xdbe4fa) }, // Soft Blush Horizon
+    uSunColor: { value: new THREE.Color(0xfff0c8) },     // Soft Golden Sun
+    uIsNight: { value: 0.0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vWorldDir;
+    void main() {
+      vec4 worldPos = modelMatrix * vec4(position, 1.0);
+      vWorldDir = normalize(worldPos.xyz);
+      gl_Position = projectionMatrix * viewMatrix * worldPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vWorldDir;
+    uniform float uTime;
+    uniform vec3 uSunDir;
+    uniform vec3 uZenithColor;
+    uniform vec3 uMidColor;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uSunColor;
+    uniform float uIsNight;
+
+    // Simple 2D hash noise for soft drifting clouds
+    float hash(vec2 p) {
+      return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+    }
+    float noise(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      vec2 u = f * f * (3.0 - 2.0 * f);
+      return mix(
+        mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+        mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+        u.y
+      );
+    }
+
+    void main() {
+      vec3 dir = normalize(vWorldDir);
+      float h = clamp(dir.y, 0.0, 1.0);
+
+      // Sunset 3-stop sky gradient
+      vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
+      col = mix(col, uZenithColor, smoothstep(0.22, 0.85, h));
+
+      // Sun / Moon disc & atmospheric halo
+      float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
+      col += uSunColor * pow(sunAmt, mix(8.0, 24.0, uIsNight)) * mix(0.55, 0.35, uIsNight);
+      col += vec3(1.0, 0.96, 0.88) * smoothstep(0.995, 0.9992, sunAmt) * mix(0.95, 0.85, uIsNight);
+
+      // Twinkling stars at night
+      if (uIsNight > 0.5 && dir.y > 0.05) {
+        vec2 starUV = floor(dir.xz / (dir.y + 0.15) * 90.0);
+        float s = hash(starUV);
+        if (s > 0.992) {
+          float twinkle = 0.5 + 0.5 * sin(uTime * 3.0 + s * 100.0);
+          col += vec3(0.9, 0.94, 1.0) * twinkle * smoothstep(0.05, 0.3, dir.y);
+        }
+      }
+
+      // Soft drifting clouds
+      if (dir.y > 0.04) {
+        vec2 cloudUV = dir.xz / (dir.y + 0.25) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
+        float c = noise(cloudUV) * 0.6 + noise(cloudUV * 2.3) * 0.4;
+        float cloudMask = smoothstep(0.56, 0.82, c) * smoothstep(0.04, 0.35, dir.y);
+        vec3 dayCloud = mix(vec3(0.80, 0.84, 1.0), vec3(1.0, 0.98, 0.96), pow(sunAmt, 2.0));
+        vec3 nightCloud = vec3(0.20, 0.24, 0.44);
+        vec3 cloudCol = mix(dayCloud, nightCloud, uIsNight);
+        col = mix(col, cloudCol, cloudMask * mix(0.5, 0.35, uIsNight));
+      }
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+});
+const skyDome = new THREE.Mesh(skyGeo, skyMaterial);
+scene.add(skyDome);
+
+// --- Floating Ambient Plaza Particles (GLSL) ---
+const PARTICLE_COUNT = 180;
+const pPositions = new Float32Array(PARTICLE_COUNT * 3);
+const pSeeds = new Float32Array(PARTICLE_COUNT);
+for (let i = 0; i < PARTICLE_COUNT; i++) {
+  pPositions[i * 3] = (Math.random() - 0.5) * 28;
+  pPositions[i * 3 + 1] = 0.4 + Math.random() * 6.5;
+  pPositions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+  pSeeds[i] = Math.random() * Math.PI * 2;
+}
+const particleGeo = new THREE.BufferGeometry();
+particleGeo.setAttribute('position', new THREE.BufferAttribute(pPositions, 3));
+particleGeo.setAttribute('aSeed', new THREE.BufferAttribute(pSeeds, 1));
+
+const particleMat = new THREE.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  blending: THREE.AdditiveBlending,
+  uniforms: {
+    uTime: { value: 0 },
+    uColorA: { value: new THREE.Color(0xffd98a) },
+    uColorB: { value: new THREE.Color(0x9bf4ff) },
+  },
+  vertexShader: /* glsl */ `
+    attribute float aSeed;
+    uniform float uTime;
+    varying float vAlpha;
+    varying float vMix;
+    void main() {
+      vec3 pos = position;
+      pos.y += sin(uTime * 0.6 + aSeed) * 0.35;
+      pos.x += cos(uTime * 0.4 + aSeed * 1.3) * 0.25;
+      vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+      gl_PointSize = (22.0 / -mvPos.z) * (0.7 + 0.3 * sin(uTime * 1.5 + aSeed));
+      vAlpha = 0.35 + 0.35 * sin(uTime * 1.2 + aSeed * 2.0);
+      vMix = fract(aSeed);
+      gl_Position = projectionMatrix * mvPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform vec3 uColorA;
+    uniform vec3 uColorB;
+    varying float vAlpha;
+    varying float vMix;
+    void main() {
+      float d = length(gl_PointCoord - vec2(0.5));
+      if (d > 0.5) discard;
+      float glow = smoothstep(0.5, 0.05, d);
+      vec3 col = mix(uColorA, uColorB, vMix);
+      gl_FragColor = vec4(col, glow * vAlpha);
+    }
+  `,
+});
+const ambientParticles = new THREE.Points(particleGeo, particleMat);
+scene.add(ambientParticles);
+
+// --- Breathing Central Pavilion Beacon Light ---
+const centerGlowLight = new THREE.PointLight(0x9fe8ff, 1.4, 18, 1.6);
+centerGlowLight.position.set(0, 1.6, 0);
+scene.add(centerGlowLight);
+
+// --- Custom GLSL Shader 1: Architectural Plaza Ground Grid ---
+const groundGeo = new THREE.PlaneGeometry(140, 140);
+const groundMat = new THREE.ShaderMaterial({
+  transparent: true,
+  uniforms: {
+    uGridColor: { value: new THREE.Color(0xCBD5E1) },
+    uAccentColor: { value: new THREE.Color(0x3730A3) },
+    uBgColor: { value: new THREE.Color(0xF1F5F9) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vWorldPos;
+    void main() {
+      vec4 worldPos = modelMatrix * vec4(position, 1.0);
+      vWorldPos = worldPos.xyz;
+      gl_Position = projectionMatrix * viewMatrix * worldPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vWorldPos;
+    uniform vec3 uGridColor;
+    uniform vec3 uAccentColor;
+    uniform vec3 uBgColor;
+
+    float gridLine(vec2 coord, float scale, float width) {
+      vec2 p = coord / scale;
+      vec2 grid = abs(fract(p - 0.5) - 0.5) / fwidth(p);
+      float line = min(grid.x, grid.y);
+      return 1.0 - min(line / width, 1.0);
+    }
+
+    void main() {
+      float dist = length(vWorldPos.xz);
+      float fade = 1.0 - smoothstep(14.0, 52.0, dist);
+
+      float minor = gridLine(vWorldPos.xz, 1.0, 1.0) * 0.35;
+      float major = gridLine(vWorldPos.xz, 5.0, 1.4) * 0.75;
+
+      vec3 col = mix(uBgColor, uGridColor, minor);
+      col = mix(col, uAccentColor, major * 0.25);
+
+      gl_FragColor = vec4(col, fade * 0.9);
+    }
+  `,
+});
+const groundMesh = new THREE.Mesh(groundGeo, groundMat);
+groundMesh.rotation.x = -Math.PI / 2;
+groundMesh.position.y = -0.01;
+// The pavilion now floats above a procedural cloud sea, so the old plaza grid
+// is retired (kept allocated for the time-of-day colour sync below).
+groundMesh.visible = false;
+scene.add(groundMesh);
+
+// Shadow-receiving plane
+const shadowPlane = new THREE.Mesh(
+  new THREE.PlaneGeometry(80, 80),
+  new THREE.ShadowMaterial({ opacity: 0.14 })
+);
+shadowPlane.rotation.x = -Math.PI / 2;
+shadowPlane.receiveShadow = true;
+shadowPlane.visible = false;
+scene.add(shadowPlane);
+
+// --- Custom GLSL Shader 2: Indigo Rim (Fresnel + Sunlit Architectural Shader) ---
+const fresnelMaterial = new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: { value: 0 },
+    uIntensity: { value: 0.75 },
+    uSunDir: { value: new THREE.Vector3(1, 1, 1).normalize() },
+    uBaseColor: { value: new THREE.Color(0xFFFFFF) },
+    uShadowColor: { value: new THREE.Color(0xCBD5E1) },
+    uRimColor: { value: new THREE.Color(0x8fe9ff) }, // Pastel Cyan edge light
+    uAccentColor: { value: new THREE.Color(0xc4b5fd) }, // Lavender accent
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vNormalWorld;
+    varying vec3 vViewDir;
+    varying vec3 vWorldPos;
+
+    void main() {
+      vec4 worldPos = modelMatrix * vec4(position, 1.0);
+      vWorldPos = worldPos.xyz;
+      vNormalWorld = normalize(mat3(modelMatrix) * normal);
+      vViewDir = normalize(cameraPosition - worldPos.xyz);
+      gl_Position = projectionMatrix * viewMatrix * worldPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vNormalWorld;
+    varying vec3 vViewDir;
+    varying vec3 vWorldPos;
+
+    uniform float uTime;
+    uniform float uIntensity;
+    uniform vec3 uSunDir;
+    uniform vec3 uBaseColor;
+    uniform vec3 uShadowColor;
+    uniform vec3 uRimColor;
+    uniform vec3 uAccentColor;
+
+    void main() {
+      vec3 N = normalize(vNormalWorld);
+      vec3 V = normalize(vViewDir);
+      vec3 L = normalize(uSunDir);
+
+      // Soft architectural diffuse
+      float NdotL = dot(N, L) * 0.5 + 0.5;
+      vec3 lit = mix(uShadowColor, uBaseColor, smoothstep(0.15, 0.85, NdotL));
+
+      // Fresnel rim glow
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+      float pulse = 0.85 + 0.15 * sin(uTime * 1.4 + vWorldPos.y * 0.5);
+      vec3 rimCol = mix(uRimColor, uAccentColor, clamp(vWorldPos.y * 0.08, 0.0, 0.45));
+
+      vec3 finalCol = lit + rimCol * fresnel * uIntensity * pulse;
+      gl_FragColor = vec4(finalCol, 1.0);
+    }
+  `,
+});
+
+// --- Custom GLSL Shader 3: Blueprint / Hologram Scan Shader ---
+const blueprintMaterial = new THREE.ShaderMaterial({
+  transparent: true,
+  side: THREE.DoubleSide,
+  uniforms: {
+    uTime: { value: 0 },
+    uIntensity: { value: 0.75 },
+    uPrimary: { value: new THREE.Color(0x8b9cff) },
+    uHighlight: { value: new THREE.Color(0x9bf4ff) },
+    uFill: { value: new THREE.Color(0xf2f5ff) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec3 vNormalWorld;
+    varying vec3 vViewDir;
+    varying vec3 vWorldPos;
+
+    void main() {
+      vec4 worldPos = modelMatrix * vec4(position, 1.0);
+      vWorldPos = worldPos.xyz;
+      vNormalWorld = normalize(mat3(modelMatrix) * normal);
+      vViewDir = normalize(cameraPosition - worldPos.xyz);
+      gl_Position = projectionMatrix * viewMatrix * worldPos;
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    varying vec3 vNormalWorld;
+    varying vec3 vViewDir;
+    varying vec3 vWorldPos;
+
+    uniform float uTime;
+    uniform float uIntensity;
+    uniform vec3 uPrimary;
+    uniform vec3 uHighlight;
+    uniform vec3 uFill;
+
+    void main() {
+      vec3 N = normalize(vNormalWorld);
+      vec3 V = normalize(vViewDir);
+
+      float fresnel = pow(1.0 - max(dot(N, V), 0.0), 2.0);
+
+      // Animated architectural scanline
+      float scanPos = mod(uTime * 2.2, 16.0) - 2.0;
+      float scanBand = exp(-abs(vWorldPos.y - scanPos) * 2.8);
+
+      // Subtle elevation contour lines
+      float contours = smoothstep(0.92, 0.98, abs(sin(vWorldPos.y * 6.0)));
+
+      vec3 col = mix(uFill, uPrimary, clamp(fresnel * 1.15 + contours * 0.4, 0.0, 1.0));
+      col = mix(col, uHighlight, scanBand * 0.85 * uIntensity);
+
+      float alpha = clamp(0.28 + fresnel * 0.65 + scanBand * 0.45, 0.25, 0.96);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `,
+});
+
+updateSunPosition(Number(sunSlider.value));
+
+// --- Load GLB Model ---
+let pavilionRoot = null;
+let artifactCube = null;
+let artifactCubeBaseY = 0;
+const originalMaterials = new Map();
+const pavilionMeshes = [];
+const neonMaterials = [];
+const lampLights = [];
+let isNightMode = false;
+let modelCenter = new THREE.Vector3(0, 2, 0);
+let modelRadius = 10;
+let pavilionFloorY = 0;
+let academyEntrance = new THREE.Vector3(0, 2, 7);
+const plazaBounds = new THREE.Box2(
+  new THREE.Vector2(-8, -8),
+  new THREE.Vector2(8, 8)
+);
+const floatingFragments = [];
+const modalScreens = [];
+
+const dracoLoader = new DRACOLoader();
+dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+
+// Smooth out loaded GLB surfaces: enable trilinear/anisotropic filtering on every
+// texture map so fine marble/paving detail doesn't shimmer or look noisy.
+function smoothLoadedTextures(root) {
+  const maxAniso = renderer.capabilities.getMaxAnisotropy();
+  const seenMats = new Set();
+  const texKeys = [
+    'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap',
+    'emissiveMap', 'bumpMap', 'displacementMap', 'alphaMap',
+  ];
+  root.traverse((child) => {
+    if (!child.isMesh || !child.material) return;
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    mats.forEach((mat) => {
+      if (!mat || seenMats.has(mat.uuid)) return;
+      seenMats.add(mat.uuid);
+      texKeys.forEach((key) => {
+        const tex = mat[key];
+        if (!tex || !tex.isTexture) return;
+        tex.anisotropy = maxAniso;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.generateMipmaps = true;
+        tex.needsUpdate = true;
+      });
+      // Slightly rougher, non-metallic stone kills harsh specular sparkle at night.
+      if (typeof mat.roughness === 'number') mat.roughness = Math.max(mat.roughness, 0.62);
+      if (typeof mat.metalness === 'number') mat.metalness = Math.min(mat.metalness, 0.08);
+      mat.needsUpdate = true;
+    });
+  });
+}
+
+// --- Stylized Toon Shading (preserves the low-poly pastel look) ---
+const toonGradientMap = (() => {
+  const data = new Uint8Array([18, 54, 104, 164, 218]);
+  const tex = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+})();
+
+const toonMaterialCache = new Map();
+let fantasyVFX = null;
+let spaVFX = null;
+let octopusNPC = null;
+let hubVFX = null;
+let currentNightFactor = 0;
+
+function toToonMaterial(src) {
+  if (!src) return src;
+  if (toonMaterialCache.has(src.uuid)) return toonMaterialCache.get(src.uuid);
+  const mat = new THREE.MeshToonMaterial({
+    color: src.color ? src.color.clone() : new THREE.Color(0xffffff),
+    map: src.map || null,
+    gradientMap: toonGradientMap,
+    transparent: src.transparent || false,
+    opacity: src.opacity ?? 1,
+    side: src.side ?? THREE.FrontSide,
+    alphaTest: src.alphaTest || 0,
+    vertexColors: src.vertexColors || false,
+    emissive: src.emissive ? src.emissive.clone() : new THREE.Color(0x000000),
+    emissiveMap: src.emissiveMap || null,
+    emissiveIntensity: src.emissiveIntensity ?? 1,
+  });
+  mat.name = src.name || '';
+
+  // Hand-tuned magical materials.
+  if (/Gold_Trim/i.test(mat.name)) {
+    mat.emissive.setHex(0xffc35a);
+    mat.emissiveIntensity = 0.22;
+  } else if (/(Lamp|Lantern)_Glow/i.test(mat.name)) {
+    mat.emissive.setHex(0xffd27a);
+    mat.emissiveIntensity = 1.8;
+  } else if (/(Screen_Blue|Holo_Screen)/i.test(mat.name)) {
+    mat.emissive.setHex(0x9be8ff);
+    mat.emissiveIntensity = 1.15;
+  } else if (/(Star_Ornament|Celestial_Crystal|Crystal_Core|Blue_Glass)/i.test(mat.name)) {
+    mat.emissive.setHex(0x9be8ff);
+    mat.emissiveIntensity = 0.75;
+  } else if (/Marble_Lavender/i.test(mat.name)) {
+    mat.color.lerp(new THREE.Color(0xd8ccff), 0.18);
+  } else if (/(Royal_Purple|Purple_Banner|Bench_Purple|Lavender_Trim)/i.test(mat.name)) {
+    mat.color.lerp(new THREE.Color(0x6d5bd0), 0.18);
+  }
+  mat.needsUpdate = true;
+  toonMaterialCache.set(src.uuid, mat);
+  return mat;
+}
+
+// Convert a loaded building subtree to our pastel-toon material language,
+// enable the right shadows and register it for collision/raycasting. Used for
+// the academy, its bridge and the spawn plaza so the whole merged world shares
+// the same textures/palette as our pavilion instead of an imported PBR look.
+function prepareBuilding(root, { passThrough = /cloud/i, castShadow = true } = {}) {
+  root.updateMatrixWorld(true);
+  root.traverse((child) => {
+    if (!child.isMesh) return;
+    const name = child.name || '';
+    const matName = child.material?.name || '';
+    const isPass = passThrough.test(name) || passThrough.test(matName);
+    const isFlat = /floor|dais|deck|platform|paving|pattern|ground/i.test(name);
+
+    child.castShadow = castShadow && !isFlat && !isPass;
+    child.receiveShadow = true;
+
+    const srcMats = Array.isArray(child.material) ? child.material : [child.material];
+    const toonMats = srcMats.map((m) => toToonMaterial(m));
+    child.material = Array.isArray(child.material) ? toonMats : toonMats[0];
+
+    originalMaterials.set(child.uuid, child.material);
+    if (!isPass) pavilionMeshes.push(child);
+
+    toonMats.forEach((mat) => {
+      if (!mat) return;
+      if (/(Gold_Trim|Lamp_Glow|Lantern_Glow|Screen_Blue|Holo_Screen|Star_Ornament|Celestial_Crystal|Crystal_Core|Blue_Glass)/.test(mat.name)) {
+        neonMaterials.push({
+          mat,
+          baseEmissive: mat.emissive.clone(),
+          baseIntensity: mat.emissiveIntensity || 0,
+          neonColor: mat.emissive.clone(),
+          isGold: /Gold_Trim/i.test(mat.name),
+        });
+      }
+    });
+  });
+  smoothLoadedTextures(root);
+  return root;
+}
+
+
+
+const gltfLoader = new GLTFLoader();
+gltfLoader.setDRACOLoader(dracoLoader);
+
+function loadGLBAsync(url) {
+  return new Promise((resolve) => {
+    gltfLoader.load(
+      url,
+      (gltf) => resolve(gltf),
+      undefined,
+      (err) => {
+        console.warn(`${url} failed to load:`, err);
+        resolve(null);
+      }
+    );
+  });
+}
+
+let fountainWaterMat = null;
+let fountainDropsMat = null;
+
+function addSpawnFountain(spawnRoot) {
+  // Animated cascading water on the spawn plaza fountain.
+  fountainWaterMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    uniforms: {
+      uTime: { value: 0 },
+      uColorTop: { value: new THREE.Color(0xe0f2fe) },
+      uColorBot: { value: new THREE.Color(0x38bdf8) },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying vec2 vUv;
+      uniform float uTime;
+      uniform vec3 uColorTop;
+      uniform vec3 uColorBot;
+      void main() {
+        float flow = vUv.y + uTime * 2.4;
+        float streaks = 0.55 + 0.45 * sin(vUv.x * 36.0) * sin(flow * 14.0);
+        float foam = smoothstep(0.18, 0.0, vUv.y) * 0.75 + smoothstep(0.85, 1.0, vUv.y) * 0.5;
+        vec3 col = mix(uColorBot, uColorTop, clamp(streaks * 0.65 + foam, 0.0, 1.0));
+        float alpha = clamp(0.45 + streaks * 0.35 + foam * 0.3, 0.25, 0.92);
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+  });
+
+  const upperCascade = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.82, 0.56, 24, 1, true),
+    fountainWaterMat
+  );
+  upperCascade.position.y = 1.59;
+  spawnRoot.add(upperCascade);
+
+  const lowerCascade = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.02, 1.45, 0.72, 28, 1, true),
+    fountainWaterMat
+  );
+  lowerCascade.position.y = 0.87;
+  spawnRoot.add(lowerCascade);
+
+  const DROP_COUNT = 120;
+  const dropPos = new Float32Array(DROP_COUNT * 3);
+  const dropSeed = new Float32Array(DROP_COUNT);
+  for (let i = 0; i < DROP_COUNT; i++) {
+    const ang = (i / DROP_COUNT) * Math.PI * 2 + (i % 7) * 0.15;
+    dropPos[i * 3] = Math.cos(ang);
+    dropPos[i * 3 + 1] = i % 2 === 0 ? 1.0 : 0.0;
+    dropPos[i * 3 + 2] = Math.sin(ang);
+    dropSeed[i] = Math.random();
+  }
+  const dropGeo = new THREE.BufferGeometry();
+  dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
+  dropGeo.setAttribute('aSeed', new THREE.BufferAttribute(dropSeed, 1));
+
+  fountainDropsMat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime;
+      varying float vAlpha;
+      void main() {
+        float t = fract(uTime * 1.15 + aSeed);
+        float isUpper = position.y;
+        float rStart = mix(1.00, 0.56, isUpper);
+        float rEnd = mix(1.65, 0.92, isUpper);
+        float yStart = mix(1.22, 1.88, isUpper);
+        float yEnd = mix(0.50, 1.32, isUpper);
+        float r = mix(rStart, rEnd, t);
+        float y = mix(yStart, yEnd, t * t);
+        vec3 pos = vec3(position.x * r, y, position.z * r);
+        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
+        gl_PointSize = 28.0 / -mvPos.z;
+        vAlpha = sin(t * 3.14159) * 0.9;
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      varying float vAlpha;
+      void main() {
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        float glow = smoothstep(0.5, 0.05, d);
+        gl_FragColor = vec4(0.75, 0.94, 1.0, glow * vAlpha);
+      }
+    `,
+  });
+
+  const fountainDrops = new THREE.Points(dropGeo, fountainDropsMat);
+  spawnRoot.add(fountainDrops);
+}
+
+// =====================================================================
+//   MERGED WORLD · 3 islands on one level
+//   explore pavilion (ours)  ·  Raoul's career academy  ·  spawn plaza
+//   Every island is scaled to the same visible footprint as the explore
+//   pavilion, and all decks line up so the bridges connect cleanly.
+// =====================================================================
+const WORLD_TARGET_SIZE = 14;   // visible footprint (same as explore pavilion)
+const DECK_Y = 2.35;            // shared walkable floor height
+// The spawn plaza is the hub: it has 4 bridge-ready gates (+Z, -Z, +X, -X).
+// Scatter the buildings around those gates, each linked by a cloud bridge.
+const SPAWN_CENTER_X = 0;
+const SPAWN_CENTER_Z = 0;
+const ACADEMY_CENTER_Z = -26;   // north gate (-Z)
+const EXPLORE_CENTER_X = 26;    // east gate (+X)
+const SPA_CENTER_X = -26;       // west gate (-X) · sky spa island
+const SPA_CENTER_Z = 0;
+const HUB_CENTER_Z = 26;        // south gate (+Z) · PLOTOS floating hub
+
+// The spawn plaza GLB baked its entrance staircase into the plaza meshes.
+// Strip every triangle beyond z = 9.2 (the plaza rim) so only the round
+// plaza remains — no stairs hanging into the void.
+function removeSpawnStairs(root, zCut = 9.2) {
+  root.updateMatrixWorld(true);
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    const geo = child.geometry;
+    const pos = geo.getAttribute('position');
+    if (!pos) return;
+    const index = geo.getIndex();
+
+    if (index) {
+      const src = index.array;
+      const keep = [];
+      for (let i = 0; i < src.length; i += 3) {
+        const a = src[i], b = src[i + 1], c = src[i + 2];
+        // Drop any triangle that reaches past the rim, not just those whose
+        // centroid is past it — otherwise a single far vertex (a "torn" stair
+        // tread) leaves the bounding box stretched toward the void and the
+        // south gate looks misaligned.
+        if (pos.getZ(a) < zCut && pos.getZ(b) < zCut && pos.getZ(c) < zCut) {
+          keep.push(a, b, c);
+        }
+      }
+      if (keep.length === src.length) return;
+
+      // Compact the geometry: remap indices to only the surviving vertices and
+      // rebuild every attribute, so no orphaned stair vertex remains to skew
+      // geometry.boundingBox (which stoneBox()/normalizeBuilding() rely on).
+      const vertMap = new Map();
+      const newIndex = [];
+      for (const vi of keep) {
+        if (!vertMap.has(vi)) vertMap.set(vi, vertMap.size);
+        newIndex.push(vertMap.get(vi));
+      }
+      for (const key of Object.keys(geo.attributes)) {
+        const attr = geo.attributes[key];
+        const itemSize = attr.itemSize;
+        const old = attr.array;
+        const arr = new old.constructor(vertMap.size * itemSize);
+        for (const [oldIdx, newIdx] of vertMap) {
+          for (let k = 0; k < itemSize; k++) {
+            arr[newIdx * itemSize + k] = old[oldIdx * itemSize + k];
+          }
+        }
+        geo.setAttribute(key, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+      }
+      const Type = newIndex.length > 65535 ? Uint32Array : Uint16Array;
+      geo.setIndex(new THREE.BufferAttribute(new Type(newIndex), 1));
+    } else {
+      // Non-indexed primitives: drop whole triangles from every attribute.
+      const triCount = pos.count / 3;
+      const keep = [];
+      for (let t = 0; t < triCount; t++) {
+        const a = t * 3, b = a + 1, c = a + 2;
+        if (pos.getZ(a) < zCut && pos.getZ(b) < zCut && pos.getZ(c) < zCut) {
+          keep.push(a, b, c);
+        }
+      }
+      if (keep.length === pos.count) return;
+      for (const key of Object.keys(geo.attributes)) {
+        const attr = geo.attributes[key];
+        const itemSize = attr.itemSize;
+        const old = attr.array;
+        const arr = new old.constructor(keep.length * itemSize);
+        for (let i = 0; i < keep.length; i++) {
+          const src = keep[i];
+          for (let k = 0; k < itemSize; k++) {
+            arr[i * itemSize + k] = old[src * itemSize + k];
+          }
+        }
+        geo.setAttribute(key, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+      }
+    }
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  });
+}
+
+// The academy generator places a column dead-centre in the +Z entrance
+// (local x = 0, z = 6). It blocks the doorway and the character snags on its
+// plinth, so drop just those triangles — the steps and the roof ring stay.
+function removeAcademyEntranceColumn(root) {
+  const names = new Set(['Cream_Stone', 'Gold_Trim']);
+  root.updateMatrixWorld(true);
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry || !names.has(child.name)) return;
+    const geo = child.geometry;
+    const pos = geo.getAttribute('position');
+    const index = geo.getIndex();
+    if (!pos || !index) return;
+    const src = index.array;
+    const keep = [];
+    for (let i = 0; i < src.length; i += 3) {
+      const a = src[i], b = src[i + 1], c = src[i + 2];
+      const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+      const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+      const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+      const inColumn = y > 1.0 && y < 4.27 && Math.hypot(x, z - 6.0) < 0.5;
+      if (!inColumn) keep.push(a, b, c);
+    }
+    if (keep.length === src.length) return;
+    const Type = pos.count > 65535 ? Uint32Array : Uint16Array;
+    geo.setIndex(new THREE.BufferAttribute(new Type(keep), 1));
+    geo.computeBoundingBox();
+    geo.computeBoundingSphere();
+  });
+}
+
+// Scale a building so its main stone footprint is WORLD_TARGET_SIZE wide,
+// centre it on x/z, and lift it so its named deck sits exactly on DECK_Y.
+function normalizeBuilding(root, footprintDim, deckLocalAtScale) {
+  const s = WORLD_TARGET_SIZE / footprintDim;
+  root.scale.setScalar(s);
+  root.updateMatrixWorld(true);
+
+  const box = new THREE.Box3().setFromObject(root);
+  const center = box.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y += DECK_Y - deckLocalAtScale(s);
+  root.updateMatrixWorld(true);
+  return s;
+}
+
+function stoneBox(root, nodeNames) {
+  const out = new THREE.Box3();
+  let found = false;
+  for (const n of nodeNames) {
+    const node = root.getObjectByName(n);
+    if (!node) continue;
+    out.union(new THREE.Box3().setFromObject(node));
+    found = true;
+  }
+  return found ? out : new THREE.Box3().setFromObject(root);
+}
+
+// The spa GLB is authored with its deck centred at the origin and its front
+// landing (+Z) pointing away. Rotate it so the landing faces the hub (+X when
+// placed west), scale it to the shared footprint, and sit its deck on DECK_Y.
+function normalizeSpaIsland(root) {
+  const s = WORLD_TARGET_SIZE / 28.5;
+  root.scale.setScalar(s);
+  root.rotation.y = Math.PI / 2;
+  root.updateMatrixWorld(true);
+
+  const deck = root.getObjectByName('Deck');
+  const deckBox = deck
+    ? new THREE.Box3().setFromObject(deck)
+    : new THREE.Box3().setFromObject(root);
+  const center = deckBox.getCenter(new THREE.Vector3());
+  root.position.x -= center.x;
+  root.position.z -= center.z;
+  root.position.y += DECK_Y - deckBox.max.y;
+  root.updateMatrixWorld(true);
+  return s;
+}
+
+function addBridgeLamps(bridgeRoot, sB) {
+  for (const pz of [-6.8, -2.3, 2.3, 6.8]) {
+    const lLight = new THREE.PointLight(0xfde047, 0, 7, 1.6);
+    lLight.position.set(0, 2.0, pz);
+    bridgeRoot.add(lLight);
+    lampLights.push(lLight);
+  }
+  return sB;
+}
+
+// Register an existing GLB screen (e.g. the explore pavilion's front display)
+// as a modal trigger so clicking it opens the modal too.
+function collectScreenMeshes(root, names) {
+  for (const name of names) {
+    const node = root.getObjectByName(name);
+    if (!node) continue;
+    node.traverse((c) => {
+      if (c.isMesh) modalScreens.push(c);
+    });
+  }
+}
+
+Promise.all([
+  loadGLBAsync('./assets/explore.glb'),
+  loadGLBAsync('./assets/futuristic_career_academy.glb'),
+  loadGLBAsync('./assets/spawn_plaza.glb'),
+  loadGLBAsync('./assets/pastel_cloud_bridge.glb'),
+  loadGLBAsync('./assets/sky_spa_island.glb'),
+  loadGLBAsync('./assets/plotos_floating_hub.glb'),
+]).then(([exploreGltf, academyGltf, spawnGltf, bridgeGltf, spaGltf, hubGltf]) => {
+  const missing = [];
+  if (!exploreGltf?.scene) missing.push('explore.glb');
+  if (!academyGltf?.scene) missing.push('futuristic_career_academy.glb');
+  if (!spawnGltf?.scene) missing.push('spawn_plaza.glb');
+  if (!bridgeGltf?.scene) missing.push('pastel_cloud_bridge.glb');
+  if (!spaGltf?.scene) missing.push('sky_spa_island.glb');
+  if (!hubGltf?.scene) missing.push('plotos_floating_hub.glb');
+  if (missing.length) {
+    console.error('Failed to load:', missing.join(', '));
+    loadingProgress.textContent = 'Failed to load GLB. Serve via HTTP server.';
+    statusText.textContent = 'Load Error';
+    return;
+  }
+
+  pavilionRoot = new THREE.Group();
+  pavilionRoot.name = 'MergedWorld';
+  scene.add(pavilionRoot);
+
+  // --- 1 · Explore pavilion (our original building) -------------------
+  // Rotated +90° so its entrance/stair side faces the hub (-X) while its
+  // front screens face outward (+X), towards the default camera.
+  const exploreRoot = exploreGltf.scene;
+  exploreRoot.name = 'ExplorePavilion';
+  exploreRoot.rotation.y = Math.PI / 2;
+  normalizeBuilding(exploreRoot, 28, (s) => 11.6 * s);
+  exploreRoot.position.x = EXPLORE_CENTER_X;
+  exploreRoot.position.z = 0;
+
+  // --- 2 · Raoul's career academy ------------------------------------
+  // North of the hub, entrance (+Z) facing the spawn plaza.
+  const academyRoot = academyGltf.scene;
+  academyRoot.name = 'CareerAcademy';
+  removeAcademyEntranceColumn(academyRoot);
+  normalizeBuilding(academyRoot, 22.54, (s) => 1.02 * s);
+  academyRoot.position.x = 0;
+  academyRoot.position.z = ACADEMY_CENTER_Z;
+
+  // --- 3 · Spawn plaza hub (stairs stripped) --------------------------
+  const spawnRoot = spawnGltf.scene;
+  spawnRoot.name = 'SpawnPlaza';
+  removeSpawnStairs(spawnRoot);
+  normalizeBuilding(spawnRoot, 18.29, (s) => 0.142 * s);
+  spawnRoot.position.x = SPAWN_CENTER_X;
+  spawnRoot.position.z = SPAWN_CENTER_Z;
+
+  // --- 4 · Raoul's sky spa island (west gate, -X) ---------------------
+  const spaRoot = spaGltf.scene;
+  spaRoot.name = 'SkySpaIsland';
+  normalizeSpaIsland(spaRoot);
+  spaRoot.position.x += SPA_CENTER_X;
+  spaRoot.position.z += SPA_CENTER_Z;
+
+  // --- 5 · PLOTOS floating hub (south gate, +Z) -----------------------
+  // The hub's stair entrance points local +Z, so turn it 180° to face the
+  // spawn plaza. Its stone platform is a 20-unit disc; scale it to the same
+  // visible footprint as the other islands and sit its terrace on DECK_Y.
+  const hubRoot = hubGltf.scene;
+  hubRoot.name = 'PlotosHub';
+  hubRoot.rotation.y = Math.PI;
+  const hubScale = WORLD_TARGET_SIZE / 20;
+  hubRoot.scale.setScalar(hubScale);
+  hubRoot.updateMatrixWorld(true);
+  // Local terrace surface (T0) sits at y = 0.5.
+  hubRoot.position.set(0, DECK_Y - 0.5 * hubScale, HUB_CENTER_Z);
+  hubRoot.updateMatrixWorld(true);
+
+  pavilionRoot.add(exploreRoot, academyRoot, spawnRoot, spaRoot, hubRoot);
+
+  // Our toon/material + texture pipeline across all four islands. None of
+  // Raoul's raw PBR look survives; clouds/water/crystals are visual-only.
+  prepareBuilding(exploreRoot);
+  prepareBuilding(academyRoot, { passThrough: /cloud/i });
+  prepareBuilding(
+    spawnRoot,
+    { passThrough: /cloud|water|star_ornament|celestial_crystal|crystal_core/i }
+  );
+  prepareBuilding(
+    spaRoot,
+    {
+      passThrough: /water|fall|foam|flowerWhite_transparent|transparent_glow/i,
+      castShadow: false,
+    }
+  );
+  prepareBuilding(
+    hubRoot,
+    {
+      // Clouds, underside rocks, flowers and the hologram stay visual-only.
+      passThrough: /cloud|rock|moss|flower|holo|sweep|logo_radar/i,
+      castShadow: true,
+    }
+  );
+
+  addSpawnFountain(spawnRoot);
+
+  // Animate the explore pavilion's floating rock fragments.
+  pavilionRoot.traverse((child) => {
+    if (child.name && child.name.includes('FloatingFragment')) {
+      floatingFragments.push({
+        obj: child,
+        baseY: child.position.y,
+        phase: floatingFragments.length * 1.7,
+      });
+    }
+  });
+
+  pavilionRoot.updateMatrixWorld(true);
+
+  // --- Bridges across the spawn plaza's cardinal gates -----------------
+  // The plaza has bridge-ready openings at ±Z and ±X. Put the academy on
+  // the -Z gate and the explore pavilion on the +X gate, both joined by a
+  // cloud bridge so the hub reads as one scattered archipelago.
+  const spawnStone = stoneBox(spawnRoot, ['Spawn_Cream_Stone']);
+  const academyStone = stoneBox(academyRoot, ['Cream_Stone']);
+  const exploreStone = stoneBox(exploreRoot, ['IslandSlab_Rim']);
+  const spaStone = stoneBox(spaRoot, ['Deck']);
+  const hubStone = stoneBox(hubRoot, ['marble']);
+
+  function addBridge({ near, far, axis }) {
+    const bridge = bridgeGltf.scene.clone(true);
+    const overlap = 1.1;
+    const span = Math.abs(far - near) + overlap * 2;
+    const sB = span / 17.5;
+    bridge.scale.setScalar(sB);
+    if (axis === 'x') {
+      bridge.rotation.y = Math.PI / 2;
+      bridge.position.set((near + far) / 2, DECK_Y, SPAWN_CENTER_Z);
+    } else {
+      bridge.position.set(SPAWN_CENTER_X, DECK_Y, (near + far) / 2);
+    }
+    prepareBuilding(bridge, { passThrough: /cloud/i });
+    pavilionRoot.add(bridge);
+    addBridgeLamps(bridge, sB);
+  }
+
+  // Plaza -> academy (-Z gate).
+  addBridge({ near: spawnStone.min.z, far: academyStone.max.z, axis: 'z' });
+  // Plaza -> explore pavilion (+X gate).
+  addBridge({ near: spawnStone.max.x, far: exploreStone.min.x, axis: 'x' });
+  // Plaza -> sky spa island (-X gate, the other side of the hub).
+  addBridge({ near: spawnStone.min.x, far: spaStone.max.x, axis: 'x' });
+  // Plaza -> PLOTOS floating hub (+Z gate — the last open gate).
+  addBridge({ near: spawnStone.max.z, far: hubStone.min.z, axis: 'z' });
+
+  // Warm lamps around the spawn plaza rim (world-space so sizing is stable).
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const pLight = new THREE.PointLight(0xfde047, 0, 8, 1.6);
+    pLight.position.set(
+      SPAWN_CENTER_X + Math.cos(a) * 5.6,
+      DECK_Y + 1.4,
+      SPAWN_CENTER_Z + Math.sin(a) * 5.6
+    );
+    pavilionRoot.add(pLight);
+    lampLights.push(pLight);
+  }
+
+  // --- Hologram screens: the only click targets that open the modal -----
+  // Explore pavilion: reuse its built-in front display.
+  collectScreenMeshes(exploreRoot, ['Screens', 'FrontScreen_Wall', 'FrontScreen_Panels_Blue']);
+
+  // Academy: its built-in holographic briefcase screen is the natural click
+  // target, so the modal matches the screen the visitor actually sees.
+  collectScreenMeshes(academyRoot, ['Holo_Screen']);
+
+  // PLOTOS floating hub: its 'holo' screen opens the same fantasy modal.
+  collectScreenMeshes(hubRoot, ['holo']);
+
+  pavilionRoot.updateMatrixWorld(true);
+
+  // --- Finalize: floor, bounds, spawn, VFX, camera, UI ----------------
+  pavilionFloorY = DECK_Y;
+
+  const academyFace = new THREE.Box3().setFromObject(academyRoot);
+  academyEntrance.set(
+    academyFace.getCenter(new THREE.Vector3()).x,
+    DECK_Y + 1.0,
+    academyFace.max.z + 0.35
+  );
+
+  const finalBox = new THREE.Box3().setFromObject(pavilionRoot);
+  const finalSize = finalBox.getSize(new THREE.Vector3());
+  modelCenter = finalBox.getCenter(new THREE.Vector3());
+  modelRadius = finalSize.length() * 0.5;
+  plazaBounds
+    .setFromCenterAndSize(
+      new THREE.Vector2(modelCenter.x, modelCenter.z),
+      new THREE.Vector2(finalSize.x, finalSize.z)
+    )
+    .expandByScalar(0.6);
+
+  plazaGlowA.position.set(SPAWN_CENTER_X - 4.0, pavilionFloorY + 2.4, SPAWN_CENTER_Z + 4.0);
+  plazaGlowB.position.set(SPAWN_CENTER_X + 4.0, pavilionFloorY + 2.0, SPAWN_CENTER_Z - 3.0);
+
+  // Spawn the avatar on the spawn plaza, standing on its real surface.
+  const spawnWorld = new THREE.Vector3(SPAWN_CENTER_X, DECK_Y + 0.6, SPAWN_CENTER_Z + 4.2);
+  let groundY = spawnWorld.y;
+  downRayOrigin.set(spawnWorld.x, spawnWorld.y + 4.0, spawnWorld.z);
+  raycaster.far = 14;
+  raycaster.set(downRayOrigin, downDir);
+  const groundHits = raycaster.intersectObjects(pavilionMeshes, false);
+  if (groundHits.length > 0) groundY = groundHits[0].point.y;
+  characterGroup.position.set(spawnWorld.x, groundY + 0.01, spawnWorld.z);
+  spawnPoint.copy(characterGroup.position);
+
+  setCameraPreset('iso');
+  setTimeOfDay(parseFloat(timeSlider.value));
+
+  // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
+  // merged chain, with the portal aligned to the academy entrance (+Z).
+  if (fantasyVFX) {
+    fantasyVFX.dispose();
+    fantasyVFX = null;
+  }
+  fantasyVFX = createFantasyVFX({
+    scene,
+    camera,
+    renderer,
+    pavilion: pavilionRoot,
+    floorY: pavilionFloorY,
+    entrance: academyEntrance,
+    getNight: () => currentNightFactor,
+  });
+
+  // Living spa layer: animated water/waterfall, steam, mist, motes, leaves.
+  if (spaVFX) {
+    spaVFX.dispose();
+    spaVFX = null;
+  }
+  spaVFX = createSpaVFX({
+    scene,
+    spaRoot,
+    getNight: () => currentNightFactor,
+  });
+
+  // Cute floating octopus companion beside the spawn plaza. It hovers,
+  // wobbles its tentacles and bounces in-place. User can't walk through it.
+  if (octopusNPC) {
+    octopusNPC.dispose();
+    octopusNPC = null;
+  }
+  octopusNPC = createOctopusNPC({
+    scene,
+    anchor: new THREE.Vector3(SPAWN_CENTER_X + 1.7, 0, SPAWN_CENTER_Z + 2.6),
+    groundY: DECK_Y,
+  });
+  if (octopusNPC.collisionBox) {
+    pavilionMeshes.push(octopusNPC.collisionBox);
+  }
+
+  // Living blue/cyan layer for the newly bridged PLOTOS floating hub.
+  if (hubVFX) {
+    hubVFX.dispose();
+    hubVFX = null;
+  }
+  hubVFX = createHubVFX({
+    scene,
+    hubRoot,
+    camera,
+    renderer,
+    getNight: () => currentNightFactor,
+    canInteract: () =>
+      exploreMode !== 'fps' &&
+      !document.querySelector('.modal-overlay.is-open'),
+    isScreenClick: pickModalScreen,
+  });
+
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    window.__TES3D_VFX__ = fantasyVFX;
+    window.__TES3D_SPA_VFX__ = spaVFX;
+    window.__TES3D_OCTO__ = octopusNPC;
+    window.__TES3D_HUB_VFX__ = hubVFX;
+  }
+
+  loadingOverlay.classList.add('hidden');
+  statusPill.classList.remove('badge-neutral');
+  statusPill.classList.add('badge-positive');
+  statusText.textContent = 'Dream VFX Ready';
+});
+
+// --- Load Character GLB (celestial_girl_rigged_nostaff.glb) & Animations ---
+gltfLoader.load(
+  './assets/celestial_girl_rigged_nostaff.glb',
+  (gltf) => {
+    charModel = gltf.scene;
+    const box = new THREE.Box3().setFromObject(charModel);
+    const size = box.getSize(new THREE.Vector3());
+    const targetHeight = CHARACTER_HEIGHT; // Human height relative to the pavilion
+    charBaseScale = targetHeight / (size.y || 1);
+    charModel.scale.setScalar(charBaseScale);
+
+    const scaledBox = new THREE.Box3().setFromObject(charModel);
+    const center = scaledBox.getCenter(new THREE.Vector3());
+    charModel.position.x -= center.x;
+    charModel.position.z -= center.z;
+    charModel.position.y -= scaledBox.min.y;
+    charBaseY = charModel.position.y;
+
+    // Register every bone + its rest pose before animating.
+    charModel.updateMatrixWorld(true);
+    charModel.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = true;
+        child.receiveShadow = true;
+      }
+      if (child.isBone) {
+        registerCharBone(child);
+      }
+    });
+
+    characterGroup.add(charModel);
+    smoothLoadedTextures(charModel);
+
+    if (gltf.animations && gltf.animations.length > 0) {
+      charHasClips = true;
+      charMixer = new THREE.AnimationMixer(charModel);
+      gltf.animations.forEach((clip) => {
+        const lower = clip.name.toLowerCase();
+        const action = charMixer.clipAction(clip);
+        if (lower.includes('idle') || lower.includes('stand')) {
+          charActions.idle = action;
+        } else if (lower.includes('walk')) {
+          charActions.walk = action;
+        } else if (lower.includes('run') || lower.includes('sprint')) {
+          charActions.run = action;
+        } else if (lower.includes('jump')) {
+          charActions.jump = action;
+        }
+      });
+
+      // Fallbacks if clip names don't match standard keywords
+      if (!charActions.idle) {
+        charActions.idle = charMixer.clipAction(gltf.animations[0]);
+      }
+      if (!charActions.walk && gltf.animations.length > 1) {
+        charActions.walk = charMixer.clipAction(gltf.animations[1]);
+      }
+      if (!charActions.run) {
+        charActions.run = charActions.walk || charActions.idle;
+      }
+      if (!charActions.jump) {
+        charActions.jump = charActions.run || charActions.idle;
+      }
+
+      playCharAnimation('idle');
+    }
+    // No clips in this GLB? applyProceduralCharacterPose() drives the rig.
+  },
+  undefined,
+  (err) => {
+    console.warn('celestial_girl_rigged_nostaff.glb not loaded:', err);
+  }
+);
+
+// --- Exploration Mode Switching ---
+function setExploreMode(mode) {
+  exploreMode = mode;
+
+  if (fpsControls.isLocked && mode !== 'fps') {
+    fpsControls.unlock();
+  }
+
+  if (mode === 'orbit') {
+    controls.enabled = true;
+    characterGroup.visible = true;
+    fpsCrosshair.classList.add('hidden');
+    controlsHint.textContent = 'Drag to orbit · Scroll to zoom · Right-drag to pan';
+    setCameraPreset('iso');
+  } else if (mode === 'fps') {
+    controls.enabled = false;
+    characterGroup.visible = false;
+    fpsCrosshair.classList.remove('hidden');
+    camera.position.set(
+      characterGroup.position.x,
+      characterGroup.position.y + EYE_HEIGHT,
+      characterGroup.position.z
+    );
+    camera.lookAt(
+      modelCenter.x,
+      characterGroup.position.y + EYE_HEIGHT,
+      modelCenter.z
+    );
+    controlsHint.textContent = 'Click viewport to look · WASD to walk · Shift to sprint · Esc to unlock';
+  } else if (mode === 'top') {
+    controls.enabled = true;
+    characterGroup.visible = true;
+    fpsCrosshair.classList.add('hidden');
+    controls.target.set(
+      characterGroup.position.x,
+      characterGroup.position.y + 0.4,
+      characterGroup.position.z
+    );
+    camera.position.set(
+      characterGroup.position.x,
+      characterGroup.position.y + 4.5,
+      characterGroup.position.z + 5.5
+    );
+    controls.update();
+    controlsHint.textContent = 'WASD to move · Drag to rotate camera · Scroll to zoom · Space to jump';
+  }
+}
+
+modeButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    modeButtons.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    setExploreMode(btn.dataset.mode);
+  });
+});
+
+// --- Teleport: click a place name to jump the avatar there ---
+const TELEPORT_SPOTS = {
+  spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z + 3.0, look: 'academy' },
+  academy: { name: 'Career Academy', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
+  explore: { name: 'Explore Pavilion', x: EXPLORE_CENTER_X - 1.6, z: 0, look: 'explore' },
+  spa: { name: 'Sky Spa', x: SPA_CENTER_X + 5.2, z: 0, look: 'spa' },
+  hub: { name: 'Plotos Hub', x: 0, z: HUB_CENTER_Z - 4.0, look: 'hub' },
+  bridgeNorth: { name: 'North Bridge', x: 0, z: -13, look: 'academy' },
+  bridgeEast: { name: 'East Bridge', x: 13, z: 0, look: 'explore' },
+  bridgeWest: { name: 'West Bridge', x: -13, z: 0, look: 'spa' },
+  bridgeSouth: { name: 'South Bridge', x: 0, z: 13, look: 'hub' },
+};
+
+const teleportButtons = document.querySelectorAll('.teleport-btn');
+const teleportFlash = document.getElementById('teleport-flash');
+const teleportToast = document.getElementById('teleport-toast');
+let teleportToastTimer = 0;
+
+function playTeleportFlash() {
+  if (!teleportFlash) return;
+  teleportFlash.classList.remove('is-active');
+  // Force a reflow so the animation can restart on rapid clicks.
+  void teleportFlash.offsetWidth;
+  teleportFlash.classList.add('is-active');
+}
+
+function showTeleportToast(name) {
+  if (!teleportToast) return;
+  teleportToast.textContent = `Teleported to ${name}`;
+  teleportToast.classList.add('is-visible');
+  clearTimeout(teleportToastTimer);
+  teleportToastTimer = window.setTimeout(() => {
+    teleportToast.classList.remove('is-visible');
+  }, 1800);
+}
+
+function frameCameraOnCharacter(spot) {
+  const r = Math.max(modelRadius, 8);
+  if (exploreMode === 'fps') {
+    camera.position.set(
+      characterGroup.position.x,
+      characterGroup.position.y + EYE_HEIGHT,
+      characterGroup.position.z
+    );
+    const lookX =
+      spot.look === 'explore' ? EXPLORE_CENTER_X :
+      spot.look === 'spa' ? SPA_CENTER_X : 0;
+    const lookZ =
+      spot.look === 'explore' ? 0 :
+      spot.look === 'spa' ? 0 :
+      spot.look === 'hub' ? HUB_CENTER_Z : ACADEMY_CENTER_Z;
+    camera.lookAt(lookX, characterGroup.position.y + EYE_HEIGHT, lookZ);
+    return;
+  }
+
+  if (exploreMode === 'top') {
+    controls.target.set(
+      characterGroup.position.x,
+      characterGroup.position.y + 0.4,
+      characterGroup.position.z
+    );
+    camera.position.set(
+      characterGroup.position.x,
+      characterGroup.position.y + 4.5,
+      characterGroup.position.z + 5.5
+    );
+    controls.update();
+    return;
+  }
+
+  // Orbit mode: frame the avatar from a pleasant isometric angle.
+  controls.target.set(
+    characterGroup.position.x,
+    characterGroup.position.y + 0.8,
+    characterGroup.position.z
+  );
+  camera.position.set(
+    characterGroup.position.x + r * 0.95,
+    characterGroup.position.y + r * 0.7,
+    characterGroup.position.z + r * 1.05
+  );
+  controls.update();
+}
+
+function teleportTo(key) {
+  const spot = TELEPORT_SPOTS[key];
+  if (!spot || pavilionMeshes.length === 0) return;
+
+  playTeleportFlash();
+
+  // Drop onto the real surface at the destination.
+  let groundY = getGroundHeight(spot.x, spot.z, DECK_Y + 1.0);
+  if (!(groundY > 1.0)) groundY = DECK_Y;
+  characterGroup.position.set(spot.x, groundY + 0.01, spot.z);
+  velocityY = 0;
+  isGrounded = true;
+
+  frameCameraOnCharacter(spot);
+  showTeleportToast(spot.name);
+}
+
+teleportButtons.forEach((btn) => {
+  btn.addEventListener('click', () => teleportTo(btn.dataset.teleport));
+});
+
+// --- Time of Day Slider (06:00 Pagi -> 22:00 Malam) ---
+function setTimeOfDay(hour) {
+  const hh = Math.floor(hour);
+  const mm = Math.round((hour - hh) * 60);
+  const timeStr = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+  let label = 'Siang';
+  if (hour < 10) label = 'Pagi';
+  else if (hour >= 16 && hour < 18.5) label = 'Senja';
+  else if (hour >= 18.5) label = 'Malam';
+  timeVal.textContent = `${timeStr} · ${label}`;
+
+  // Sun elevation arc (peaks at 12:00 = 75 deg, low at 06:00 & 18:00 = 8 deg)
+  const dayProgress = Math.max(0, Math.min(1, (hour - 6) / 12));
+  const elev = hour <= 18 ? 8 + Math.sin(dayProgress * Math.PI) * 67 : 12;
+  updateSunPosition(elev);
+  sunSlider.value = Math.round(elev);
+  sunVal.textContent = `${Math.round(elev)}°`;
+
+  // Pastel keyframes: Dawn (6), Day (12), Sunset (17.5), Moonlit (20+)
+  const cZenith = new THREE.Color();
+  const cMid = new THREE.Color();
+  const cHorizon = new THREE.Color();
+  const cSun = new THREE.Color();
+
+  let nightFactor = 0;
+  if (hour < 10) {
+    const t = (hour - 6) / 4;
+    cZenith.lerpColors(new THREE.Color(0x6798e8), new THREE.Color(0x5b8fdf), t);
+    cMid.lerpColors(new THREE.Color(0xb8c9f2), new THREE.Color(0xadc1eb), t);
+    cHorizon.lerpColors(new THREE.Color(0xffe4d4), new THREE.Color(0xd9e4fa), t);
+    cSun.setHex(0xfff1d0);
+    sunLight.intensity = 1.15 + t * 0.3;
+  } else if (hour < 16) {
+    const t = (hour - 10) / 6;
+    cZenith.lerpColors(new THREE.Color(0x5b8fdf), new THREE.Color(0x76a3e6), t);
+    cMid.lerpColors(new THREE.Color(0xadc1eb), new THREE.Color(0xbdbcef), t);
+    cHorizon.lerpColors(new THREE.Color(0xd9e4fa), new THREE.Color(0xe8ddf7), t);
+    cSun.setHex(0xfff8e7);
+    sunLight.intensity = 1.45;
+  } else if (hour < 18.5) {
+    const t = (hour - 16) / 2.5;
+    cZenith.lerpColors(new THREE.Color(0x76a3e6), new THREE.Color(0x5c6cc0), t);
+    cMid.lerpColors(new THREE.Color(0xbdbcef), new THREE.Color(0xd2aede), t);
+    cHorizon.lerpColors(new THREE.Color(0xe8ddf7), new THREE.Color(0xf7d6e2), t);
+    cSun.setHex(0xffe9b8);
+    sunLight.intensity = 1.45 - t * 0.25;
+  } else {
+    nightFactor = Math.min(1, (hour - 18.5) / 1.5);
+    cZenith.lerpColors(new THREE.Color(0x5c6cc0), new THREE.Color(0x171f47), nightFactor);
+    cMid.lerpColors(new THREE.Color(0xd2aede), new THREE.Color(0x32386f), nightFactor);
+    cHorizon.lerpColors(new THREE.Color(0xf7d6e2), new THREE.Color(0x5e5a94), nightFactor);
+    cSun.lerpColors(new THREE.Color(0xffe9b8), new THREE.Color(0xd8d6ff), nightFactor);
+    sunLight.intensity = 1.2 - nightFactor * 0.55;
+  }
+
+  currentNightFactor = nightFactor;
+  isNightMode = nightFactor > 0.4;
+  skyMaterial.uniforms.uZenithColor.value.copy(cZenith);
+  skyMaterial.uniforms.uMidColor.value.copy(cMid);
+  skyMaterial.uniforms.uHorizonColor.value.copy(cHorizon);
+  skyMaterial.uniforms.uSunColor.value.copy(cSun);
+  skyMaterial.uniforms.uIsNight.value = nightFactor;
+
+  scene.background.copy(cHorizon);
+  scene.fog.color.copy(cHorizon);
+  scene.fog.density = 0.0048 + nightFactor * 0.0018;
+  sunLight.color.copy(cSun);
+
+  // Pastel ambient shaping keeps even the night side soft and lavender.
+  hemiLight.intensity = 0.78 - nightFactor * 0.16;
+  hemiLight.color.lerpColors(new THREE.Color(0xf4ecff), new THREE.Color(0x8c97dd), nightFactor);
+  hemiLight.groundColor.lerpColors(new THREE.Color(0x5f6fae), new THREE.Color(0x242b57), nightFactor);
+  fillLight.intensity = 0.38 - nightFactor * 0.12;
+  ambientLight.intensity = 0.14 + nightFactor * 0.12;
+  ambientLight.color.lerpColors(new THREE.Color(0xb9c6ff), new THREE.Color(0x7d86e6), nightFactor);
+  plazaGlowA.intensity = nightFactor * 6.0;
+  plazaGlowB.intensity = nightFactor * 4.5;
+  renderer.toneMappingExposure = 0.86 + nightFactor * 0.08;
+
+  // Magical trims and lamps breathe softly after dusk.
+  neonMaterials.forEach(({ mat, neonColor, isGold }) => {
+    if (!mat.emissive) return;
+    mat.emissive.copy(neonColor);
+    mat.emissiveIntensity = isGold ? 0.16 + nightFactor * 0.42 : 0.55 + nightFactor * 0.95;
+  });
+
+  // Warm lamps along the bridge / academy / spawn plaza.
+  lampLights.forEach((light) => {
+    light.intensity = nightFactor * 2.4;
+  });
+
+  // Sync the retired plaza shader colours (kept for consistency/cleanup).
+  groundMat.uniforms.uBgColor.value.lerpColors(
+    new THREE.Color(0xf1f5f9),
+    new THREE.Color(0x151a36),
+    nightFactor
+  );
+  groundMat.uniforms.uGridColor.value.lerpColors(
+    new THREE.Color(0xcbd5e1),
+    new THREE.Color(0x2a3160),
+    nightFactor
+  );
+  groundMat.uniforms.uAccentColor.value.lerpColors(
+    new THREE.Color(0x8b9cff),
+    new THREE.Color(0x9bf4ff),
+    nightFactor
+  );
+}
+
+timeSlider.addEventListener('input', (e) => {
+  setTimeOfDay(parseFloat(e.target.value));
+});
+setTimeOfDay(parseFloat(timeSlider.value));
+
+// --- Shader Mode Switching ---
+// Each mesh gets its own shader instance that keeps the model's original
+// material color, so the pavilion keeps its structure instead of turning into
+// one flat blue silhouette.
+const perMeshShaderCache = new Map();
+
+function getShaderForMesh(mode, mesh) {
+  const key = `${mode}:${mesh.uuid}`;
+  if (perMeshShaderCache.has(key)) return perMeshShaderCache.get(key);
+  const base = mode === 'fresnel' ? fresnelMaterial : blueprintMaterial;
+  const mat = base.clone();
+  const orig = originalMaterials.get(mesh.uuid);
+
+  // Share animated uniforms so sliders / time keep working on every clone.
+  mat.uniforms.uTime = base.uniforms.uTime;
+  mat.uniforms.uIntensity = base.uniforms.uIntensity;
+  if (base.uniforms.uSunDir) mat.uniforms.uSunDir = base.uniforms.uSunDir;
+
+  const baseColor = orig && orig.color ? orig.color : new THREE.Color(0xffffff);
+  if (mode === 'fresnel') {
+    mat.uniforms.uBaseColor.value.copy(baseColor);
+    mat.uniforms.uShadowColor.value.copy(baseColor).multiplyScalar(0.62);
+    mat.uniforms.uRimColor.value.setHex(0x8fe9ff);
+    mat.uniforms.uAccentColor.value.setHex(0xc4b5fd);
+  } else {
+    mat.uniforms.uFill.value
+      .copy(baseColor)
+      .multiplyScalar(0.55)
+      .add(new THREE.Color(0x25306b));
+    mat.uniforms.uPrimary.value.setHex(0x8b9cff);
+    mat.uniforms.uHighlight.value.setHex(0x9bf4ff);
+  }
+
+  if (orig && orig.transparent) {
+    mat.transparent = true;
+    mat.opacity = orig.opacity ?? 1;
+  }
+
+  perMeshShaderCache.set(key, mat);
+  return mat;
+}
+
+function applyShaderMode(mode) {
+  if (!pavilionRoot) return;
+  pavilionRoot.traverse((child) => {
+    if (!child.isMesh) return;
+    if (mode === 'pbr') {
+      child.material = originalMaterials.get(child.uuid);
+    } else if (mode === 'fresnel') {
+      child.material = getShaderForMesh('fresnel', child);
+    } else if (mode === 'blueprint') {
+      child.material = getShaderForMesh('blueprint', child);
+    }
+  });
+}
+
+shaderButtons.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    shaderButtons.forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    applyShaderMode(btn.dataset.shader);
+  });
+});
+
+intensitySlider.addEventListener('input', (e) => {
+  const val = parseFloat(e.target.value);
+  intensityVal.textContent = val.toFixed(2);
+  fresnelMaterial.uniforms.uIntensity.value = val;
+  blueprintMaterial.uniforms.uIntensity.value = val;
+});
+
+sunSlider.addEventListener('input', (e) => {
+  const deg = parseInt(e.target.value, 10);
+  sunVal.textContent = `${deg}°`;
+  updateSunPosition(deg);
+});
+
+// --- Camera Presets ---
+function setCameraPreset(preset) {
+  const r = Math.max(modelRadius, 8);
+  controls.target.copy(modelCenter);
+
+  if (preset === 'iso') {
+    camera.position.set(modelCenter.x + r * 1.15, modelCenter.y + r * 0.8, modelCenter.z + r * 1.35);
+  } else if (preset === 'front') {
+    camera.position.set(modelCenter.x, modelCenter.y + r * 0.35, modelCenter.z + r * 1.7);
+  } else if (preset === 'top') {
+    camera.position.set(modelCenter.x, modelCenter.y + r * 1.9, modelCenter.z + 0.01);
+  } else if (preset === 'detail') {
+    camera.position.set(modelCenter.x + r * 0.55, modelCenter.y + r * 0.25, modelCenter.z + r * 0.85);
+  }
+  controls.update();
+}
+
+camButtons.forEach((btn) => {
+  btn.addEventListener('click', () => setCameraPreset(btn.dataset.cam));
+});
+
+resetCamBtn.addEventListener('click', () => setCameraPreset('iso'));
+
+autoRotateToggle.addEventListener('change', (e) => {
+  controls.autoRotate = e.target.checked;
+  controls.autoRotateSpeed = 1.2;
+});
+
+// --- Resize Handler ---
+window.addEventListener('resize', () => {
+  camera.aspect = container.clientWidth / container.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(container.clientWidth, container.clientHeight);
+  composer.setSize(container.clientWidth, container.clientHeight);
+  bloomPass.resolution.set(container.clientWidth, container.clientHeight);
+});
+
+// --- Render Loop ---
+const clock = new THREE.Clock();
+let renderLoopActive = true;
+const moveVec = new THREE.Vector3();
+const forwardVec = new THREE.Vector3();
+const rightVec = new THREE.Vector3();
+
+const raycaster = new THREE.Raycaster();
+const rayOrigin = new THREE.Vector3();
+const rayDir = new THREE.Vector3();
+const plazaPoint = new THREE.Vector2();
+const COLLISION_DIST = 0.28;
+// Highest ledge/step the character can smoothly climb onto. Keep this small
+// (a single stair tread) so the character cannot scale walls/planters.
+const STEP_UP = 0.5;
+
+function rayHitsBuilding(originX, originY, originZ, dx, dz) {
+  rayDir.set(dx, 0, dz).normalize();
+  raycaster.far = COLLISION_DIST;
+  rayOrigin.set(originX, originY, originZ);
+  raycaster.set(rayOrigin, rayDir);
+  return raycaster.intersectObjects(pavilionMeshes, false).length > 0;
+}
+
+function collidesWithBuilding(x, z, dx, dz) {
+  plazaPoint.set(x, z);
+  if (!plazaBounds.containsPoint(plazaPoint)) {
+    return true;
+  }
+  if (pavilionMeshes.length === 0) return false;
+
+  const baseY = characterGroup.position.y;
+  // Probe near the character's shins. If nothing is there, the way is clear.
+  if (!rayHitsBuilding(x - dx, baseY + 0.35, z - dz, dx, dz)) {
+    return false;
+  }
+  // Something is in the way. Probe again above the tallest climbable step:
+  // a low stair riser/curb ends below this line (so we can step over it),
+  // while a real wall still blocks it.
+  return rayHitsBuilding(x - dx, baseY + STEP_UP + 0.15, z - dz, dx, dz);
+}
+
+// Invisible guard around the walkable world. It is built from the three
+// island discs plus the two bridge corridors, so the character can never
+// step into the void and there are no seams between a bridge and an island.
+const WALK_DISCS = [
+  { x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, r: 6.95 },
+  { x: 0, z: ACADEMY_CENTER_Z, r: 6.95 },
+  { x: EXPLORE_CENTER_X, z: 0, r: 6.95 },
+  { x: SPA_CENTER_X, z: 0, r: 6.95 },
+  { x: 0, z: HUB_CENTER_Z, r: 6.95 },
+];
+const WALK_CORRIDORS = [
+  { x0: -1.45, x1: 1.45, z0: ACADEMY_CENTER_Z, z1: SPAWN_CENTER_Z },
+  { x0: 0, x1: EXPLORE_CENTER_X, z0: -1.45, z1: 1.45 },
+  { x0: SPA_CENTER_X, x1: 0, z0: -1.45, z1: 1.45 },
+  { x0: -1.45, x1: 1.45, z0: SPAWN_CENTER_Z, z1: HUB_CENTER_Z },
+];
+
+function hasSupportAt(x, z) {
+  for (const d of WALK_DISCS) {
+    const dx = x - d.x;
+    const dz = z - d.z;
+    if (dx * dx + dz * dz <= d.r * d.r) return true;
+  }
+  for (const c of WALK_CORRIDORS) {
+    if (x >= c.x0 && x <= c.x1 && z >= c.z0 && z <= c.z1) return true;
+  }
+  return false;
+}
+
+function moveWithCollision(dx, dz) {
+  const curX = characterGroup.position.x;
+  const curZ = characterGroup.position.z;
+
+  let nextX = curX;
+  let nextZ = curZ;
+
+  if (
+    dx !== 0 &&
+    !collidesWithBuilding(curX + dx, curZ, dx, 0) &&
+    hasSupportAt(curX + dx, curZ)
+  ) {
+    nextX = curX + dx;
+  }
+  if (
+    dz !== 0 &&
+    !collidesWithBuilding(nextX, curZ + dz, 0, dz) &&
+    hasSupportAt(nextX, curZ + dz)
+  ) {
+    nextZ = curZ + dz;
+  }
+
+  characterGroup.position.x = nextX;
+  characterGroup.position.z = nextZ;
+}
+
+const downRayOrigin = new THREE.Vector3();
+const downDir = new THREE.Vector3(0, -1, 0);
+
+function getGroundHeight(x, z, currentY) {
+  if (pavilionMeshes.length === 0) return 0;
+  // Start just above the tallest step we can climb so a raised stair tread is
+  // found from above, while tall walls (whose top is well above this) are not.
+  downRayOrigin.set(x, currentY + STEP_UP + 0.05, z);
+  raycaster.far = 3.0;
+  raycaster.set(downRayOrigin, downDir);
+  const hits = raycaster.intersectObjects(pavilionMeshes, false);
+  if (hits.length > 0) {
+    return hits[0].point.y;
+  }
+  // No floor found: stay at deck level rather than sinking into the void.
+  return pavilionFloorY || 0;
+}
+
+function updateCharacterMovement(dt) {
+  // Safety net: if the avatar somehow falls off the floating world, put it
+  // back on the spawn plaza instead of plummeting forever.
+  if (characterGroup.position.y < -8) {
+    characterGroup.position.copy(spawnPoint);
+    velocityY = 0;
+    isGrounded = true;
+  }
+
+  const groundY = getGroundHeight(
+    characterGroup.position.x,
+    characterGroup.position.z,
+    characterGroup.position.y
+  );
+
+  // Vertical jump & gravity physics
+  if (!isGrounded || characterGroup.position.y > groundY) {
+    velocityY += GRAVITY * dt;
+    characterGroup.position.y += velocityY * dt;
+    if (characterGroup.position.y <= groundY) {
+      characterGroup.position.y = groundY;
+      velocityY = 0;
+      isGrounded = true;
+    }
+  } else {
+    // Snap smoothly to stairs / raised plaza
+    characterGroup.position.y = groundY;
+  }
+
+  const speed = keys.shift ? 5.0 : 2.5;
+  const moveZ = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
+  const moveX = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+
+  if (moveZ !== 0 || moveX !== 0) {
+    camera.getWorldDirection(forwardVec);
+    forwardVec.y = 0;
+    forwardVec.normalize();
+    rightVec.crossVectors(forwardVec, camera.up).normalize();
+
+    moveVec
+      .set(0, 0, 0)
+      .addScaledVector(forwardVec, moveZ)
+      .addScaledVector(rightVec, moveX)
+      .normalize()
+      .multiplyScalar(speed * dt);
+
+    const prevX = characterGroup.position.x;
+    const prevZ = characterGroup.position.z;
+    moveWithCollision(moveVec.x, moveVec.z);
+    const actualDx = characterGroup.position.x - prevX;
+    const actualDz = characterGroup.position.z - prevZ;
+
+    if (exploreMode === 'top') {
+      // Shift camera with character so OrbitControls stays centered on character
+      camera.position.x += actualDx;
+      camera.position.z += actualDz;
+      // Smoothly rotate character toward movement direction
+      const targetAngle = Math.atan2(moveVec.x, moveVec.z);
+      let diff = targetAngle - characterGroup.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      characterGroup.rotation.y += diff * 0.22;
+    }
+  }
+
+  if (exploreMode === 'fps') {
+    camera.position.set(
+      characterGroup.position.x,
+      characterGroup.position.y + EYE_HEIGHT,
+      characterGroup.position.z
+    );
+  } else if (exploreMode === 'top') {
+    controls.target.set(
+      characterGroup.position.x,
+      characterGroup.position.y + 0.4,
+      characterGroup.position.z
+    );
+  }
+}
+
+function getCharacterMotion() {
+  if (exploreMode !== 'fps' && exploreMode !== 'top') return 'idle';
+  if (!isGrounded) return 'jump';
+  const moving = keys.w || keys.a || keys.s || keys.d;
+  if (!moving) return 'idle';
+  return keys.shift ? 'run' : 'walk';
+}
+
+function updateCharacterPresentation(dt) {
+  if (!charModel) return;
+  const motion = getCharacterMotion();
+
+  if (charHasClips) {
+    playCharAnimation(motion);
+  } else {
+    applyProceduralCharacterPose(dt, motion);
+  }
+}
+
+
+// Optional inspection hook (open the page with ?debug to use it).
+if (new URLSearchParams(window.location.search).has('debug')) {
+  window.__TES3D__ = {
+    THREE,
+    scene,
+    camera,
+    renderer,
+    controls,
+    characterGroup,
+    charRig,
+    poseBone,
+    keys,
+    get exploreMode() { return exploreMode; },
+    get charModel() { return charModel; },
+    get motion() { return getCharacterMotion(); },
+    get pavilionRoot() { return pavilionRoot; },
+    get pavilionMeshes() { return pavilionMeshes; },
+    get modelCenter() { return modelCenter; },
+    get modelRadius() { return modelRadius; },
+    get plazaBounds() { return plazaBounds; },
+    get academyEntrance() { return academyEntrance; },
+    get lampLights() { return lampLights; },
+    get modalScreens() { return modalScreens; },
+    get octopusNPC() { return octopusNPC; },
+  };
+}
+
+const modalPickRay = new THREE.Raycaster();
+const modalPickNdc = new THREE.Vector2();
+
+function pickModalScreen(e) {
+  if (!modalScreens.length) return false;
+  const rect = renderer.domElement.getBoundingClientRect();
+  modalPickNdc.set(
+    ((e.clientX - rect.left) / rect.width) * 2 - 1,
+    -((e.clientY - rect.top) / rect.height) * 2 + 1
+  );
+  modalPickRay.setFromCamera(modalPickNdc, camera);
+  return modalPickRay.intersectObjects(modalScreens, false).length > 0;
+}
+
+// Cursor affordance: the pointer turns into a hand over any holo screen.
+renderer.domElement.addEventListener('pointermove', (e) => {
+  if (exploreMode === 'fps') return;
+  renderer.domElement.style.cursor = pickModalScreen(e) ? 'pointer' : '';
+});
+
+const modalFrame = createModalFrame({
+  trigger: renderer.domElement,
+  // In first-person the click is reserved for pointer-lock; elsewhere only an
+  // in-world hologram screen opens the fantasy modal frame.
+  canOpen: () => exploreMode !== 'fps',
+  isScreenHit: pickModalScreen,
+});
+
+/* ---------------------------------------------------------------------------
+   Chat — press Enter to open the composer, Enter again to send.
+   A speech bubble pops above the avatar's head and fades after 5 seconds.
+   ------------------------------------------------------------------------- */
+const chatBubbleLayer = document.getElementById('chat-bubble-layer');
+const chatComposer = document.getElementById('chat-composer');
+const chatInput = document.getElementById('chat-input');
+const chatBubbles = [];
+const CHAT_BUBBLE_LIFE = 5000;
+const chatHeadVec = new THREE.Vector3();
+
+function isTypingTarget(el) {
+  return !!el && (
+    el.tagName === 'INPUT' ||
+    el.tagName === 'TEXTAREA' ||
+    el.tagName === 'SELECT' ||
+    el.isContentEditable
+  );
+}
+
+function chatComposerOpen() {
+  return !!chatComposer && !chatComposer.classList.contains('hidden');
+}
+
+function showChatComposer() {
+  if (!chatComposer || chatComposerOpen()) {
+    if (chatInput) chatInput.focus();
+    return;
+  }
+  chatComposer.classList.remove('hidden');
+  // Next frame so the CSS transition (and focus) play nicely.
+  requestAnimationFrame(() => {
+    chatComposer.classList.add('is-active');
+    if (chatInput) chatInput.focus();
+  });
+}
+
+function hideChatComposer() {
+  if (!chatComposer) return;
+  chatComposer.classList.remove('is-active');
+  chatComposer.classList.add('hidden');
+  if (chatInput) {
+    chatInput.value = '';
+    chatInput.blur();
+  }
+}
+
+function placeChatBubble(bubble) {
+  const rect = renderer.domElement.getBoundingClientRect();
+  chatHeadVec.set(
+    characterGroup.position.x,
+    characterGroup.position.y + CHARACTER_HEIGHT + 0.55,
+    characterGroup.position.z
+  );
+  chatHeadVec.project(camera);
+  const x = rect.left + (chatHeadVec.x * 0.5 + 0.5) * rect.width;
+  const y = rect.top + (-chatHeadVec.y * 0.5 + 0.5) * rect.height;
+  bubble.el.style.left = `${x}px`;
+  bubble.el.style.top = `${y}px`;
+  // Hide when the head goes behind the camera.
+  bubble.el.style.visibility = chatHeadVec.z > 1 ? 'hidden' : 'visible';
+}
+
+function spawnChatBubble(text) {
+  const el = document.createElement('div');
+  el.className = 'chat-bubble';
+  el.textContent = text;
+  chatBubbleLayer.appendChild(el);
+  const bubble = { el, born: performance.now(), leaving: false };
+  chatBubbles.push(bubble);
+  placeChatBubble(bubble);
+  requestAnimationFrame(() => el.classList.add('is-visible'));
+}
+
+function updateChatBubbles() {
+  if (chatBubbles.length === 0) return;
+  const now = performance.now();
+  for (let i = chatBubbles.length - 1; i >= 0; i--) {
+    const b = chatBubbles[i];
+    const age = now - b.born;
+    if (age >= CHAT_BUBBLE_LIFE) {
+      if (!b.leaving) {
+        b.leaving = true;
+        b.el.classList.remove('is-visible');
+      }
+      if (age >= CHAT_BUBBLE_LIFE + 380) {
+        b.el.remove();
+        chatBubbles.splice(i, 1);
+        continue;
+      }
+    }
+    placeChatBubble(b);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  // The calculator owns Enter while the modal is open.
+  if (document.querySelector('.modal-overlay.is-open')) return;
+
+  if (isTypingTarget(e.target)) {
+    if (e.target !== chatInput) return;
+    e.preventDefault();
+    const text = chatInput.value.trim();
+    if (!text) {
+      hideChatComposer();
+      return;
+    }
+    spawnChatBubble(text);
+    hideChatComposer();
+    return;
+  }
+
+  e.preventDefault();
+  showChatComposer();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && chatComposerOpen()) {
+    hideChatComposer();
+  }
+});
+
+function animate() {
+  if (!renderLoopActive) return;
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const elapsed = clock.elapsedTime;
+
+  fresnelMaterial.uniforms.uTime.value = elapsed;
+  blueprintMaterial.uniforms.uTime.value = elapsed;
+  skyMaterial.uniforms.uTime.value = elapsed;
+  particleMat.uniforms.uTime.value = elapsed;
+
+  if (fountainWaterMat) fountainWaterMat.uniforms.uTime.value = elapsed;
+  if (fountainDropsMat) fountainDropsMat.uniforms.uTime.value = elapsed;
+
+  const baseGlow = isNightMode ? 2.8 : 1.0;
+  centerGlowLight.intensity = baseGlow + Math.sin(elapsed * 2.0) * 0.55;
+
+  if (artifactCube) {
+    artifactCube.rotation.y += dt * 0.5;
+    artifactCube.position.y = artifactCubeBaseY + Math.sin(elapsed * 1.2) * 0.12;
+  }
+
+  floatingFragments.forEach((f, i) => {
+    f.obj.position.y = f.baseY + Math.sin(elapsed * 0.55 + f.phase) * 0.22;
+    f.obj.rotation.y += dt * (i % 2 ? -0.06 : 0.06);
+  });
+
+  if (exploreMode === 'fps' || exploreMode === 'top') {
+    updateCharacterMovement(dt);
+  }
+
+  updateCharacterPresentation(dt);
+  updateChatBubbles();
+
+  if (charMixer) {
+    charMixer.update(dt);
+  }
+
+  if (exploreMode === 'top' || exploreMode === 'orbit') {
+    controls.update();
+  }
+
+  // Magical VFX (particles, sparkles, portal, leaves, clouds, mist, ring).
+  if (fantasyVFX) fantasyVFX.update(elapsed, dt);
+  // Sky spa layer (water, waterfall splash, steam, motes, swaying plants).
+  if (spaVFX) spaVFX.update(elapsed, dt);
+  // Floating octopus companion (hover, tentacles, blink, personality).
+  if (octopusNPC) octopusNPC.update(elapsed, dt);
+
+  // Lightweight blue/cyan magic around the PLOTOS floating hub.
+  if (hubVFX) hubVFX.update(elapsed, dt);
+
+  composer.render();
+}
+animate();
+
+// --- Resource cleanup ---
+// Prevents GPU memory leaks when the viewer is torn down / navigated away.
+window.addEventListener('pagehide', () => {
+  renderLoopActive = false;
+  modalFrame.dispose();
+  if (fantasyVFX) {
+    fantasyVFX.dispose();
+    fantasyVFX = null;
+  }
+  if (spaVFX) {
+    spaVFX.dispose();
+    spaVFX = null;
+  }
+  if (octopusNPC) {
+    octopusNPC.dispose();
+    octopusNPC = null;
+  }
+  if (hubVFX) {
+    hubVFX.dispose();
+    hubVFX = null;
+  }
+  scene.traverse((obj) => {
+    if (obj.geometry) obj.geometry.dispose();
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach((m) => {
+      if (!m) return;
+      ['map', 'gradientMap', 'emissiveMap', 'alphaMap'].forEach((key) => m[key]?.dispose?.());
+      m.dispose?.();
+    });
+  });
+  toonGradientMap.dispose();
+  composer.dispose();
+  renderer.dispose();
+  scene.clear();
+});
