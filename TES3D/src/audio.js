@@ -9,7 +9,7 @@
      icon is crossed out.
    --------------------------------------------------------------------------- */
 
-const TRACK_URL = "./cherish.mp3";
+const TRACK_URL = "./After the Storm.mp3";
 const TARGET_VOLUME = 0.4;
 const FADE_MS = 1200;
 
