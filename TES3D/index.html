@@ -119,6 +119,29 @@
       </svg>
     </button>
 
+    <!-- Fullscreen: enter/exit immersive 3D like a game -->
+    <button id="btn-fullscreen" class="fs-toggle" type="button" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen">
+      <svg class="fs-icon fs-icon--expand" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <svg class="fs-icon fs-icon--compress" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <!-- Fullscreen: teleport stays available even with the navbar hidden -->
+    <div class="teleport-fs">
+      <button id="btn-teleport-fs" class="teleport-fs-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Teleport" title="Teleport">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
+          <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+          <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
+        </svg>
+        <span>Teleport</span>
+      </button>
+      <ul id="teleport-fs-list" class="teleport-list teleport-fs-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+    </div>
+
     <!-- Point of view: icon buttons at the top-right, aligned with the left icon row -->
     <div class="pov-dock" role="group" aria-label="Point of view">
       <button class="pov-btn mode-btn" data-mode="fps" type="button" aria-label="First person view" aria-pressed="false" title="First Person">

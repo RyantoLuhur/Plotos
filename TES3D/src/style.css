@@ -393,6 +393,150 @@ input:focus-visible {
   display: block;
 }
 
+/* Fullscreen toggle, third button in the under-navbar icon row */
+.fs-toggle {
+  position: fixed;
+  top: 78px;
+  left: 102px;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid rgba(190, 170, 255, 0.3);
+  border-radius: 50%;
+  background: rgba(24, 18, 48, 0.82);
+  color: #bfe9ff;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 20px rgba(6, 12, 30, 0.4),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.14);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.fs-toggle:hover {
+  background: rgba(60, 48, 110, 0.9);
+  border-color: rgba(112, 220, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.fs-toggle:active {
+  transform: scale(0.95);
+}
+
+.fs-toggle:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.fs-toggle svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.fs-toggle .fs-icon--compress {
+  display: none;
+}
+
+.fs-toggle.is-fullscreen {
+  color: #b6ffd9;
+  border-color: rgba(140, 255, 200, 0.5);
+}
+
+.fs-toggle.is-fullscreen .fs-icon--expand {
+  display: none;
+}
+
+.fs-toggle.is-fullscreen .fs-icon--compress {
+  display: block;
+}
+
+/* Fullscreen: hide the app chrome and let the world own the screen */
+body.fullscreen-mode .navbar {
+  display: none;
+}
+
+body.fullscreen-mode .viewport-shell {
+  padding-top: 0;
+}
+
+body.fullscreen-mode .btn-mute,
+body.fullscreen-mode .time-toggle,
+body.fullscreen-mode .fs-toggle {
+  top: 18px;
+}
+
+/* Floating teleport control, shown only in fullscreen (navbar is hidden) */
+.teleport-fs {
+  display: none;
+}
+
+body.fullscreen-mode .teleport-fs {
+  display: block;
+  position: fixed;
+  top: 18px;
+  left: 146px;
+  z-index: 36;
+}
+
+.teleport-fs-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid rgba(190, 170, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(24, 18, 48, 0.82);
+  color: #eaf2ff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow:
+    0 8px 20px rgba(6, 12, 30, 0.4),
+    inset 0 0 0 1px rgba(190, 170, 255, 0.14);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+
+.teleport-fs-btn svg {
+  display: block;
+}
+
+.teleport-fs-btn:hover {
+  background: rgba(60, 48, 110, 0.9);
+  border-color: rgba(112, 220, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.teleport-fs-btn:active {
+  transform: scale(0.97);
+}
+
+.teleport-fs-btn:focus-visible {
+  outline: 2px solid var(--color-ember);
+  outline-offset: 2px;
+}
+
+.teleport-fs-list {
+  left: 0;
+  right: auto;
+}
+
 /* Segmented Control */
 .segmented-control {
   display: grid;
@@ -1674,6 +1818,23 @@ input[type="range"] {
     left: 50px;
     width: 32px;
     height: 32px;
+  }
+
+  .fs-toggle {
+    top: 66px;
+    left: 88px;
+    width: 32px;
+    height: 32px;
+  }
+
+  body.fullscreen-mode .teleport-fs {
+    left: 128px;
+    top: 18px;
+  }
+
+  .teleport-fs-btn {
+    height: 32px;
+    padding: 0 11px;
   }
 
   .pov-dock {

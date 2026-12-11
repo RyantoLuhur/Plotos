@@ -4,9 +4,15 @@
    jumps straight there. Zero dependencies.
    ------------------------------------------------------------------------- */
 
-export function createTeleportMenu({ spots, teleport }) {
-  const btn = document.getElementById('btn-teleport');
-  const list = document.getElementById('teleport-menu-list');
+export function createTeleportMenu({
+  spots,
+  teleport,
+  buttonId = 'btn-teleport',
+  listId = 'teleport-menu-list',
+  containerSelector = '.teleport-menu',
+}) {
+  const btn = document.getElementById(buttonId);
+  const list = document.getElementById(listId);
   if (!btn || !list || !teleport) return null;
 
   let open = false;
@@ -84,7 +90,7 @@ export function createTeleportMenu({ spots, teleport }) {
 
   // Clicking anywhere else closes the dropdown.
   document.addEventListener('pointerdown', (e) => {
-    if (open && !e.target.closest('.teleport-menu')) close();
+    if (open && !e.target.closest(containerSelector)) close();
   });
 
   render();

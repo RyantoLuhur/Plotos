@@ -43,6 +43,7 @@ const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
 const modeButtons = document.querySelectorAll('.mode-btn');
 const timeToggle = document.getElementById('btn-time');
+const fsToggle = document.getElementById('btn-fullscreen');
 const shaderButtons = document.querySelectorAll('.shader-btn');
 const camButtons = document.querySelectorAll('[data-cam]');
 const resetCamBtn = document.getElementById('btn-reset-cam');
@@ -414,7 +415,7 @@ window.addEventListener('keydown', (e) => {
   // Otty's dialogue is open.
   if (isTypingTarget(e.target)) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (teleportMenu && teleportMenu.isOpen()) return;
+  if (isTeleportOpen()) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
   if (k === 's' || e.key === 'ArrowDown') keys.s = true;
@@ -508,11 +509,18 @@ const skyMaterial = new THREE.ShaderMaterial({
   uniforms: {
     uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(1, 1, 1).normalize() },
+    uMoonDir: { value: new THREE.Vector3(0.55, 0.40, -0.73).normalize() },
     uZenithColor: { value: new THREE.Color(0x6d9be6) },  // Pastel Sky Blue
     uMidColor: { value: new THREE.Color(0xb6c7f2) },     // Lavender Haze
     uHorizonColor: { value: new THREE.Color(0xdbe4fa) }, // Soft Blush Horizon
     uSunColor: { value: new THREE.Color(0xfff0c8) },     // Soft Golden Sun
     uIsNight: { value: 0.0 },
+    // 0 = low, 1 = medium, 2 = high. Drives cheap shader paths per device.
+    uQuality: {
+      value: dreamQuality === 'high' ? 2 : dreamQuality === 'medium' ? 1 : 0,
+    },
+    // Aurora animation is frozen on low-end devices (static ribbons only).
+    uAuroraMove: { value: dreamQuality === 'low' ? 0 : 1 },
     // Deep dream palette for the space below the floating islands.
     uDeepColorA: { value: new THREE.Color(0x1a0f3d) },   // indigo
     uDeepColorB: { value: new THREE.Color(0x2e2066) },   // violet
@@ -531,11 +539,14 @@ const skyMaterial = new THREE.ShaderMaterial({
     varying vec3 vWorldDir;
     uniform float uTime;
     uniform vec3 uSunDir;
+    uniform vec3 uMoonDir;
     uniform vec3 uZenithColor;
     uniform vec3 uMidColor;
     uniform vec3 uHorizonColor;
     uniform vec3 uSunColor;
     uniform float uIsNight;
+    uniform float uQuality;
+    uniform float uAuroraMove;
     uniform vec3 uDeepColorA;
     uniform vec3 uDeepColorB;
     uniform vec3 uDeepColorC;
@@ -556,7 +567,21 @@ const skyMaterial = new THREE.ShaderMaterial({
       );
     }
 
-    // Faint distant spiral galaxy. Returns a soft glow + spiral arms.
+    // Small 3-octave fbm for the nebula. Kept cheap: the sky shader fills the
+    // whole screen, so every extra octave is real fill-rate cost.
+    float fbm(vec2 p) {
+      float v = 0.0;
+      float a = 0.5;
+      for (int i = 0; i < 3; i++) {
+        v += a * noise(p);
+        p = p * 2.03 + vec2(11.3, 7.1);
+        a *= 0.5;
+      }
+      return v;
+    }
+
+    // Faint distant galaxy: an irregular soft haze with a slightly brighter
+    // core. No hard spiral arms, so it never reads as a graphic disc.
     float galaxy(vec3 dir, vec3 center, float size, float rot) {
       vec3 up = normalize(cross(center, vec3(0.0, 1.0, 0.0)));
       vec3 right = normalize(cross(center, up));
@@ -564,14 +589,15 @@ const skyMaterial = new THREE.ShaderMaterial({
       vec2 q = vec2(dot(delta, right), dot(delta, up)) / size;
       float r = length(q);
       float ang = atan(q.y, q.x);
-      float spiral = sin(ang * 2.0 + log(max(r, 0.03)) * 7.0 + rot) * 0.5 + 0.5;
-      float arms = spiral * exp(-r * r * 3.2);
-      float core = exp(-r * r * 26.0);
-      return (arms * 0.55 + core * 1.15) * smoothstep(0.0, 0.16, dir.y);
+      float wobble = 0.78 + 0.22 * sin(ang * 3.0 + rot) + 0.10 * sin(ang * 7.0 - rot * 2.0);
+      float body = exp(-r * r * 2.2 / wobble);
+      float haze = exp(-r * r * 0.65 / wobble) * 0.34;
+      float dust = (0.5 + 0.5 * sin(ang * 2.0 + r * 5.0 + rot)) * exp(-r * r * 1.4) * 0.25;
+      return (body + haze + dust) * smoothstep(0.0, 0.18, dir.y);
     }
 
     // Soft shooting-star/comet streak along the great circle from a to b.
-    float cometStreak(vec3 dir, vec3 a, vec3 b, float t) {
+    float cometStreak(vec3 dir, vec3 a, vec3 b, float t, float trailLen, float falloff) {
       vec3 n = normalize(cross(a, b));
       vec3 tangent = normalize(b - a * dot(a, b));
       float total = atan(dot(b, tangent), dot(a, b));
@@ -582,7 +608,7 @@ const skyMaterial = new THREE.ShaderMaterial({
       float along = atan(dot(planeDir, tangent), dot(planeDir, a));
       float head = t * total;
       float behind = head - along;
-      float trail = (behind > 0.0 && behind < 0.32) ? exp(-behind * 11.0) : 0.0;
+      float trail = (behind > 0.0 && behind < trailLen) ? exp(-behind * falloff) : 0.0;
       float band = exp(-pow(dot(dir, n) / 0.0040, 2.0));
       float headGlow = exp(-pow((along - head) / 0.011, 2.0) - pow(dot(dir, n) / 0.018, 2.0)) * 1.35;
       return (trail * 0.8 + headGlow) * band;
@@ -614,6 +640,125 @@ const skyMaterial = new THREE.ShaderMaterial({
       return col * (core + halo) * brightness * twinkle;
     }
 
+    // Distance to a line segment, softened into a glow. Used for the faint
+    // constellation lines so they read as starlight, never as hard geometry.
+    float segGlow(vec2 p, vec2 a, vec2 b, float w) {
+      vec2 pa = p - a;
+      vec2 ba = b - a;
+      float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);
+      float d = length(pa - ba * h);
+      return exp(-pow(d / w, 2.0));
+    }
+
+    // A couple of hand-tuned shapes; each returns soft lines + bright nodes.
+    float constellationA(vec2 p) {
+      vec2 p0 = vec2(-1.00, -0.30);
+      vec2 p1 = vec2(-0.48, 0.12);
+      vec2 p2 = vec2(0.08, 0.34);
+      vec2 p3 = vec2(0.58, 0.10);
+      vec2 p4 = vec2(0.86, -0.44);
+      vec2 p5 = vec2(0.18, -0.68);
+      vec2 p6 = vec2(-0.52, -0.58);
+      float lines = segGlow(p, p0, p1, 0.032) + segGlow(p, p1, p2, 0.032)
+                  + segGlow(p, p2, p3, 0.032) + segGlow(p, p3, p4, 0.032)
+                  + segGlow(p, p4, p5, 0.032) + segGlow(p, p5, p6, 0.032)
+                  + segGlow(p, p6, p0, 0.032);
+      float nodes = exp(-dot(p - p0, p - p0) * 85.0)
+                  + exp(-dot(p - p1, p - p1) * 85.0)
+                  + exp(-dot(p - p2, p - p2) * 85.0)
+                  + exp(-dot(p - p3, p - p3) * 85.0)
+                  + exp(-dot(p - p4, p - p4) * 85.0)
+                  + exp(-dot(p - p5, p - p5) * 85.0)
+                  + exp(-dot(p - p6, p - p6) * 85.0);
+      return lines * 0.55 + nodes * 0.85;
+    }
+
+    float constellationB(vec2 p) {
+      vec2 b0 = vec2(-0.85, 0.42);
+      vec2 b1 = vec2(-0.24, 0.58);
+      vec2 b2 = vec2(0.26, 0.30);
+      vec2 b3 = vec2(0.72, 0.52);
+      vec2 b4 = vec2(0.60, -0.20);
+      vec2 b5 = vec2(-0.04, -0.52);
+      vec2 b6 = vec2(-0.62, -0.18);
+      float lines = segGlow(p, b0, b1, 0.032) + segGlow(p, b1, b2, 0.032)
+                  + segGlow(p, b2, b3, 0.032) + segGlow(p, b2, b4, 0.032)
+                  + segGlow(p, b4, b5, 0.032) + segGlow(p, b5, b6, 0.032)
+                  + segGlow(p, b6, b0, 0.032);
+      float nodes = exp(-dot(p - b0, p - b0) * 85.0)
+                  + exp(-dot(p - b1, p - b1) * 85.0)
+                  + exp(-dot(p - b2, p - b2) * 85.0)
+                  + exp(-dot(p - b3, p - b3) * 85.0)
+                  + exp(-dot(p - b4, p - b4) * 85.0)
+                  + exp(-dot(p - b5, p - b5) * 85.0);
+      return lines * 0.5 + nodes * 0.8;
+    }
+
+    float constellationC(vec2 p) {
+      vec2 c0 = vec2(-0.90, 0.05);
+      vec2 c1 = vec2(-0.34, -0.10);
+      vec2 c2 = vec2(0.16, 0.12);
+      vec2 c3 = vec2(0.66, 0.00);
+      vec2 c4 = vec2(0.06, 0.74);
+      vec2 c5 = vec2(-0.10, -0.64);
+      float lines = segGlow(p, c0, c1, 0.030) + segGlow(p, c1, c2, 0.030)
+                  + segGlow(p, c2, c3, 0.030) + segGlow(p, c2, c4, 0.030)
+                  + segGlow(p, c2, c5, 0.030);
+      float nodes = exp(-dot(p - c0, p - c0) * 95.0)
+                  + exp(-dot(p - c1, p - c1) * 95.0)
+                  + exp(-dot(p - c2, p - c2) * 95.0)
+                  + exp(-dot(p - c3, p - c3) * 95.0)
+                  + exp(-dot(p - c4, p - c4) * 95.0);
+      return lines * 0.45 + nodes * 0.75;
+    }
+
+    float constellationAt(vec3 dir) {
+      vec3 cA = normalize(vec3(0.15, 0.62, -0.85));
+      vec3 cB = normalize(vec3(-0.72, 0.50, 0.48));
+      vec3 cC = normalize(vec3(0.82, 0.46, 0.36));
+      vec3 rA = normalize(cross(cA, vec3(0.0, 1.0, 0.0)));
+      vec3 uA = normalize(cross(rA, cA));
+      vec3 rB = normalize(cross(cB, vec3(0.0, 1.0, 0.0)));
+      vec3 uB = normalize(cross(rB, cB));
+      vec3 rC = normalize(cross(cC, vec3(0.0, 1.0, 0.0)));
+      vec3 uC = normalize(cross(rC, cC));
+      float total = 0.0;
+      total += constellationA(vec2(dot(dir, rA), dot(dir, uA)) / 0.115);
+      total += constellationB(vec2(dot(dir, rB), dot(dir, uB)) / 0.105);
+      total += constellationC(vec2(dot(dir, rC), dot(dir, uC)) / 0.10);
+      return total;
+    }
+
+    // Very slow aurora ribbons: horizontal arcs that breathe and drift. Shape
+    // is cheap (sines + one noise lookup) so it can run on the sky dome.
+    float auroraRibbon(vec3 dir, float seed, float speed) {
+      float az = atan(dir.z, dir.x);
+      float y = dir.y;
+      float t = uTime * uAuroraMove * speed;
+      float wave = sin(az * 2.1 + t * 0.05 + seed * 6.283) * 0.5
+                 + sin(az * 4.3 - t * 0.035 + seed * 11.0) * 0.26
+                 + sin(az * 7.7 + t * 0.02 + seed * 17.0) * 0.12;
+      float center = 0.30 + seed * 0.24 + wave * 0.10;
+      float width = 0.07 + 0.03 * sin(az * 3.0 + seed * 5.0);
+      float d = (y - center) / width;
+      float ribbon = exp(-d * d * 2.4);
+      float vert = smoothstep(0.05, 0.20, y) * (1.0 - smoothstep(0.52, 0.95, y));
+      float patches = 0.45 + 0.55 * noise(vec2(az * 2.2 + t * 0.02, seed * 9.0 + y * 2.0));
+      return ribbon * vert * patches;
+    }
+
+    // Elegant full moon: a soft-edged ivory disc with a barely-there limb
+    // darkening, so it reads as a full moon without looking flat or clipped.
+    float moonShape(vec3 dir) {
+      vec3 mR = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0)));
+      vec3 mU = normalize(cross(mR, uMoonDir));
+      vec2 p = vec2(dot(dir, mR), dot(dir, mU)) / 0.05;
+      float r = length(p);
+      float disc = smoothstep(1.04, 0.92, r);
+      float limb = 0.86 + 0.14 * smoothstep(1.0, 0.15, r);
+      return disc * limb;
+    }
+
     void main() {
       vec3 dir = normalize(vWorldDir);
       float h = clamp(dir.y, 0.0, 1.0);
@@ -622,10 +767,11 @@ const skyMaterial = new THREE.ShaderMaterial({
       vec3 col = mix(uHorizonColor, uMidColor, smoothstep(0.0, 0.28, h));
       col = mix(col, uZenithColor, smoothstep(0.22, 0.85, h));
 
-      // Sun / Moon disc & atmospheric halo
+      // Sun / Moon disc & atmospheric halo. At night the sun vanishes (it must
+      // not compete with the moon), leaving the moon as the only bright disc.
       float sunAmt = max(dot(dir, normalize(uSunDir)), 0.0);
-      col += uSunColor * pow(sunAmt, mix(8.0, 24.0, uIsNight)) * mix(0.55, 0.35, uIsNight);
-      col += vec3(1.0, 0.96, 0.88) * smoothstep(0.995, 0.9992, sunAmt) * mix(0.95, 0.85, uIsNight);
+      col += uSunColor * pow(sunAmt, mix(8.0, 24.0, uIsNight)) * mix(0.55, 0.0, uIsNight);
+      col += vec3(1.0, 0.96, 0.88) * smoothstep(0.995, 0.9992, sunAmt) * mix(0.95, 0.0, uIsNight);
 
       // Sparse stars are layered on after the nebula below.
 
@@ -634,38 +780,74 @@ const skyMaterial = new THREE.ShaderMaterial({
       // sky dome itself: no extra geometry, no volumetrics, very slow motion.
       float skyY = max(dir.y, 0.0);
       vec2 skyUV = dir.xz / (skyY + 0.34);
-      float nebA = noise(skyUV * 0.62 + vec2(uTime * 0.0035, uTime * 0.0016));
-      float nebB = noise(skyUV * 1.45 - vec2(uTime * 0.0024, uTime * 0.0040));
+      float nebA = fbm(skyUV * 0.62 + vec2(uTime * 0.0035, uTime * 0.0016));
+      float nebB = fbm(skyUV * 1.45 - vec2(uTime * 0.0024, uTime * 0.0040));
       float nebC = noise(skyUV * 3.10 + vec2(uTime * 0.0011, -uTime * 0.0013));
-      float neb = smoothstep(0.38, 0.94, nebA * 0.60 + nebB * 0.28 + nebC * 0.12);
-      neb = pow(neb, 1.35);
+      float neb = smoothstep(0.34, 0.92, nebA * 0.58 + nebB * 0.30 + nebC * 0.12);
+      neb = pow(neb, 1.32);
       neb *= smoothstep(0.02, 0.30, dir.y);
+      // A whisper of cyan in a few folds keeps the violet/blue palette alive.
+      float nebCyan = smoothstep(0.62, 0.96,
+        noise(skyUV * 0.9 + vec2(-uTime * 0.0020, uTime * 0.0025)) * 0.72 + nebC * 0.28);
+      nebCyan *= smoothstep(0.05, 0.35, dir.y);
 
-      vec3 nebCol = mix(vec3(0.20, 0.16, 0.38), vec3(0.46, 0.38, 0.72), nebB);
-      nebCol = mix(nebCol, vec3(0.25, 0.40, 0.72), nebC * 0.45);
+      vec3 nebCol = mix(vec3(0.18, 0.14, 0.36), vec3(0.46, 0.38, 0.74), nebB);
+      nebCol = mix(nebCol, vec3(0.22, 0.38, 0.74), nebC * 0.38);
+      nebCol = mix(nebCol, vec3(0.26, 0.54, 0.74), nebCyan * 0.35);
       nebCol += vec3(0.52, 0.46, 0.88) * pow(neb, 2.0) * 0.20;
-      nebCol += vec3(0.70, 0.64, 1.0) * pow(nebA, 4.0) * 0.10;
-      col = mix(col, nebCol, neb * mix(0.14, 0.34, uIsNight));
+      nebCol += vec3(0.72, 0.66, 1.0) * pow(nebA, 4.0) * 0.10;
+      col = mix(col, nebCol, neb * mix(0.12, 0.34, uIsNight));
 
-      // Two small, distant spiral galaxies.
-      float galA = galaxy(dir, normalize(vec3(0.62, 0.46, -0.64)), 0.11, uTime * 0.002 + 0.7);
-      float galB = galaxy(dir, normalize(vec3(-0.74, 0.38, 0.55)), 0.075, uTime * -0.0016 + 2.1);
-      col += vec3(0.72, 0.68, 1.0) * galA * mix(0.03, 0.10, uIsNight);
-      col += vec3(0.58, 0.76, 1.0) * galB * mix(0.03, 0.08, uIsNight);
+      // Two small, distant galaxies, kept far from the moon so it stays the
+      // clear landmark: soft arms, low contrast, no obvious spiral disc.
+      float galA = galaxy(dir, normalize(vec3(0.10, 0.74, 0.66)), 0.13, uTime * 0.002 + 0.7);
+      float galB = galaxy(dir, normalize(vec3(-0.82, 0.44, -0.36)), 0.09, uTime * -0.0016 + 2.1);
+      col += vec3(0.72, 0.68, 1.0) * galA * mix(0.02, 0.065, uIsNight);
+      col += vec3(0.58, 0.76, 1.0) * galB * mix(0.02, 0.05, uIsNight);
 
       // Delicate cosmic dust catching the nebula light.
       col += vec3(0.62, 0.58, 1.0) * pow(nebA, 3.0) * smoothstep(0.10, 0.55, dir.y) * 0.04;
 
-      // Tiny stars: mostly dim white/lavender, a rare pale-cyan one.
+      // Multi-depth stars: mostly dim white/lavender, a rare pale-cyan one.
+      // The deepest, faintest layer is high-quality only.
       float starMask = smoothstep(0.03, 0.28, dir.y);
       vec3 stars = starLayer(dir, 150.0, 0.9940, 1.7, uTime) * 0.72;
       stars += starLayer(dir, 240.0, 0.9982, 9.3, uTime) * 0.45;
+      if (uQuality > 1.5) {
+        stars += starLayer(dir, 360.0, 0.9993, 21.3, uTime) * 0.30;
+      }
       col += stars * mix(0.05, 0.85, uIsNight) * starMask;
 
-      // A single occasional shooting star. One short window per long cycle
-      // (about every 34s); direction, tint and timing vary per cycle. No two
-      // can overlap, and most of the time the sky stays still.
-      float starCycle = uTime / 34.0 + 0.21;
+      // Faint constellations: thin connecting lines, only when the sky is dark.
+      if (uIsNight > 0.30 && uQuality > 0.5) {
+        float con = constellationAt(dir);
+        col += vec3(0.66, 0.72, 1.0) * con * uIsNight * 0.30 * starMask;
+      }
+
+      // --- Aurora ribbons: mid-distance, always behind the moon and clouds ---
+      if (uIsNight > 0.15) {
+        float aur = auroraRibbon(dir, 0.17, 1.0) * 0.85;
+        if (uQuality > 0.5) aur += auroraRibbon(dir, 0.58, 0.8) * 0.55;
+        if (uQuality > 1.5) aur += auroraRibbon(dir, 0.82, 1.2) * 0.32;
+        aur *= uIsNight;
+        vec3 aurCol = mix(vec3(0.36, 0.80, 0.94), vec3(0.60, 0.48, 0.96),
+                          smoothstep(0.18, 0.72, dir.y));
+        aurCol = mix(aurCol, vec3(0.52, 0.60, 1.0), 0.25);
+        col += aurCol * aur * mix(0.10, 0.26, uIsNight);
+      }
+
+      // --- Crescent moon: a quiet landmark with a soft atmospheric halo ---
+      float moon = moonShape(dir);
+      float moonDot = max(dot(dir, uMoonDir), 0.0);
+      float moonHalo = pow(moonDot, 40.0) * 0.06 + pow(moonDot, 300.0) * 0.22;
+      vec3 moonCol = mix(vec3(0.90, 0.89, 1.0), vec3(1.0, 0.99, 0.96), moon);
+      col += vec3(0.84, 0.83, 1.0) * moonHalo * uIsNight;
+      col = mix(col, moonCol, moon * smoothstep(0.05, 0.35, uIsNight));
+
+      // A single occasional shooting star. One short window per long cycle;
+      // direction, tint and timing vary per cycle. No two can overlap.
+      float starPeriod = mix(58.0, 34.0, clamp(uQuality, 0.0, 1.0));
+      float starCycle = uTime / starPeriod + 0.21;
       float cycleIndex = floor(starCycle);
       float cycleT = fract(starCycle);
       if (cycleT < 0.052) {
@@ -676,17 +858,42 @@ const skyMaterial = new THREE.ShaderMaterial({
         vec3 a = normalize(vec3(mix(-0.95, -0.25, r1), mix(0.30, 0.72, r2), mix(-0.9, 0.9, r3)));
         vec3 b = normalize(a + vec3(mix(0.55, 1.0, r2), mix(-0.18, 0.18, r3), mix(-0.7, 0.7, r1)));
         float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.62, 1.0, t));
-        col += vec3(0.82, 0.86, 1.0) * cometStreak(dir, a, b, t) * fade * 0.62
+        col += vec3(0.82, 0.86, 1.0) * cometStreak(dir, a, b, t, 0.32, 11.0) * fade * 0.62
                * smoothstep(0.06, 0.30, dir.y);
       }
 
-      // Soft drifting clouds: a broad high layer plus a slightly denser,
-      // wispy bank that hugs the lower atmosphere so the horizon has depth.
+      // A rarer, slower comet crossing a distant part of the sky.
+      if (uQuality > 0.5 && uIsNight > 0.30) {
+        float cometCycle = uTime / 96.0 + 0.63;
+        float cometIndex = floor(cometCycle);
+        float cometT = fract(cometCycle);
+        if (cometT < 0.085) {
+          float t = cometT / 0.085;
+          float c1 = hash(vec2(cometIndex, 3.1));
+          float c2 = hash(vec2(cometIndex, 7.7));
+          float c3 = hash(vec2(cometIndex, 12.3));
+          vec3 a = normalize(vec3(mix(-0.9, 0.2, c1), mix(0.34, 0.68, c2), mix(-0.9, 0.9, c3)));
+          vec3 b = normalize(a + vec3(mix(0.5, 0.95, c2), mix(-0.15, 0.15, c3), mix(-0.6, 0.6, c1)));
+          float fade = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.60, 1.0, t));
+          col += vec3(0.74, 0.84, 1.0) * cometStreak(dir, a, b, t, 0.55, 5.0)
+                 * fade * 0.42 * smoothstep(0.08, 0.32, dir.y);
+        }
+      }
+
+      // Soft drifting clouds: high veil, a mid bank and a low horizon mist.
+      // All three drift slowly and partially cover the moon and stars.
       if (dir.y > 0.02) {
         vec2 cloudUV = dir.xz / (dir.y + 0.25) * 1.4 + vec2(uTime * 0.010, uTime * 0.006);
         float c = noise(cloudUV) * 0.6 + noise(cloudUV * 2.3) * 0.32
                 + noise(cloudUV * 4.7 + 11.0) * 0.08;
         float highCloud = smoothstep(0.58, 0.84, c) * smoothstep(0.04, 0.30, dir.y);
+
+        vec2 midUV = dir.xz / (dir.y + 0.20) * 2.2 + vec2(uTime * 0.014, -uTime * 0.004);
+        float m = noise(midUV) * 0.66 + noise(midUV * 2.1 + 7.0) * 0.34;
+        float midCloud = smoothstep(0.56, 0.80, m)
+                       * smoothstep(0.02, 0.18, dir.y)
+                       * (1.0 - smoothstep(0.42, 0.82, dir.y));
+
         vec2 lowUV = dir.xz / (dir.y + 0.16) * 1.9 + vec2(uTime * 0.008, uTime * 0.0035);
         float low = noise(lowUV) * 0.7 + noise(lowUV * 2.6) * 0.3;
         float lowBank = smoothstep(0.48, 0.78, low)
@@ -694,10 +901,16 @@ const skyMaterial = new THREE.ShaderMaterial({
                       * (1.0 - smoothstep(0.30, 0.72, dir.y));
 
         vec3 dayCloud = mix(vec3(0.80, 0.84, 1.0), vec3(1.0, 0.98, 0.96), pow(sunAmt, 2.0));
-        vec3 nightCloud = mix(vec3(0.24, 0.21, 0.42), vec3(0.40, 0.36, 0.62), c);
+        vec3 nightCloud = mix(vec3(0.22, 0.19, 0.40), vec3(0.40, 0.36, 0.64), c);
         vec3 cloudCol = mix(dayCloud, nightCloud, uIsNight);
-        col = mix(col, cloudCol, highCloud * mix(0.42, 0.24, uIsNight));
-        col = mix(col, cloudCol, lowBank * mix(0.20, 0.30, uIsNight));
+        float cloudAmt = highCloud * mix(0.42, 0.26, uIsNight)
+                       + midCloud * mix(0.18, 0.32, uIsNight)
+                       + lowBank * mix(0.20, 0.30, uIsNight);
+        col = mix(col, cloudCol, clamp(cloudAmt, 0.0, 0.72));
+
+        // A lavender rim where the night clouds catch the moon's light.
+        float rim = smoothstep(0.52, 0.60, c) * (1.0 - smoothstep(0.60, 0.74, c));
+        col += vec3(0.58, 0.52, 0.92) * rim * uIsNight * 0.10 * smoothstep(0.06, 0.32, dir.y);
       }
 
       // --- Deep dream nebula below the horizon -------------------------
@@ -2368,21 +2581,39 @@ function updateAreaActivation() {
 // --- Teleport: navbar dropdown listing every destination -----------------
 // Replaces the old minimap/fullscreen map. Click "Teleport", pick a place,
 // and the avatar jumps straight there.
+const TELEPORT_MENU_SPOTS = [
+  { key: 'academy', label: 'Workspace' },
+  { key: 'explore', label: 'Explore Pavilion' },
+  { key: 'spa', label: 'Sky Spa' },
+  { key: 'hub', label: 'Plotos Hub' },
+  { key: 'spawn', label: 'Spawn Plaza' },
+  { key: 'sharewall', label: 'Share Wall' },
+  { key: 'bridgeNorth', label: 'North Bridge' },
+  { key: 'bridgeEast', label: 'East Bridge' },
+  { key: 'bridgeWest', label: 'West Bridge' },
+  { key: 'bridgeSouth', label: 'South Bridge' },
+];
+
 teleportMenu = createTeleportMenu({
-  spots: [
-    { key: 'academy', label: 'Workspace' },
-    { key: 'explore', label: 'Explore Pavilion' },
-    { key: 'spa', label: 'Sky Spa' },
-    { key: 'hub', label: 'Plotos Hub' },
-    { key: 'spawn', label: 'Spawn Plaza' },
-    { key: 'sharewall', label: 'Share Wall' },
-    { key: 'bridgeNorth', label: 'North Bridge' },
-    { key: 'bridgeEast', label: 'East Bridge' },
-    { key: 'bridgeWest', label: 'West Bridge' },
-    { key: 'bridgeSouth', label: 'South Bridge' },
-  ],
+  spots: TELEPORT_MENU_SPOTS,
   teleport: teleportTo,
 });
+
+// The navbar is hidden in fullscreen, so give the same menu a floating twin.
+let teleportMenuFs = createTeleportMenu({
+  spots: TELEPORT_MENU_SPOTS,
+  teleport: teleportTo,
+  buttonId: 'btn-teleport-fs',
+  listId: 'teleport-fs-list',
+  containerSelector: '.teleport-fs',
+});
+
+function isTeleportOpen() {
+  return Boolean(
+    (teleportMenu && teleportMenu.isOpen()) ||
+    (teleportMenuFs && teleportMenuFs.isOpen())
+  );
+}
 
 // --- Time of Day (sun/moon toggle: Pagi <-> Malam) ---
 const DAY_HOUR = 10.5;
@@ -2522,6 +2753,73 @@ if (timeToggle) {
   timeToggle.addEventListener('click', toggleTimeOfDay);
 }
 setTimeOfDay(currentHour);
+
+// --- Fullscreen: immersive, game-style view -------------------------------
+const fsElement = doc =>
+  doc.fullscreenElement || doc.webkitFullscreenElement || doc.msFullscreenElement || null;
+
+function isFullscreenActive() {
+  return Boolean(fsElement(document));
+}
+
+function syncFullscreenButton() {
+  if (!fsToggle) return;
+  const active = isFullscreenActive();
+  fsToggle.classList.toggle('is-fullscreen', active);
+  fsToggle.setAttribute('aria-pressed', active ? 'true' : 'false');
+  const label = active ? 'Exit fullscreen' : 'Enter fullscreen';
+  fsToggle.setAttribute('aria-label', label);
+  fsToggle.title = label;
+  // Hide the app chrome so the world fills the screen like a game.
+  document.body.classList.toggle('fullscreen-mode', active);
+}
+
+function requestFullscreen() {
+  const el = document.documentElement;
+  const fn =
+    el.requestFullscreen ||
+    el.webkitRequestFullscreen ||
+    el.msRequestFullscreen;
+  if (!fn) return Promise.reject(new Error('Fullscreen not supported'));
+  return fn.call(el, { navigationUI: 'hide' });
+}
+
+function exitFullscreen() {
+  const fn =
+    document.exitFullscreen ||
+    document.webkitExitFullscreen ||
+    document.msExitFullscreen;
+  if (!fn) return Promise.reject(new Error('Exit fullscreen not supported'));
+  return fn.call(document);
+}
+
+function toggleFullscreen() {
+  const action = isFullscreenActive() ? exitFullscreen() : requestFullscreen();
+  Promise.resolve(action).catch(() => {});
+}
+
+if (fsToggle) {
+  const supported =
+    document.fullscreenEnabled ||
+    document.webkitFullscreenEnabled ||
+    typeof document.documentElement.requestFullscreen === 'function' ||
+    typeof document.documentElement.webkitRequestFullscreen === 'function';
+
+  if (!supported) {
+    // iOS Safari and some embedded webviews don't expose the API; hide it
+    // rather than showing a dead button.
+    fsToggle.style.display = 'none';
+  } else {
+    fsToggle.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncFullscreenButton);
+    document.addEventListener('webkitfullscreenchange', syncFullscreenButton);
+    syncFullscreenButton();
+  }
+
+  // Esc/F11 handled by the browser; keep our icon honest if the host iframe
+  // has its own fullscreen toggle.
+  window.addEventListener('resize', syncFullscreenButton);
+}
 
 // --- Shader Mode Switching ---
 // Each mesh gets its own shader instance that keeps the model's original
@@ -3207,7 +3505,7 @@ function updateScreenHint() {
   const modalOpen =
     !!document.querySelector('.modal-overlay.is-open') ||
     !!(npcDialog && npcDialog.isOpen()) ||
-    !!(teleportMenu && teleportMenu.isOpen());
+    !!(isTeleportOpen());
   const screenDist = distanceToNearestScreen();
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
 
@@ -3256,7 +3554,7 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open') || activePortal) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (teleportMenu && teleportMenu.isOpen()) return;
+  if (isTeleportOpen()) return;
   if (!hintMode) return;
   e.preventDefault();
   const avatar = characterGroup.position;
@@ -3318,7 +3616,7 @@ function updateNpcHint() {
   const dist = dialogOpen ? Infinity : distanceToNpc();
   nearNpc = dist <= NPC_INTERACT_RADIUS;
 
-  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(teleportMenu && teleportMenu.isOpen());
+  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(isTeleportOpen());
   if (shouldShow === npcHintVisible) return;
   npcHintVisible = shouldShow;
 
@@ -3349,7 +3647,7 @@ window.addEventListener('keydown', (e) => {
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open')) return;
   if (npcDialog && npcDialog.isOpen()) return;
-  if (teleportMenu && teleportMenu.isOpen()) return;
+  if (isTeleportOpen()) return;
   if (!nearNpc) return;
   e.preventDefault();
   openNpcDialog();
@@ -3490,11 +3788,34 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// Sky quality watchdog: if frames start dropping, quietly step the celestial
+// effects down a tier. It never steps back up, so it can't oscillate. Device
+// pixel ratio is already capped per tier at startup.
+let skyPerfLast = performance.now();
+let skyPerfFrames = 0;
+function stepDownSkyQuality() {
+  const u = skyMaterial.uniforms;
+  if (u.uQuality.value <= 0) return;
+  u.uQuality.value = Math.max(0, u.uQuality.value - 1);
+  u.uAuroraMove.value = u.uQuality.value > 0.5 ? 1 : 0;
+  if (u.uQuality.value <= 0) composer.setPixelRatio(1);
+}
+
 function animate() {
   if (!renderLoopActive) return;
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
+
+  // Measure real frame time over ~2.5s windows before downgrading.
+  skyPerfFrames += 1;
+  const now = performance.now();
+  if (now - skyPerfLast >= 2500) {
+    const fps = (skyPerfFrames * 1000) / (now - skyPerfLast);
+    if (fps < 42) stepDownSkyQuality();
+    skyPerfLast = now;
+    skyPerfFrames = 0;
+  }
 
   fresnelMaterial.uniforms.uTime.value = elapsed;
   blueprintMaterial.uniforms.uTime.value = elapsed;
@@ -3518,7 +3839,7 @@ function animate() {
   });
 
   const npcTalking = !!(npcDialog && npcDialog.isOpen());
-  const menuOpen = !!(teleportMenu && teleportMenu.isOpen());
+  const menuOpen = !!(isTeleportOpen());
   if (!npcTalking && !menuOpen && (exploreMode === 'fps' || exploreMode === 'top')) {
     updateCharacterMovement(dt);
   }
@@ -3608,6 +3929,10 @@ window.addEventListener('pagehide', () => {
   if (teleportMenu) {
     teleportMenu.dispose();
     teleportMenu = null;
+  }
+  if (teleportMenuFs) {
+    teleportMenuFs.dispose();
+    teleportMenuFs = null;
   }
   scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();

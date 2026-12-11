@@ -112,7 +112,42 @@ function readRouteFromUrl(): { view: RouteView } {
   return { view: "landing" };
 }
 
+/**
+ * A browser refresh should start the assessment from a clean slate. In-app
+ * navigation never triggers this because it does not reload the document, so
+ * moving between Hub steps keeps its progress. Steps 2–4 (confirm/jobs/gaps)
+ * only make sense while their in-memory data exists, so a reload sends the
+ * visitor back to Step 1 instead of landing on an empty page.
+ */
+function resetAssessmentOnReload() {
+  let navType = "navigate";
+  try {
+    const entries = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
+    navType = entries[0]?.type ?? "navigate";
+  } catch {
+    // Navigation Timing isn't available; leave the session untouched.
+    return;
+  }
+  if (navType !== "reload") return;
+
+  try {
+    sessionStorage.removeItem(LIVE_SESSION_KEY);
+    sessionStorage.removeItem("plotos:lastStep");
+    sessionStorage.removeItem("plotos:lastPath");
+    localStorage.removeItem("plotos:lastStep");
+    localStorage.removeItem("plotos:lastPath");
+  } catch {
+    // Storage can be blocked; the reload still works with empty defaults.
+  }
+
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  if (path === "/confirm" || path === "/jobs" || path === "/gaps") {
+    window.history.replaceState({}, "", "/upload");
+  }
+}
+
 export function App() {
+  resetAssessmentOnReload();
   const [savedLiveSession] = useState(readLiveSession);
   const [route, setRoute] = useState(readRouteFromUrl);
   const [liveMode, setLiveMode] = useState(isLiveRoute);

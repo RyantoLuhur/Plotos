@@ -107,8 +107,7 @@ export function readLiveSession(): PersistedLiveSessionLike {
 
 export function readLastStep(): number {
   const session = safeSession();
-  const local = safeLocal();
-  const raw = session?.getItem(LAST_STEP_KEY) ?? local?.getItem(LAST_STEP_KEY) ?? "0";
+  const raw = session?.getItem(LAST_STEP_KEY) ?? "0";
   const value = Number.parseInt(raw, 10);
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), 5) : 0;
 }
@@ -116,11 +115,11 @@ export function readLastStep(): number {
 export function recordReachedStep(step: number, path: string): void {
   if (step < 1 || step > 5) return;
   const session = safeSession();
-  const local = safeLocal();
   try {
+    // Step progress is intentionally session-only: a reload or a new tab starts
+    // fresh instead of resurrecting a half-finished assessment.
     session?.setItem(LAST_STEP_KEY, String(step));
     session?.setItem(LAST_PATH_KEY, path);
-    local?.setItem(LAST_STEP_KEY, String(step));
   } catch {
     // Resume metadata is best-effort; never break navigation for it.
   }
