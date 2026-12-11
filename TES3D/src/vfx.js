@@ -132,6 +132,45 @@ export function createFantasyVFX({
   const gateCenter = gateBox.getCenter(new THREE.Vector3());
   const gateSize = gateBox.getSize(new THREE.Vector3());
 
+  // Work out which way the gate opening actually faces. Some buildings use a
+  // gate that is wide along Z and thin along X (it faces the bridge sideways),
+  // so a +Z-facing portal plane would float beside the arch instead of inside
+  // it. Pick the thin axis, face the portal toward the world centre, and size
+  // it to the opening.
+  const gateFacesX = gateSize.x < gateSize.z;
+  const outwardSign = gateFacesX
+    ? (Math.sign(center.x - gateCenter.x) || 1)
+    : (Math.sign(center.z - gateCenter.z) || 1);
+  const portalPos = new THREE.Vector3();
+  let portalRotY = 0;
+  let portalWidth;
+  let portalHeight;
+  if (gateFacesX) {
+    portalWidth = Math.max(gateSize.z * 0.64, 1.15);
+    portalHeight = Math.max(gateSize.y * 0.8, 1.7);
+    portalPos.set(
+      gateCenter.x + outwardSign * (gateSize.x * 0.5 + 0.05),
+      gateCenter.y,
+      gateCenter.z
+    );
+    portalRotY = outwardSign > 0 ? Math.PI / 2 : -Math.PI / 2;
+  } else {
+    portalWidth = Math.max(gateSize.x * 0.58, 1.15);
+    portalHeight = Math.max(gateSize.y * 0.8, 1.7);
+    portalPos.set(
+      gateCenter.x,
+      gateCenter.y,
+      gateCenter.z + outwardSign * (gateSize.z * 0.5 + 0.05)
+    );
+    portalRotY = outwardSign > 0 ? 0 : Math.PI;
+  }
+  const portalNormal = gateFacesX
+    ? new THREE.Vector3(outwardSign, 0, 0)
+    : new THREE.Vector3(0, 0, outwardSign);
+  const portalRight = gateFacesX
+    ? new THREE.Vector3(0, 0, 1)
+    : new THREE.Vector3(1, 0, 0);
+
   const roofNode = pavilion.getObjectByName('Entablature_Ring_NoRoof');
   const roofBox = roofNode
     ? new THREE.Box3().setFromObject(roofNode)
@@ -336,8 +375,6 @@ export function createFantasyVFX({
   /* =====================================================================
      3 · PORTAL ENERGY — glowing gate plane + rising cyan motes
      ===================================================================== */
-  const portalWidth = Math.max(gateSize.x * 0.62, 1.15);
-  const portalHeight = Math.max(gateSize.y * 0.8, 1.7);
   const portalMat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -372,16 +409,17 @@ export function createFantasyVFX({
         float rim = exp(-pow((r - 0.68) / 0.075, 2.0));
         float core = exp(-r * r * 4.2);
         float pulse = 0.82 + 0.18 * sin(uTime * 1.5);
-        float energy = body * (0.22 + swirl * 0.9) + rim * 0.9 + core * 0.55;
+        float energy = body * (0.18 + swirl * 0.55) + rim * 0.55 + core * 0.28;
         vec3 col = mix(uCyan, uLavender, clamp(swirl * 0.8 + r * 0.35, 0.0, 1.0));
-        col = mix(col, vec3(1.0), core * 0.7 + rim * 0.35);
-        float alpha = energy * pulse * (0.5 + uNight * 0.28);
+        col = mix(col, vec3(0.90, 0.97, 1.0), core * 0.35 + rim * 0.12);
+        float alpha = energy * pulse * (0.42 + uNight * 0.2);
         gl_FragColor = vec4(col, alpha);
       }
     `,
   });
   const portal = new THREE.Mesh(new THREE.PlaneGeometry(portalWidth, portalHeight, 1, 1), portalMat);
-  portal.position.set(gateCenter.x, gateCenter.y, gateBox.min.z - 0.045);
+  portal.position.copy(portalPos);
+  portal.rotation.y = portalRotY;
   portal.renderOrder = 7;
   root.add(portal);
 
@@ -418,9 +456,11 @@ export function createFantasyVFX({
       uTime,
       uNight,
       uPixelRatio,
-      uCenter: { value: new THREE.Vector3(gateCenter.x, 0, gateBox.min.z + 0.25) },
-      uBottom: { value: floorY + 0.08 },
-      uTop: { value: gateBox.max.y - 0.12 },
+      uCenter: { value: portalPos.clone() },
+      uRight: { value: portalRight.clone() },
+      uNormal: { value: portalNormal.clone() },
+      uBottom: { value: portalPos.y - portalHeight * 0.5 + 0.12 },
+      uTop: { value: portalPos.y + portalHeight * 0.5 - 0.12 },
       uCyan: { value: PALETTE.cyan.clone() },
     },
     vertexShader: /* glsl */ `
@@ -433,6 +473,8 @@ export function createFantasyVFX({
       uniform float uNight;
       uniform float uPixelRatio;
       uniform vec3 uCenter;
+      uniform vec3 uRight;
+      uniform vec3 uNormal;
       uniform float uBottom;
       uniform float uTop;
       varying float vAlpha;
@@ -441,11 +483,9 @@ export function createFantasyVFX({
         float y = mix(uBottom, uTop, t);
         float rr = mix(aRadius, 0.05, smoothstep(0.28, 1.0, t));
         float ang = aAngle + t * 5.5;
-        vec3 p = vec3(
-          uCenter.x + cos(ang) * rr,
-          y,
-          uCenter.z + sin(ang) * rr * 0.55
-        );
+        vec3 p = vec3(uCenter.x, y, uCenter.z)
+          + uRight * (cos(ang) * rr)
+          + uNormal * (sin(ang) * rr * 0.35);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_PointSize = aSize * uPixelRatio * (105.0 / max(-mv.z, 0.1));
         float fade = smoothstep(0.0, 0.16, t) * (1.0 - smoothstep(0.82, 1.0, t));
@@ -471,7 +511,7 @@ export function createFantasyVFX({
   root.add(portalParticles);
 
   const portalLight = new THREE.PointLight(0x8becff, 5.5, 12, 1.8);
-  portalLight.position.set(gateCenter.x, gateCenter.y, gateBox.min.z + 0.55);
+  portalLight.position.copy(portalPos).addScaledVector(portalNormal, 0.55);
   root.add(portalLight);
 
   /* =====================================================================
