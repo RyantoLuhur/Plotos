@@ -9,16 +9,16 @@
      icon is crossed out.
    --------------------------------------------------------------------------- */
 
-const TRACK_URL = './After the Storm.mp3';
+const TRACK_URL = "./cherish.mp3";
 const TARGET_VOLUME = 0.4;
 const FADE_MS = 1200;
 
 export function createBackgroundMusic() {
-  const button = document.getElementById('btn-mute');
+  const button = document.getElementById("btn-mute");
 
   const audio = new Audio(encodeURI(TRACK_URL));
   audio.loop = true;
-  audio.preload = 'auto';
+  audio.preload = "auto";
   audio.volume = 0;
 
   let fading = 0;
@@ -43,10 +43,10 @@ export function createBackgroundMusic() {
 
   function applyButton() {
     if (!button) return;
-    button.classList.toggle('is-muted', muted);
-    button.setAttribute('aria-pressed', muted ? 'true' : 'false');
-    button.setAttribute('aria-label', muted ? 'Unmute music' : 'Mute music');
-    button.title = muted ? 'Unmute music' : 'Mute music';
+    button.classList.toggle("is-muted", muted);
+    button.setAttribute("aria-pressed", muted ? "true" : "false");
+    button.setAttribute("aria-label", muted ? "Unmute music" : "Mute music");
+    button.title = muted ? "Unmute music" : "Mute music";
   }
 
   async function play() {
@@ -78,16 +78,17 @@ export function createBackgroundMusic() {
   // Fallback: the first real interaction unlocks playback, then we stop trying.
   function unlock(e) {
     // Let the mute button's own click handler decide when it is the target.
-    const onMuteButton = e && e.target && e.target.closest && e.target.closest('#btn-mute');
+    const onMuteButton =
+      e && e.target && e.target.closest && e.target.closest("#btn-mute");
     if (!onMuteButton) play();
-    window.removeEventListener('pointerdown', unlock, true);
-    window.removeEventListener('keydown', unlock, true);
+    window.removeEventListener("pointerdown", unlock, true);
+    window.removeEventListener("keydown", unlock, true);
   }
-  window.addEventListener('pointerdown', unlock, true);
-  window.addEventListener('keydown', unlock, true);
+  window.addEventListener("pointerdown", unlock, true);
+  window.addEventListener("keydown", unlock, true);
 
   if (button) {
-    button.addEventListener('click', () => setMuted(!muted));
+    button.addEventListener("click", () => setMuted(!muted));
   }
 
   applyButton();
@@ -101,10 +102,10 @@ export function createBackgroundMusic() {
     dispose() {
       if (fading) cancelAnimationFrame(fading);
       audio.pause();
-      audio.removeAttribute('src');
+      audio.removeAttribute("src");
       audio.load();
-      window.removeEventListener('pointerdown', unlock, true);
-      window.removeEventListener('keydown', unlock, true);
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
     },
   };
 }

@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,7 +15,11 @@ const targetDir = resolve(frontendDir, "public", "campus");
 rmSync(targetDir, { recursive: true, force: true });
 mkdirSync(targetDir, { recursive: true });
 
-for (const entry of ["index.html", "src", "assets", "After the Storm.mp3"]) {
+const audioFiles = readdirSync(sourceDir).filter((entry) =>
+  /\.(mp3|ogg|wav)$/i.test(entry),
+);
+
+for (const entry of ["index.html", "src", "assets", ...audioFiles]) {
   cpSync(resolve(sourceDir, entry), resolve(targetDir, entry), { recursive: true });
 }
 
