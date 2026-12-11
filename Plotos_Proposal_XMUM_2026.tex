@@ -156,7 +156,7 @@ Plotos delivers four integrated capabilities in the live web application:
   \item \textbf{3D World / Virtual Social Campus (\texttt{/world}):} Invites users into an explorable Three.js archipelago---spawn plaza, workspace, explore pavilion, sky spa, Plotos Hub, and share wall---linked by cloud bridges. The \textbf{Share Wall} turns the world into a social layer where students publish a career profile (headline, university, major, skills, portfolio, LinkedIn, and one achievement) and discover peers with similar goals. In-world portals open the matching product flows, a floating teleport menu moves the avatar instantly, game-style fullscreen hides the page chrome, and a shader-only celestial sky adapts its quality to the device. Real-time multiplayer presence is the next step on this social roadmap.
 \end{enumerate}
 
-Because Plotos uses compact structured prompts, caches search and extraction outputs in SQL and runtime caches, and runs on DeepSeek's low-cost API, it stays well within the competition's RM150 budget and works across any academic major---not just Computer Science. The 3D World adds no LLM calls and no extra sky draw calls; its social layer is profile-based today (Share Wall), and it degrades gracefully to the standard web experience when WebGL or campus assets are unavailable.
+Cost and reliability are measured, not estimated. On real CV and curriculum PDFs, a first full session (assessment plus Explore) cost \textbf{RM1.24}, and an immediate repeat with warm caches cost \textbf{RM0.17}---an \textbf{86\% reduction}. The assessment alone fell from RM0.72 to RM0.17, while Explore fell from RM0.52 to RM0.00 because its dimensions, pages, and search results were reused. This keeps a 100-student pilot with one repeat per student at roughly \textbf{RM141}, inside the RM150 reimbursement cap. Plotos runs as a static React/Vite frontend on \textbf{Vercel} and a FastAPI/LangGraph service on \textbf{Render} with PostgreSQL, and it works across any academic major---not just Computer Science. The 3D World adds no LLM calls and no extra sky draw calls; its social layer is profile-based today (Share Wall), and it degrades gracefully to the standard web experience when WebGL or campus assets are unavailable.
 
 % ================================================================
 %  2. Problem Identification and Relevance
@@ -250,6 +250,8 @@ A single chat prompt cannot search multiple websites, filter out expired job ads
   \item \textbf{Assessment Workflow (8-Node LangGraph \texttt{StateGraph}):} Executes a deterministic-first graph (\texttt{plan} $\rightarrow$ \texttt{profile} $\rightarrow$ \texttt{market} $\rightarrow$ optional \texttt{curriculum} $\rightarrow$ \texttt{validator} $\rightarrow$ up to one conditional \texttt{retry} $\rightarrow$ \texttt{coach} $\rightarrow$ \texttt{finalize}) in a worker thread, streaming live progress events to the browser via Server-Sent Events (SSE) and persisting them to \texttt{run\_events}.
   \item \textbf{Explore Research Pipeline (Async F14 Pipeline):} When a user enters a job role and location, the normaliser checks if the role is too broad and offers up to 8 specialization options (plus custom text input) if needed. Next, it runs live skill demand (\texttt{D3}) concurrently while researching dimensions \texttt{D1}--\texttt{D6} in parallel (Tavily Search $\rightarrow$ Tavily Extract $\rightarrow$ LLM fact extraction $\rightarrow$ Python \texttt{V1}--\texttt{V4} validation $\rightarrow$ grounded synthesis). Dimension \texttt{D6} adds workplace challenges, career trade-offs, domain risks, and non-deterministic career-fit considerations with isolated error handling and a 3-layer cache.
 \end{itemize}
+
+Both workflows follow the same agentic loop: \textbf{plan} (the LLM proposes search queries or a research plan), \textbf{act} (tools call SerpApi, Tavily, or the PDF parser), \textbf{observe} (Python validates, deduplicates, and scores the returned evidence), and \textbf{refine} (a bounded retry or fallback when evidence is missing or malformed). Autonomy is deliberately bounded: the user confirms the profile before scoring, approves the roadmap before saving, and can override every extracted field. This is why Plotos behaves like an agent rather than a single prompt: it selects tools, inspects its own intermediate results, and stops or retries when the evidence is weak.
 
 \begin{figure}[H]
   \centering
@@ -361,6 +363,30 @@ To make sure Plotos works smoothly during real use and live demos, we built seve
   \item \textbf{Safe Data Saving:} When running locally on SQLite, API usage totals are saved safely to a separate JSON file so simultaneous background tasks do not lock the database. If a temporary database lock happens while logging progress, the system retries automatically instead of crashing.
   \item \textbf{Built-In Budget Guard:} Plotos tracks every token and search call against a \textbf{RM150} limit (viewable at \texttt{/api/cost}) so the team never accidentally overspends.
 \end{itemize}
+
+Reliability is enforced at the boundary between the LLM and the rest of the system. Table~\ref{tab:failures} summarises the main failure modes and how the prototype responds instead of silently producing a wrong answer.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}p{4.2cm}X@{}}
+    \toprule
+    \textbf{Failure Mode} & \textbf{System Behaviour} \\
+    \midrule
+    Invalid, fake, or oversized PDF & Rejected with \texttt{413}/\texttt{422} before extraction; no partial profile is created. \\
+    Missing or expired API key & The pipeline degrades to its deterministic/offline path where supported, or returns a clear configuration error instead of a fabricated result. \\
+    LLM returns malformed roadmap or evidence JSON & Schema validation rejects the output, retries once within the configured bound, and never saves invented steps or numbers. \\
+    Too few job postings for a niche role & The Market Snapshot shows an explicit low-sample warning ($N<30$) rather than implying statistical certainty. \\
+    Search timeout or provider failure & Per-engine circuit breakers, cached results, and rate-limit responses keep the rest of the request usable. \\
+    Concurrent database writes during progress logging & Bounded retries; on SQLite, cost counters are written to a separate JSON file to avoid lock contention. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Failure-mode handling in the assessment and Explore pipelines.}
+  \label{tab:failures}
+\end{table}
+\end{singlespace}
 
 \subsection{Working Prototype Features}
 All four core journeys are built and working end-to-end, with shared \texttt{TabLoadingSkeleton} processing locks preventing accidental edits while background runs execute:
@@ -514,8 +540,9 @@ All four core journeys are built and working end-to-end, with shared \texttt{Tab
 \subsection{Automated Software Tests}
 We test Plotos automatically whenever we update the code:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{150 automated tests across 16 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. All \textbf{150 tests pass} in offline CI mode; roadmap and validator coverage uses a deterministic mocked LLM provider when external keys are disabled.
-  \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, currently 58 modules) to confirm zero type or build errors.
+  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{150 automated tests across 16 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. All \textbf{150 tests pass in 26.8 seconds} in offline CI mode; roadmap and validator coverage uses a deterministic mocked LLM provider when external keys are disabled.
+  \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, 63 modules transformed) to confirm zero type errors and a successful production bundle.
+  \item \textbf{End-to-End Regression Suite:} A Playwright project covers the critical journeys (upload, assessment, Explore, workspace, and 3D entry) and can run against either a local stack or the deployed Vercel/Render pair.
   \item \textbf{3D World Smoke Checks:} Portal navigation, deep links, fullscreen entry/exit, teleport targets, and refresh-safe assessment behavior are verified manually on desktop and mobile viewports. Quality tiers are checked on low, mid, and high device profiles, and the campus is confirmed to fall back cleanly when WebGL is unavailable.
 \end{itemize}
 
@@ -541,8 +568,30 @@ To prove Plotos works for students outside Computer Science, we tested it on thr
 \end{table}
 \end{singlespace}
 
-\subsection{Low Running Cost}
-Switching to DeepSeek (\texttt{deepseek-flash}), simplifying PDF extraction, and caching search results kept API costs very low. Even using conservative upper-bound pricing (\$0.30 per 1 million input tokens and \$1.20 per 1 million output tokens), total development and testing spend stayed far below the competition's \textbf{RM150} reimbursement limit.
+\subsection{Measured Cost and Cache Efficiency}
+Rather than estimating spend, we instrumented every LLM and search call and ran a reproducible benchmark (\texttt{backend/scripts/cost\_bench.py}) end to end on real CV and curriculum PDFs. Table~\ref{tab:cost} separates the first, cold-cache run from an immediate warm-cache repeat.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabularx}{\linewidth}{@{}Xrrr@{}}
+    \toprule
+    \textbf{Workflow} & \textbf{Cold run} & \textbf{Warm run} & \textbf{Saving} \\
+    \midrule
+    Assessment (profile, matching, gaps, roadmap) & RM0.72 & RM0.17 & 76\% \\
+    Explore (dimensions \texttt{D1}--\texttt{D6}) & RM0.52 & RM0.00 & 100\% \\
+    \midrule
+    Full session (assessment + one Explore) & \textbf{RM1.24} & \textbf{RM0.17} & \textbf{86\%} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Measured API cost per session on real documents, cold cache versus warm cache.}
+  \label{tab:cost}
+\end{table}
+\end{singlespace}
+
+Warm runs reuse 46 requirement-extraction rows and 43 Explore cache files instead of re-querying the providers. That keeps a 100-student pilot with one repeat per student at roughly \textbf{RM141}, inside the competition's \textbf{RM150} reimbursement cap. Costs stay low because the system uses DeepSeek (\texttt{deepseek-flash}), compact structured prompts, deterministic Python for scoring, SQL plus runtime caching, and per-engine circuit breakers; the live total is always visible at \texttt{/api/cost}.
 
 % ================================================================
 %  6. Practical Application and Potential Impact
@@ -550,11 +599,21 @@ Switching to DeepSeek (\texttt{deepseek-flash}), simplifying PDF extraction, and
 \section{Practical Application and Potential Impact}
 
 \subsection{Easy to Deploy and Run}
-Plotos does not need expensive graphics servers. The website runs on Vercel, the backend runs on Render, and the database can move from local SQLite to cloud PostgreSQL with a single setting change. The 3D campus is rendered entirely in the student's browser and loads as a static bundle, so it needs no separate game server today. This makes it realistic to pilot in a university department or career centre right away.
+Plotos ships as a split production deployment that needs no graphics servers and no separate game infrastructure. The frontend is a static React/Vite bundle on \textbf{Vercel}; the backend is a FastAPI/LangGraph service on \textbf{Render}; and the database moves from local SQLite to cloud \textbf{PostgreSQL} by changing a single environment variable. The 3D campus is rendered entirely in the student's browser from static assets, so it adds no server cost.
+
+The deployment is deliberately small but production-shaped:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Separated build and runtime:} Vercel builds and serves the SPA with a rewrite fallback, so deep links such as \texttt{/upload}, \texttt{/explore}, and \texttt{/world} load directly.
+  \item \textbf{Configuration over code changes:} \texttt{VITE\_API\_URL} points the frontend at the Render origin, and \texttt{PLOTOS\_CORS\_ORIGINS} allows exactly that origin. Secrets are set in the hosting dashboards, never committed.
+  \item \textbf{Health and cost endpoints:} \texttt{/api/health} supports uptime monitoring and a scheduled keep-alive ping, while \texttt{/api/cost} exposes live spend against the RM150 guard.
+  \item \textbf{Honest scaling limits:} SSE streams, the in-process task registry, caches, and cost counters are process-local, so the service runs as a \textbf{single instance with one worker}. A durable PostgreSQL database is required in production because the Render filesystem is ephemeral.
+\end{itemize}
+
+On the free tier the service sleeps after inactivity, so the first request may take 30--60 seconds and warm caches reset on restart. We handle this operationally: the backend is woken before any demo, and cost figures are always reported as cold and warm pairs rather than a single flattering number. This makes it realistic to pilot in a university department or career centre right away.
 
 \subsection{Clear Everyday Value for Students}
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Saves Hours of Research:} Turns hours of reading job boards and comparing syllabi into a 2--3 minute guided process (or just a few seconds when cached).
+  \item \textbf{Saves Hours of Research:} Turns hours of reading job boards and comparing syllabi into a measured \textbf{cold run of about two minutes} (assessment plus Explore) and \textbf{under 30 seconds} on a warm cache.
   \item \textbf{Gives Clear Next Steps:} Shows exactly which skills appear most often in real job ads, which ones upcoming university courses already cover, and which real resources help fill the rest.
   \item \textbf{Helpful Even in Year 1:} New students with minimal work experience can start with \textbf{Explore Mode} and upload their university curriculum alongside entry-level projects on day one.
   \item \textbf{Find Peers, Not Just Postings:} The \textbf{Share Wall} in the 3D World lets students show a compact career profile and discover classmates with the same target role, stack, or project interests---useful for forming study groups, hackathon teams, and portfolio collaborations.
@@ -577,6 +636,7 @@ Plotos strictly follows the XMUM AI Agent Innovation Competition 2026 rules on P
   \item All demos, tests, and screenshots in this report and presentation use \textbf{sample or publicly available data} only.
   \item Job listings and web facts are fetched only through permitted APIs (SerpApi job engines and Tavily Search/Extract) while respecting \texttt{robots.txt} rules---no unauthorised scraping.
   \item Uploaded PDFs are parsed in memory and never retained on disk, while 14 protected demographic attributes (\texttt{age}, \texttt{gender}, \texttt{race}, etc.) are explicitly stripped before scoring.
+  \item Shared caches never store CV identity. Cache keys are derived from \textbf{role, location, and job-posting fingerprints}, so two students targeting the same role share extracted requirements and search results without sharing each other's personal data.
   \item All API keys are kept private in server environment files and are never uploaded to public code repositories.
 \end{itemize}
 
@@ -591,6 +651,8 @@ Like any early prototype, Plotos has a few known limits that we plan to improve 
   \item \textbf{English-First Support:} Currently, PDF reading and prompts work best with English CVs, syllabi, and job ads. In the future, we plan to support Bahasa Melayu and Mandarin Chinese as well.
   \item \textbf{Direct Course Directory:} With university permission, future versions could let students pick their XMUM degree from a ready-made list instead of uploading a PDF manually.
   \item \textbf{Detailed Cache-Hit Tracking:} Updating \texttt{/api/cost} to also record DeepSeek's \texttt{prompt\_cache\_hit\_tokens} will make cost monitoring even more accurate during larger campus pilots.
+  \item \textbf{Process-Local Runtime State:} Caches, the SSE task registry, and cost counters live in one process, so production must run a single instance with one worker and a durable PostgreSQL database. Horizontal scaling would require moving this state to Redis or a shared store.
+  \item \textbf{Occasional LLM Validation Retries:} Roadmap and evidence generation are schema-validated before saving, and a malformed response triggers one bounded retry. A run can therefore occasionally fail once and need a re-run rather than silently accepting invented steps or numbers.
   \item \textbf{Single-Player Social Layer for Now:} The 3D World and Share Wall are live, but real-time multiplayer presence---seeing other students' avatars, proximity chat or emoji, and shared events---is not shipped yet. The next milestone is real-time presence plus themed meetups (portfolio clinics, role-based networking), followed by mentor and recruiter lounges, profile moderation, and privacy controls for public posts.
 \end{itemize}
 
