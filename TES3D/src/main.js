@@ -26,6 +26,19 @@ import { createSpawnDream } from './spawn-dream.js';
 const container = document.getElementById('canvas-container');
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingProgress = document.getElementById('loading-progress');
+
+// The React host renders its own dark loading card above the iframe. When the
+// campus is embedded there, keep this in-world overlay hidden so visitors only
+// ever see one loading screen. Standalone TES3D still gets its own overlay.
+const isEmbeddedWorld = (() => {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+})();
+if (isEmbeddedWorld) loadingOverlay.style.display = 'none';
+
 const statusPill = document.getElementById('status-pill');
 const statusText = document.getElementById('status-text');
 const modeButtons = document.querySelectorAll('.mode-btn');
