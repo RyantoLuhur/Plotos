@@ -582,10 +582,36 @@ const skyMaterial = new THREE.ShaderMaterial({
       float along = atan(dot(planeDir, tangent), dot(planeDir, a));
       float head = t * total;
       float behind = head - along;
-      float trail = (behind > 0.0 && behind < 0.42) ? exp(-behind * 9.0) : 0.0;
-      float band = exp(-pow(dot(dir, n) / 0.0045, 2.0));
-      float headGlow = exp(-pow((along - head) / 0.012, 2.0) - pow(dot(dir, n) / 0.02, 2.0)) * 1.8;
-      return (trail * 0.85 + headGlow) * band;
+      float trail = (behind > 0.0 && behind < 0.32) ? exp(-behind * 11.0) : 0.0;
+      float band = exp(-pow(dot(dir, n) / 0.0040, 2.0));
+      float headGlow = exp(-pow((along - head) / 0.011, 2.0) - pow(dot(dir, n) / 0.018, 2.0)) * 1.35;
+      return (trail * 0.8 + headGlow) * band;
+    }
+
+    // One thin, softly glowing star layer. Each hash cell can hold a single
+    // tiny star; brightness, tint and twinkle vary per cell. Rendered inside
+    // the existing sky shader, so stars cost no geometry or extra draw calls.
+    vec3 starLayer(vec3 dir, float scale, float threshold, float seedOffset, float time) {
+      vec2 uv = dir.xz / (dir.y + 0.26) * scale;
+      vec2 cell = floor(uv);
+      vec2 f = fract(uv) - 0.5;
+      float seed = hash(cell + seedOffset);
+      if (seed < threshold) return vec3(0.0);
+
+      vec2 jitter = vec2(
+        hash(cell + seedOffset + 3.7),
+        hash(cell + seedOffset + 8.1)
+      ) - 0.5;
+      float d = length(f - jitter * 0.55);
+      float core = exp(-d * d * 320.0);
+      float halo = exp(-d * d * 64.0) * 0.22;
+      float brightness = 0.55 + 0.45 * hash(cell + seedOffset + 12.9);
+      float twinkle = 0.80 + 0.20 * sin(time * (0.5 + seed * 1.9) + seed * 83.0);
+      float tint = hash(cell + seedOffset + 21.3);
+
+      vec3 col = mix(vec3(0.80, 0.82, 1.0), vec3(1.0, 0.96, 0.98), step(0.55, tint));
+      col = mix(col, vec3(0.70, 0.92, 1.0), step(0.88, tint));
+      return col * (core + halo) * brightness * twinkle;
     }
 
     void main() {
@@ -601,15 +627,7 @@ const skyMaterial = new THREE.ShaderMaterial({
       col += uSunColor * pow(sunAmt, mix(8.0, 24.0, uIsNight)) * mix(0.55, 0.35, uIsNight);
       col += vec3(1.0, 0.96, 0.88) * smoothstep(0.995, 0.9992, sunAmt) * mix(0.95, 0.85, uIsNight);
 
-      // Twinkling stars at night
-      if (uIsNight > 0.5 && dir.y > 0.05) {
-        vec2 starUV = floor(dir.xz / (dir.y + 0.15) * 90.0);
-        float s = hash(starUV);
-        if (s > 0.9955) {
-          float twinkle = 0.5 + 0.5 * sin(uTime * 3.0 + s * 100.0);
-          col += vec3(0.9, 0.94, 1.0) * twinkle * smoothstep(0.05, 0.3, dir.y);
-        }
-      }
+      // Sparse stars are layered on after the nebula below.
 
       // --- Cosmic dream sky --------------------------------------------
       // Soft nebula, faint galaxies, sparse stars and rare comets live on the
@@ -619,61 +637,67 @@ const skyMaterial = new THREE.ShaderMaterial({
       float nebA = noise(skyUV * 0.62 + vec2(uTime * 0.0035, uTime * 0.0016));
       float nebB = noise(skyUV * 1.45 - vec2(uTime * 0.0024, uTime * 0.0040));
       float nebC = noise(skyUV * 3.10 + vec2(uTime * 0.0011, -uTime * 0.0013));
-      float neb = smoothstep(0.34, 0.9, nebA * 0.55 + nebB * 0.3 + nebC * 0.15);
+      float neb = smoothstep(0.38, 0.94, nebA * 0.60 + nebB * 0.28 + nebC * 0.12);
+      neb = pow(neb, 1.35);
       neb *= smoothstep(0.02, 0.30, dir.y);
 
-      vec3 nebCol = mix(vec3(0.24, 0.14, 0.50), vec3(0.60, 0.46, 0.94), nebB);
-      nebCol = mix(nebCol, vec3(0.26, 0.55, 0.96), nebC * 0.55);
-      nebCol += vec3(0.58, 0.52, 1.0) * pow(neb, 2.0) * 0.32;
-      nebCol += vec3(0.72, 0.68, 1.0) * pow(nebA, 4.0) * 0.18;
-      col = mix(col, nebCol, neb * mix(0.30, 0.62, uIsNight));
+      vec3 nebCol = mix(vec3(0.20, 0.16, 0.38), vec3(0.46, 0.38, 0.72), nebB);
+      nebCol = mix(nebCol, vec3(0.25, 0.40, 0.72), nebC * 0.45);
+      nebCol += vec3(0.52, 0.46, 0.88) * pow(neb, 2.0) * 0.20;
+      nebCol += vec3(0.70, 0.64, 1.0) * pow(nebA, 4.0) * 0.10;
+      col = mix(col, nebCol, neb * mix(0.14, 0.34, uIsNight));
 
       // Two small, distant spiral galaxies.
       float galA = galaxy(dir, normalize(vec3(0.62, 0.46, -0.64)), 0.11, uTime * 0.002 + 0.7);
       float galB = galaxy(dir, normalize(vec3(-0.74, 0.38, 0.55)), 0.075, uTime * -0.0016 + 2.1);
-      col += vec3(0.72, 0.68, 1.0) * galA * mix(0.06, 0.18, uIsNight);
-      col += vec3(0.58, 0.76, 1.0) * galB * mix(0.05, 0.14, uIsNight);
+      col += vec3(0.72, 0.68, 1.0) * galA * mix(0.03, 0.10, uIsNight);
+      col += vec3(0.58, 0.76, 1.0) * galB * mix(0.03, 0.08, uIsNight);
 
       // Delicate cosmic dust catching the nebula light.
-      col += vec3(0.62, 0.58, 1.0) * pow(nebA, 3.0) * smoothstep(0.10, 0.55, dir.y) * 0.06;
+      col += vec3(0.62, 0.58, 1.0) * pow(nebA, 3.0) * smoothstep(0.10, 0.55, dir.y) * 0.04;
 
-      // Sparse tiny stars, always present but brightest at night.
-      vec2 starUV = floor(dir.xz / (dir.y + 0.2) * 118.0);
-      float starSeed = hash(starUV);
-      float star = smoothstep(0.9974, 1.0, starSeed);
-      float starTwinkle = 0.6 + 0.4 * sin(uTime * 0.85 + starSeed * 90.0);
-      col += vec3(0.82, 0.86, 1.0) * star * starTwinkle
-             * mix(0.09, 0.42, uIsNight) * smoothstep(0.05, 0.32, dir.y);
+      // Tiny stars: mostly dim white/lavender, a rare pale-cyan one.
+      float starMask = smoothstep(0.03, 0.28, dir.y);
+      vec3 stars = starLayer(dir, 150.0, 0.9940, 1.7, uTime) * 0.72;
+      stars += starLayer(dir, 240.0, 0.9982, 9.3, uTime) * 0.45;
+      col += stars * mix(0.05, 0.85, uIsNight) * starMask;
 
-      // Occasional comets: two long-period cycles, short unpredictable windows.
-      float c1 = fract(uTime / 26.0 + 0.18);
-      if (c1 < 0.13) {
-        float t = c1 / 0.13;
-        float fade = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.72, 1.0, t));
-        vec3 a = normalize(vec3(-0.88, 0.52, -0.32));
-        vec3 b = normalize(vec3(0.72, 0.36, 0.48));
-        col += vec3(0.82, 0.88, 1.0) * cometStreak(dir, a, b, t) * fade * 0.9
-               * smoothstep(0.02, 0.20, dir.y);
-      }
-      float c2 = fract(uTime / 41.0 + 0.63);
-      if (c2 < 0.10) {
-        float t = c2 / 0.10;
-        float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.68, 1.0, t));
-        vec3 a = normalize(vec3(0.80, 0.30, -0.56));
-        vec3 b = normalize(vec3(-0.60, 0.60, 0.52));
-        col += vec3(0.90, 0.80, 1.0) * cometStreak(dir, a, b, t) * fade * 0.7
-               * smoothstep(0.02, 0.20, dir.y);
+      // A single occasional shooting star. One short window per long cycle
+      // (about every 34s); direction, tint and timing vary per cycle. No two
+      // can overlap, and most of the time the sky stays still.
+      float starCycle = uTime / 34.0 + 0.21;
+      float cycleIndex = floor(starCycle);
+      float cycleT = fract(starCycle);
+      if (cycleT < 0.052) {
+        float t = cycleT / 0.052;
+        float r1 = hash(vec2(cycleIndex, 1.7));
+        float r2 = hash(vec2(cycleIndex, 5.3));
+        float r3 = hash(vec2(cycleIndex, 9.1));
+        vec3 a = normalize(vec3(mix(-0.95, -0.25, r1), mix(0.30, 0.72, r2), mix(-0.9, 0.9, r3)));
+        vec3 b = normalize(a + vec3(mix(0.55, 1.0, r2), mix(-0.18, 0.18, r3), mix(-0.7, 0.7, r1)));
+        float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.62, 1.0, t));
+        col += vec3(0.82, 0.86, 1.0) * cometStreak(dir, a, b, t) * fade * 0.62
+               * smoothstep(0.06, 0.30, dir.y);
       }
 
-      // Soft drifting clouds
-      if (dir.y > 0.04) {
-        vec2 cloudUV = dir.xz / (dir.y + 0.25) * 1.4 + vec2(uTime * 0.015, uTime * 0.008);
-        float c = noise(cloudUV) * 0.6 + noise(cloudUV * 2.3) * 0.4;
-        float cloudMask = smoothstep(0.56, 0.82, c) * smoothstep(0.04, 0.35, dir.y);
+      // Soft drifting clouds: a broad high layer plus a slightly denser,
+      // wispy bank that hugs the lower atmosphere so the horizon has depth.
+      if (dir.y > 0.02) {
+        vec2 cloudUV = dir.xz / (dir.y + 0.25) * 1.4 + vec2(uTime * 0.010, uTime * 0.006);
+        float c = noise(cloudUV) * 0.6 + noise(cloudUV * 2.3) * 0.32
+                + noise(cloudUV * 4.7 + 11.0) * 0.08;
+        float highCloud = smoothstep(0.58, 0.84, c) * smoothstep(0.04, 0.30, dir.y);
+        vec2 lowUV = dir.xz / (dir.y + 0.16) * 1.9 + vec2(uTime * 0.008, uTime * 0.0035);
+        float low = noise(lowUV) * 0.7 + noise(lowUV * 2.6) * 0.3;
+        float lowBank = smoothstep(0.48, 0.78, low)
+                      * smoothstep(0.015, 0.12, dir.y)
+                      * (1.0 - smoothstep(0.30, 0.72, dir.y));
+
         vec3 dayCloud = mix(vec3(0.80, 0.84, 1.0), vec3(1.0, 0.98, 0.96), pow(sunAmt, 2.0));
-        vec3 nightCloud = vec3(0.20, 0.24, 0.44);
+        vec3 nightCloud = mix(vec3(0.24, 0.21, 0.42), vec3(0.40, 0.36, 0.62), c);
         vec3 cloudCol = mix(dayCloud, nightCloud, uIsNight);
-        col = mix(col, cloudCol, cloudMask * mix(0.5, 0.35, uIsNight));
+        col = mix(col, cloudCol, highCloud * mix(0.42, 0.24, uIsNight));
+        col = mix(col, cloudCol, lowBank * mix(0.20, 0.30, uIsNight));
       }
 
       // --- Deep dream nebula below the horizon -------------------------
@@ -708,7 +732,8 @@ const skyMaterial = new THREE.ShaderMaterial({
         float sea = smoothstep(0.26, 0.72, s1 * 0.66 + s2 * 0.34);
         vec3 seaShade = mix(vec3(0.46, 0.46, 0.68), vec3(0.82, 0.82, 0.96), sea);
         seaShade = mix(seaShade, vec3(1.0, 0.99, 1.0), pow(sea, 3.0) * 0.35);
-        seaShade *= mix(1.0, 0.58, uIsNight);
+        seaShade *= mix(1.0, 0.54, uIsNight);
+        seaShade = mix(seaShade, vec3(0.52, 0.45, 0.74), uIsNight * 0.24);
         deep = mix(deep, seaShade, horizon * mix(0.42, 0.8, sea));
 
         col = mix(col, deep, below);
@@ -2362,7 +2387,7 @@ teleportMenu = createTeleportMenu({
 // --- Time of Day (sun/moon toggle: Pagi <-> Malam) ---
 const DAY_HOUR = 10.5;
 const NIGHT_HOUR = 22;
-let currentHour = DAY_HOUR;
+let currentHour = NIGHT_HOUR;
 let isDayTime = true;
 
 function applyTimeToggleState(hour, timeStr, label) {
@@ -2421,12 +2446,14 @@ function setTimeOfDay(hour) {
     cSun.setHex(0xffe9b8);
     sunLight.intensity = 1.45 - t * 0.25;
   } else {
-    // Dusk (19:30) still has a pink horizon; 22:00 is full moonlit night.
+    // Dusk (19:30) still has a pink horizon; 22:00 is a deep ethereal purple
+    // night: muted violet low down, soft blue-violet at the zenith. It stays
+    // pastel rather than black so every island silhouette stays readable.
     const t = Math.min(1, Math.max(0, (hour - 19) / 3));
     nightFactor = 0.18 + t * 0.82;
-    cZenith.lerpColors(new THREE.Color(0x4a5aa8), new THREE.Color(0x171f47), t);
-    cMid.lerpColors(new THREE.Color(0xd8b3e6), new THREE.Color(0x32386f), t);
-    cHorizon.lerpColors(new THREE.Color(0xf7b6cf), new THREE.Color(0x5e5a94), t);
+    cZenith.lerpColors(new THREE.Color(0x4a5aa8), new THREE.Color(0x16163a), t);
+    cMid.lerpColors(new THREE.Color(0xd8b3e6), new THREE.Color(0x322d66), t);
+    cHorizon.lerpColors(new THREE.Color(0xf7b6cf), new THREE.Color(0x554b84), t);
     cSun.lerpColors(new THREE.Color(0xffd9c2), new THREE.Color(0xd8d6ff), t);
     sunLight.intensity = 1.15 - t * 0.5;
   }
@@ -2441,20 +2468,21 @@ function setTimeOfDay(hour) {
   if (dreamDimension) dreamDimension.setNight(nightFactor);
 
   scene.background.copy(cHorizon);
-  scene.fog.color.copy(cHorizon);
-  scene.fog.density = 0.0048 + nightFactor * 0.0018;
+  scene.fog.color.copy(cHorizon).lerp(cMid, 0.22);
+  scene.fog.density = 0.0044 + nightFactor * 0.0014;
   sunLight.color.copy(cSun);
 
-  // Pastel ambient shaping keeps even the night side soft and lavender.
-  hemiLight.intensity = 0.78 - nightFactor * 0.16;
-  hemiLight.color.lerpColors(new THREE.Color(0xf4ecff), new THREE.Color(0x8c97dd), nightFactor);
-  hemiLight.groundColor.lerpColors(new THREE.Color(0x5f6fae), new THREE.Color(0x242b57), nightFactor);
-  fillLight.intensity = 0.38 - nightFactor * 0.12;
-  ambientLight.intensity = 0.14 + nightFactor * 0.12;
-  ambientLight.color.lerpColors(new THREE.Color(0xb9c6ff), new THREE.Color(0x7d86e6), nightFactor);
-  plazaGlowA.intensity = nightFactor * 6.0;
-  plazaGlowB.intensity = nightFactor * 4.5;
-  renderer.toneMappingExposure = 0.86 + nightFactor * 0.08;
+  // Pastel ambient shaping keeps even the night side soft and lavender while
+  // giving it just enough cyan lift to separate buildings from the sky.
+  hemiLight.intensity = 0.78 - nightFactor * 0.12;
+  hemiLight.color.lerpColors(new THREE.Color(0xf4ecff), new THREE.Color(0x9a8fe0), nightFactor);
+  hemiLight.groundColor.lerpColors(new THREE.Color(0x5f6fae), new THREE.Color(0x282347), nightFactor);
+  fillLight.intensity = 0.38 - nightFactor * 0.08;
+  ambientLight.intensity = 0.15 + nightFactor * 0.15;
+  ambientLight.color.lerpColors(new THREE.Color(0xb9c6ff), new THREE.Color(0x8b82e6), nightFactor);
+  plazaGlowA.intensity = nightFactor * 5.0;
+  plazaGlowB.intensity = nightFactor * 3.8;
+  renderer.toneMappingExposure = 0.87 + nightFactor * 0.06;
 
   // Magical trims and lamps breathe softly after dusk.
   neonMaterials.forEach(({ mat, neonColor, isGold }) => {

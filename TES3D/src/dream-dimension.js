@@ -258,7 +258,9 @@ export function createDreamDimension({
             // the horizon without a visible plane edge.
             float haze = smoothstep(70.0, 265.0, vDepth);
             col = mix(col, uHaze, haze * 0.55);
-            col *= 0.92 + uNight * 0.18;
+            // Night keeps the sea dreamy but a touch moodier and more violet.
+            col *= mix(1.0, 0.87, uNight);
+            col = mix(col, col * vec3(0.88, 0.84, 1.10), uNight * 0.5);
 
             float alpha = (cloud * 0.82 + wisp) * uOpacity;
             alpha *= mix(1.0, 0.62, haze);
@@ -804,9 +806,9 @@ export function createDreamDimension({
       uniforms: {
         uTime: { value: 0 },
         uNight: { value: night },
-        uColorA: { value: new THREE.Color(0xb9a6ff) },
-        uColorB: { value: new THREE.Color(0x8fe8ff) },
-        uColorC: { value: new THREE.Color(0xffd89a) },
+        uColorA: { value: new THREE.Color(0xa99bff) },
+        uColorB: { value: new THREE.Color(0x7fd8ff) },
+        uColorC: { value: new THREE.Color(0x9c86e8) },
       },
       vertexShader: /* glsl */ `
         varying vec2 vUv;
@@ -828,14 +830,14 @@ export function createDreamDimension({
           float pulse = 0.85 + 0.15 * sin(uTime * 0.7);
           // Three overlapping wide gaussians: bright soft core, a broad spill
           // just outside the island silhouette, and a very wide ambient wash.
-          float core = exp(-pow(r / 0.50, 2.0)) * 0.22;
-          float spill = exp(-pow((r - 0.62) / 0.24, 2.0)) * 0.34;
-          float wash = exp(-pow(r / 0.90, 2.0)) * 0.08;
-          float alpha = (core + spill + wash) * pulse * (0.75 + uNight * 0.45);
+          float core = exp(-pow(r / 0.50, 2.0)) * 0.18;
+          float spill = exp(-pow((r - 0.62) / 0.24, 2.0)) * 0.28;
+          float wash = exp(-pow(r / 0.90, 2.0)) * 0.06;
+          float alpha = (core + spill + wash) * pulse * (0.80 + uNight * 0.25);
           alpha *= 1.0 - smoothstep(0.82, 1.0, r);
           if (alpha < 0.003) discard;
           vec3 col = mix(uColorA, uColorB, smoothstep(0.0, 0.9, r) * 0.5);
-          col = mix(col, uColorC, 0.18);
+          col = mix(col, uColorC, 0.08);
           gl_FragColor = vec4(col, alpha);
         }
       `,
