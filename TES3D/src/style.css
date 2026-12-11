@@ -1266,7 +1266,7 @@ input[type="range"] {
 /* Spawn tutorial hint — sits just below the Otty prompt and fades on its own.
    pointer-events is inherited from .screen-hint, so it can never be clicked. */
 .screen-hint--run {
-  bottom: 100px;
+  bottom: 52px;
   padding: 9px 16px;
   user-select: none;
   transition:

@@ -20,6 +20,7 @@ import { createNpcDialog } from './npc-dialog.js';
 import { createBackgroundMusic } from './audio.js';
 import { applyPlotosLogos } from './plotos-logo.js';
 import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
+import { createSpawnDream } from './spawn-dream.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -1024,6 +1025,7 @@ let hubVFX = null;
 let workspaceVFX = null;
 let shareWallVFX = null;
 let dreamDimension = null;
+let spawnDream = null;
 let teleportMenu = null;
 let currentNightFactor = 0;
 
@@ -1517,7 +1519,7 @@ function collectScreenMeshes(root, names, portal) {
 Promise.all([
   loadGLBAsync('./assets/explore.glb'),
   loadGLBAsync('./assets/workspace.glb'),
-  loadGLBAsync('./assets/spawn_plaza.glb'),
+  loadGLBAsync('./assets/plotos_spawn_pavilion.glb'),
   loadGLBAsync('./assets/pastel_cloud_bridge.glb'),
   loadGLBAsync('./assets/sky_spa_island.glb'),
   loadGLBAsync('./assets/plotos_floating_hub.glb'),
@@ -1526,7 +1528,7 @@ Promise.all([
   const missing = [];
   if (!exploreGltf?.scene) missing.push('explore.glb');
   if (!academyGltf?.scene) missing.push('workspace.glb');
-  if (!spawnGltf?.scene) missing.push('spawn_plaza.glb');
+  if (!spawnGltf?.scene) missing.push('plotos_spawn_pavilion.glb');
   if (!bridgeGltf?.scene) missing.push('pastel_cloud_bridge.glb');
   if (!spaGltf?.scene) missing.push('sky_spa_island.glb');
   if (!hubGltf?.scene) missing.push('plotos_floating_hub.glb');
@@ -1574,11 +1576,14 @@ Promise.all([
   academyRoot.position.x = 0;
   academyRoot.position.z = ACADEMY_CENTER_Z;
 
-  // --- 3 · Spawn plaza hub (stairs stripped) --------------------------
+  // --- 3 · Plotos spawn pavilion (the dream arrival hub) --------------
+  // The new pavilion is authored with a 24.16-unit visible footprint and its
+  // walkable floor top at local y ≈ 0.044. Normalise that to the same
+  // 14-unit footprint as the other islands, then sit the floor on DECK_Y so
+  // the four cloud bridges meet its rim exactly where the old plaza did.
   const spawnRoot = spawnGltf.scene;
-  spawnRoot.name = 'SpawnPlaza';
-  removeSpawnStairs(spawnRoot);
-  normalizeBuilding(spawnRoot, 18.29, (s) => 0.142 * s);
+  spawnRoot.name = 'SpawnPavilion';
+  normalizeBuilding(spawnRoot, 24.16, (s) => 0.044 * s);
   spawnRoot.position.x = SPAWN_CENTER_X;
   spawnRoot.position.z = SPAWN_CENTER_Z;
 
@@ -1675,7 +1680,11 @@ Promise.all([
   prepareBuilding(academyRoot, { passThrough: /cloud/i });
   prepareBuilding(
     spawnRoot,
-    { passThrough: /cloud|water|star_ornament|celestial_crystal|crystal_core/i }
+    {
+      // Floor stays collidable; leaves, glow trims, crystals and lanterns are
+      // visual-only so ground raycasts stay cheap and exact.
+      passThrough: /leaf|cloud|water|glow|crystal|lantern|line_light|star/i,
+    }
   );
   prepareBuilding(
     spaRoot,
@@ -1694,7 +1703,8 @@ Promise.all([
   );
   prepareBuilding(shareRoot, { passThrough: /banner|emblem|screen|glow/i });
 
-  addSpawnFountain(spawnRoot);
+  // The pavilion ships its own lanterns and centre dais; the old fountain was
+  // custom geometry for the retired plaza, so it is intentionally not added.
 
   // Every in-world logo (workspace main screen, hub hologram) uses the exact
   // same brand mark as the site header.
@@ -1756,7 +1766,7 @@ Promise.all([
   // The plaza has bridge-ready openings at ±Z and ±X. Put the academy on
   // the -Z gate and the explore pavilion on the +X gate, both joined by a
   // cloud bridge so the hub reads as one scattered archipelago.
-  const spawnStone = stoneBox(spawnRoot, ['Spawn_Cream_Stone']);
+  const spawnStone = stoneBox(spawnRoot, ['Plotos_stone_lavender', 'Plotos_floor_periwinkle']);
   const academyStone = stoneBox(academyRoot, ['Platform_marble', 'Platform_floor']);
   const exploreStone = stoneBox(exploreRoot, ['IslandSlab_Rim']);
   const spaStone = stoneBox(spaRoot, ['Deck']);
@@ -1788,14 +1798,16 @@ Promise.all([
   // Plaza -> PLOTOS floating hub (+Z gate — the last open gate).
   addBridge({ near: spawnStone.max.z, far: hubStone.min.z, axis: 'z' });
 
-  // Warm lamps around the spawn plaza rim (world-space so sizing is stable).
+  // Warm lamps around the spawn pavilion rim (world-space so sizing is stable).
+  // They sit just inside the pavilion's own lantern ring and are flickered by
+  // the SpawnDream module below.
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const pLight = new THREE.PointLight(0xfde047, 0, 8, 1.6);
     pLight.position.set(
-      SPAWN_CENTER_X + Math.cos(a) * 5.6,
-      DECK_Y + 1.4,
-      SPAWN_CENTER_Z + Math.sin(a) * 5.6
+      SPAWN_CENTER_X + Math.cos(a) * 6.15,
+      DECK_Y + 1.15,
+      SPAWN_CENTER_Z + Math.sin(a) * 6.15
     );
     pavilionRoot.add(pLight);
     lampLights.push(pLight);
@@ -1837,8 +1849,9 @@ Promise.all([
   plazaGlowA.position.set(SPAWN_CENTER_X - 4.0, pavilionFloorY + 2.4, SPAWN_CENTER_Z + 4.0);
   plazaGlowB.position.set(SPAWN_CENTER_X + 4.0, pavilionFloorY + 2.0, SPAWN_CENTER_Z - 3.0);
 
-  // Spawn the avatar on the spawn plaza, standing on its real surface.
-  const spawnWorld = new THREE.Vector3(SPAWN_CENTER_X, DECK_Y + 0.6, SPAWN_CENTER_Z + 4.2);
+  // Spawn the avatar dead-centre on the pavilion's star inlay, standing on the
+  // real floor surface so the arrival wave blooms from under the visitor.
+  const spawnWorld = new THREE.Vector3(SPAWN_CENTER_X, DECK_Y + 0.6, SPAWN_CENTER_Z);
   let groundY = spawnWorld.y;
   downRayOrigin.set(spawnWorld.x, spawnWorld.y + 4.0, spawnWorld.z);
   raycaster.far = 14;
@@ -1850,6 +1863,22 @@ Promise.all([
 
   setExploreMode('top');
   setTimeOfDay(currentHour);
+
+  // Cinematic arrival layer for the new spawn pavilion: a one-shot floor wave
+  // plus a permanent, adaptive drift of motes, fireflies, mist and floor
+  // energy. Everything is visual-only and lives in its own disposable group.
+  if (spawnDream) {
+    spawnDream.dispose();
+    spawnDream = null;
+  }
+  spawnDream = createSpawnDream({
+    scene,
+    spawnRoot,
+    deckY: DECK_Y,
+    quality: dreamQuality,
+    getNight: () => currentNightFactor,
+    lampLights,
+  });
 
   // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
   // merged chain, with the portal aligned to the academy entrance (+Z).
@@ -1958,9 +1987,12 @@ Promise.all([
     window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
     window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
     window.__TES3D_DREAM__ = dreamDimension;
+    window.__TES3D_SPAWN_DREAM__ = spawnDream;
   }
 
   loadingOverlay.classList.add('hidden');
+  // Let the overlay finish fading, then welcome the visitor.
+  window.setTimeout(() => spawnDream?.playArrival(), 520);
   showRunHint();
   statusPill.classList.remove('badge-neutral');
   statusPill.classList.add('badge-positive');
@@ -2104,7 +2136,7 @@ modeButtons.forEach((btn) => {
 
 // --- Teleport: click a place name to jump the avatar there ---
 const TELEPORT_SPOTS = {
-  spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z + 3.0, look: 'academy' },
+  spawn: { name: 'Spawn Plaza', x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, look: 'academy' },
   sharewall: { name: 'Share Wall', x: 4.4, z: -4.4, look: 'sharewall' },
   academy: { name: 'Workspace', x: 0, z: ACADEMY_CENTER_Z + 2.4, look: 'academy' },
   explore: { name: 'Explore Pavilion', x: EXPLORE_CENTER_X - 1.6, z: 0, look: 'explore' },
@@ -2203,6 +2235,9 @@ function teleportTo(key) {
 
   frameCameraOnCharacter(spot);
   showTeleportToast(spot.name);
+  // Re-entering the hub is a fresh arrival: replay the welcome, not the whole
+  // loop. Other destinations stay silent.
+  if (key === 'spawn') spawnDream?.playArrival();
 }
 
 // Gentle activation ring the first time the avatar walks/jumps into an area.
@@ -2600,6 +2635,7 @@ function updateCharacterMovement(dt) {
     characterGroup.position.copy(spawnPoint);
     velocityY = 0;
     isGrounded = true;
+    spawnDream?.playArrival();
   }
 
   const groundY = getGroundHeight(
@@ -3407,6 +3443,8 @@ function animate() {
 
   // Deep dream atmosphere (cloud decks, nebula motes, distant glow).
   if (dreamDimension) dreamDimension.update(elapsed, dt);
+  // Spawn pavilion welcome: arrival wave + motes, fireflies, mist, floor glow.
+  if (spawnDream) spawnDream.update(elapsed, dt);
 
   composer.render();
 }
@@ -3448,6 +3486,10 @@ window.addEventListener('pagehide', () => {
   if (shareWallVFX) {
     shareWallVFX.dispose();
     shareWallVFX = null;
+  }
+  if (spawnDream) {
+    spawnDream.dispose();
+    spawnDream = null;
   }
   if (dreamDimension) {
     dreamDimension.dispose();
