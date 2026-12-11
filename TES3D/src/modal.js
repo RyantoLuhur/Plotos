@@ -458,9 +458,32 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     }
   }
 
+  // Where the embedded page currently is. Same-origin, so this is readable;
+  // fall back to '' if the host ever ends up cross-origin.
+  function currentPagePath() {
+    try {
+      return pageFrame.contentWindow?.location?.pathname || '';
+    } catch {
+      return '';
+    }
+  }
+
   function open(pageUrl) {
     const src = pageSrc(pageUrl);
-    if (pageFrame.dataset.src !== src) {
+
+    let targetPath = '';
+    try {
+      targetPath = new URL(src, window.location.href).pathname;
+    } catch {
+      targetPath = '';
+    }
+
+    // The embedded app has its own Back/Home links. If a visitor follows one,
+    // the iframe stays on that page even after the modal closes. Re-navigate to
+    // the building's page instead of reusing the drifted frame, otherwise the
+    // next "Press T" would reopen the home page instead of this building.
+    const drifted = Boolean(targetPath) && currentPagePath() && currentPagePath() !== targetPath;
+    if (pageFrame.dataset.src !== src || drifted) {
       pageFrame.dataset.src = src;
       pageFrame.src = src;
     }
