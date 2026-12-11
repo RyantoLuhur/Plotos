@@ -1,8 +1,8 @@
 # Plotos - Product Requirements Document
 
-**Version:** 7.3 (Explore D6 Challenges & Trade-offs + 3-layer caching; verified 7 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
+**Version:** 7.4 (3D World celestial sky, immersive fullscreen, in-world teleport + Hub session integrity; verified 11 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
 
-> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, and deployment files on **7 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.3** ships Explore Dimension 6 (**D6: Challenges & Trade-offs / "The reality behind the role"**) with a 3-layer freshness-aware cache (L1 7d search, L2 7d per-URL extract, L3 7d/6h versioned payload cache), strict Python evidence/numeric/Tier-4 validation, isolated error handling so D1–D5 never break, and `<ExploreD6Section />` UI.
+> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, deployment files, and the Three.js campus on **11 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.3** ships Explore Dimension 6 (**D6: Challenges & Trade-offs / "The reality behind the role"**) with a 3-layer freshness-aware cache (L1 7d search, L2 7d per-URL extract, L3 7d/6h versioned payload cache), strict Python evidence/numeric/Tier-4 validation, isolated error handling so D1–D5 never break, and `<ExploreD6Section />` UI. **v7.4** ships the explorable 3D campus at `/world` with a celestial dream sky, game-style fullscreen, floating teleport control, portal-to-product navigation, and refresh-safe Hub assessment state.
 
 ### v7.3 implementation baseline (7 Dec 2026)
 
@@ -10,8 +10,10 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 
 | Area | Current codebase status |
 | --- | --- |
-| Frontend | React 19, TypeScript, Vite 6, Tailwind v4. Custom History API router in `App.tsx`; `/account` is a separate entry in `main.tsx`. Live routes call `/api` directly; SSE client (`client.ts`) avoids retry loops on `4xx` responses. Shared `<TabLoadingSkeleton />` locks interactive controls during processing across `IntakePage`, `ConfirmPage`, `RankedJobsPage`, `GapsPage`, `RoadmapPage`, and `ExplorePage`. Auth token is stored in `localStorage`; assessment state is mirrored best-effort to `sessionStorage` (`plotos:liveAssessment`, schema `version: 3`). `npm run dev:dummy` boots an offline design snapshot (`VITE_ENABLE_LIVE_API=false`, `designSnapshot.ts`). |
-| Routes | `/` landing, `/explore` (live or `?demo=true`), `/upload` / `/live` intake, `/confirm`, `/jobs`, `/gaps`, `/roadmap`, `/account`. Vite emits static HTML fallbacks for all deep-link routes. |
+| Frontend | React 19, TypeScript, Vite 6, Tailwind v4. Custom History API router in `App.tsx`; `/account` is a separate entry in `main.tsx`. Live routes call `/api` directly; SSE client (`client.ts`) avoids retry loops on `4xx` responses. Shared `<TabLoadingSkeleton />` locks interactive controls during processing across `IntakePage`, `ConfirmPage`, `RankedJobsPage`, `GapsPage`, `RoadmapPage`, and `ExplorePage`. Auth token is stored in `localStorage`; assessment state is mirrored best-effort to `sessionStorage` (`plotos:liveAssessment`, schema `version: 3`). `npm run dev:dummy` boots an offline design snapshot (`VITE_ENABLE_LIVE_API=false`, `designSnapshot.ts`). The `/world` route embeds the Three.js campus (`TES3D`) in an iframe and communicates with the host over `postMessage`. |
+| Routes | `/` landing, `/explore` (live or `?demo=true`), `/upload` / `/live` intake, `/confirm`, `/jobs`, `/gaps`, `/roadmap`, `/account`, `/world`, `/sharewall`. Vite emits static HTML fallbacks for all deep-link routes. |
+| 3D World (TES3D) | `TES3D/index.html` + `src/main.js` build a floating archipelago (spawn plaza, workspace/academy, explore pavilion, sky spa, Plotos Hub, share wall) connected by cloud bridges. Avatar movement: top/orbit/first-person WASD, sprint and jump. Buildings and holo-screens open with `T`; teleport lists 10 destinations; the octopus NPC (`P`) runs static branching dialogue. `npm run sync:world` copies the world into `frontend/public/campus` and runs automatically before dev/build. |
+| World sky & performance | One custom GLSL sky dome renders the base gradient, nebula/cyan folds, two faint galaxies, three star layers, constellation lines, aurora ribbons, a full moon with halo, layered drifting clouds, and rare shooting stars/comets. Quality tiers (`low`/`medium`/`high`) are detected from device cores/memory/pointer and further downgrade automatically when measured FPS drops below 42. DPR is capped per tier (1.25/1.6/2.0); low quality freezes aurora and skips extra star layers. |
 | Backend | FastAPI + Pydantic v2 + SQLAlchemy 2. Route modules: accounts/auth, health, explore, uploads, users, runs, jobs, roadmaps. Auth middleware resolves Bearer tokens, owns-user/run/job/roadmap checks, and `X-Explore-Token` capability checks. Auth is **enabled by default** (`requires_auth` is true unless `PLOTOS_AUTH_ENABLED=false`). |
 | LLM | Production/Render config uses **DeepSeek** (`deepseek-flash`, base URL `https://api.deepseek.com`, thinking disabled, native JSON mode). Repository default `llm_provider=none` keeps offline tests deterministic. Extraction model is also `deepseek-flash`. PDF text is parsed locally with `pypdf`; no raw PDF is stored by upload routes. |
 | Search | **SerpApi Deep Search** is the primary live-job path when `PLOTOS_SERPAPI_API_KEY` is configured. Supported engines: **Google Jobs**, **Glassdoor Jobs**, **Indeed Jobs** (United States only), and **Upwork Jobs** (freelance mode). LLM query planning resolves `gl`, up to two title variants, and up to two location expansions. Deep Search has a DB cache, credit ledger, monthly budget tiers, stale-cache fallback, and a per-engine circuit breaker. If SerpApi is unavailable, the backend falls back to **Tavily live search**, then a stale SerpApi cache/saved run, then an explicit empty/unavailable state. The static 19-row fixture is only used when `PLOTOS_ALLOW_DEMO_FIXTURE=true`. |
@@ -46,6 +48,7 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | **v7.1** | Added the personalized **Roadmap Intake Sheet** (`learnerContext`: goal, learning style, hours, target date, focus note, free-only) with skip-to-v7.0 behaviour and remembered user preferences. Added a structured LLM **coach rationale** on every roadmap (`summary` / `whyThisPlan` / `doFirst` / `postpone`, **View more / Show less**). Added an LLM **similar-roadmap check** on save across different jobs, returning `409 similar_roadmap` with **Overwrite existing** or **Keep both**. |
 | **v7.2** | Added `<TabLoadingSkeleton />` processing locks across all interactive tabs (`IntakePage`, `ConfirmPage`, `RankedJobsPage`, `GapsPage`, `RoadmapPage`, `ExplorePage`). Expanded Explore clarification to up to 8 specialization options + custom role input. Hardened backend: fixed `rate_limit.py` proxy bypass, enforced `%PDF-` magic-byte & size validation in `uploads.py`, guarded `seed-demo` in production, eliminated `/library` N+1 queries, enabled SQLite `PRAGMA foreign_keys=ON`, removed `pandas` dependency and 7 dead frontend files, fixed SSE `4xx` retry loop in `client.ts`, and added `test_explore.py`. |
 | **v7.3** | Shipped **Explore Dimension 6 (D6: Challenges & Trade-offs / "The reality behind the role")** natively inside `/explore` (`D1–D6`, `coverage.total = 6`) via `explore_d6.py`, `ExploreD6Section.tsx`, and `explore_graph.py`. Added 3-category cards (`Workplace Challenges`, `Career Trade-offs`, `Risks & Responsibilities`) + balanced non-deterministic `Career Fit Insights` (`May Thrive` / `May Find Challenging`), evidence statuses (`SUPPORTED`, `LIMITED_EVIDENCE`, `CONFLICTING_EVIDENCE`, `INSUFFICIENT_EVIDENCE`), strict URL/V1–V4/banned-diagnostic validation, and a 3-layer cache (7d search, 7d per-URL extract, 7d/6h versioned D6 payload cache). |
+| **v7.4** | Shipped the **3D World** at `/world`: Three.js floating campus embedded in an iframe, portal navigation into `/account`, `/explore`, `/sharewall`, and the Hub assessment. Added a **celestial dream sky** (full moon, nebula, galaxies, three star layers, faint constellations, slow aurora, layered clouds, rare shooting stars/comets) with low/medium/high adaptive quality. Added **game-style fullscreen** that hides the navbar and keeps a floating teleport control available. Hardened **Hub session integrity**: in-app step navigation still resumes, but a browser refresh clears the live assessment and sends `/confirm`, `/jobs`, `/gaps` back to `/upload`. |
 
 ## 2. Product Summary
 
@@ -55,6 +58,7 @@ Current product paths:
 1. **Find Job (5-step):** Upload CV (+ optional curriculum) -> confirm profile/courses -> live ranked postings + market snapshot -> skill gaps -> on-demand per-skill roadmap and capstone review.
 2. **Explore (F14):** Enter any occupation + location -> sourced 5-dimension career profile -> bridge to job search or profile assessment.
 3. **My workspace (`/account`):** Save jobs, track application status, keep roadmaps, log progress and evidence, run capstone reviews, and resume history.
+4. **3D World (`/world`):** Explore the floating Plotos campus as an avatar, then enter Workspace, Explore, Share Wall, or the Plotos Hub assessment through in-world portals. Supports game-style fullscreen, in-world teleport, and a celestial dream sky.
 
 **Tagline:** Understand the market. Identify your gaps. Build your future.
 **Theme fit:** Education, Teaching & Research Support; Information Management & Retrieval.
@@ -92,6 +96,7 @@ Students preparing for internships/first jobs face five problems:
 - **Find Job (5-step):** Intake (CV required; curriculum optional; study status/year) -> Confirm profile/courses -> Ranked Jobs + Market Snapshot -> Skill Gaps -> On-demand per-skill Roadmap + progress/capstone.
 - **Explore (F14):** Enter occupation + location -> optional one-round clarification -> 5-dimension sourced profile -> bridge to job search or assessment.
 - **Workspace:** Account auth -> saved jobs/statuses, saved roadmaps, progress/proofs, history, profile editing, roadmap deletion, capstone review.
+- **3D World:** Load `/world` -> spawn plaza -> explore or teleport -> open a building portal -> resume the matching product flow (Workspace, Explore, Share Wall, or Hub assessment).
 
 ### 6.2 Features
 
@@ -114,6 +119,10 @@ Students preparing for internships/first jobs face five problems:
 | F15 | Capstone Reviewer | Must | Saved roadmap only; 3 project questions; URL/PDF/text evidence; untrusted-data isolation; quote verification with 1 retry; 3 tips; explicit confirmation before skill level update. |
 | F16 | Personalized Workspace (`/account`) | Must | Email/password auth, saved jobs with statuses, saved roadmaps + delete, learning progress/proofs, editable profile, next step, recent history. |
 | F17 | Search controls & tag filters | Must | Standard vs Freelance search mode; saved-only toggle; skill tags plus source/work-mode/job-type filters; searchable tag list; clear all. |
+| F18 | 3D World & portals | Must | `/world` embeds the TES3D campus in an iframe. Five areas plus bridges and spawn plaza; buildings/holo-screens open product routes via `postMessage`. Graceful fallback when WebGL or assets fail. |
+| F19 | Celestial dream sky | Should | Shader-only sky: full moon with halo, nebula and faint galaxies, three star layers, subtle constellations, slow aurora, layered drifting clouds, rare shooting stars/comets. Must not overpower buildings; zero extra draw calls. |
+| F20 | Immersive controls | Should | Game-style fullscreen hides the navbar and fills the screen; a floating teleport pill remains available and aligned with the mute/time/fullscreen icons. Esc exits. |
+| F21 | Assessment session integrity | Must | In-app step navigation resumes the Hub assessment; a browser refresh clears the live session and redirects `/confirm`, `/jobs`, `/gaps` to `/upload`. Step progress is session-only. |
 
 ### 6.3 Out of scope
 
@@ -336,6 +345,20 @@ On **Reassess** or new project evidence:
 - **Profile editing:** `PATCH /api/users/{id}/profile` updates target role, study year, and confirmed skill names/levels.
 - **History:** top 3 latest completed Explore/Assessment runs; links reopen Explore with `runId` or the job page/run context.
 
+### 7.12 3D World and immersive campus (F18–F21)
+
+- **Embed and communication:** `/world` (`WorldPage.tsx`) renders the campus in an iframe (`allow="fullscreen; xr-spatial-tracking"`) from `/campus/index.html`. The world posts portal intents to the host; the host owns routing and assessment state. `npm run sync:world` copies `TES3D/` into `frontend/public/campus/` and runs as `predev`/`prebuild`.
+- **Navigation:** the archipelago contains the spawn plaza, workspace/academy, explore pavilion, sky spa, Plotos Hub, and share wall, linked by cloud bridges. Avatar movement supports top/orbit/first-person modes, WASD/arrows, sprint (`Shift`/`Q`), jump (`Space`), and a reset-camera control.
+- **Teleport:** 10 destinations (Workspace, Explore Pavilion, Sky Spa, Plotos Hub, Spawn Plaza, Share Wall, North/East/West/South Bridge). Selecting one moves the avatar immediately and shows a confirmation toast. The menu is keyboard-accessible (`aria-haspopup`, `aria-expanded`, listbox roles).
+- **Portals:** buildings and holo-screens use proximity prompts (`T`) instead of cursor clicks. Portal keys map to `/account`, `/explore`, `/sharewall`, and the Hub assessment resume path. `ShareWall` content is rendered in the world; the host route remains the full product surface.
+- **Fullscreen:** a dedicated toggle uses the Fullscreen API on `document.documentElement`, hides the navbar through `body.fullscreen-mode`, removes the viewport top padding, and resizes the renderer/composer. When fullscreen is active the floating teleport pill becomes the navigation control; if the API is unsupported the button is hidden rather than left dead.
+- **Celestial sky:** a single back-side sphere with a custom fragment shader renders the base gradient, nebula and cyan folds, two soft galaxies, three star layers with twinkle, three faint constellation patterns, slow aurora ribbons, a full ivory moon with a subtle halo, layered drifting clouds (high veil, mid bank, low mist), and at most one shooting star plus one rare comet. Clouds pass in front of the moon; the moon remains the only bright disc because the night sun is fully faded.
+- **Adaptive quality:** `detectDreamQuality()` picks `low`/`medium`/`high` from cores, device memory, and pointer type. Low freezes aurora, skips the deepest star layer, and shortens the shooting-star cycle; medium adds an animated second aurora ribbon; high adds a third ribbon and the extra star layer. A watchdog measures real FPS over ~2.5s windows and steps quality down (never up) below 42 FPS, lowering the composer pixel ratio to 1 on low.
+- **Session integrity:** `recordReachedStep`/`readLastStep` write to `sessionStorage` only. On a browser `reload` navigation, `resetAssessmentOnReload()` clears `plotos:liveAssessment`, `plotos:lastStep`, and `plotos:lastPath` (plus legacy local keys) and rewrites `/confirm`, `/jobs`, `/gaps` to `/upload`. In-app navigation does not reload, so Hub step progress still resumes normally.
+- **Audio and NPC:** the campus includes a looped ambient track with a mute toggle that persists in session state, and Otty the octopus runs static branching dialogue (`P`) with no LLM calls. Any open menu, dialog, or teleport list suspends movement input.
+- **Performance budget:** sky adds zero draw calls and no volumetric/raymarched rendering; bloom is the only post-process and is capped by quality. World target is 60 FPS high-end, ≥30 FPS mid, ≥24 FPS low, with DPR capped at 1.25/1.6/2.0.
+- **Fallback:** if WebGL or campus assets fail, `/world` shows a clear error/fallback with a route back to the non-3D product (assessment or landing) instead of a blank iframe.
+
 ## 8. Multi-Agent Architecture
 
 Agents are used only where reasoning adds value; all math stays in Python.
@@ -396,6 +419,7 @@ Agents are used only where reasoning adds value; all math stays in Python.
 | Layer | Choice |
 | --- | --- |
 | Frontend | React 19 + TypeScript 5.7 + Vite 6 + Tailwind CSS v4. Typed API client + fetch-based SSE; zero agent logic in the browser. |
+| 3D World | **Three.js 0.170** (`TES3D`) in a separate iframe: custom GLSL sky, GLB scene assets, `postMessage` portal bridge, adaptive quality tiers, and a static SVG/file fallback. Synced into `frontend/public/campus` before dev/build. |
 | Backend | Python 3.10+ (Render pins 3.12.8), FastAPI, Pydantic v2, SQLAlchemy 2, Alembic, `pypdf`. Explicit CORS + in-process rate limiting. |
 | Agent framework | **LangChain** + **LangGraph** (workflow graph, retry edges, bounded parallel fanout, SSE streaming). |
 | Model | **DeepSeek API (`deepseek-flash`)** in production (`llm_thinking_enabled=false`, KV-cache prefix, native JSON mode); supports `google_genai`, `openai`, or `none`. |
@@ -501,6 +525,9 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 - Roadmap compliance rate (step count, capstone last, `llm_estimate` labels) + latency (< 20 s when cached/LLM available).
 - Capstone quote-verification pass rate and unauthorized level-update count (target 0).
 - API spend vs RM150 budget cap + student usefulness rating (avg >= 4/5).
+- 3D World engagement: median time on `/world` (target >= 90s), portal-open rate (target >= 40%), teleport adoption, and assessment starts sourced from the world.
+- 3D World performance: FPS by quality tier (high >= 60, mid >= 30, low >= 24), measured load-to-interactive <= 5s on mid devices, and quality-downgrade rate.
+- Session integrity: stale Hub step after a browser refresh (target 0 incidents) while in-app resume still works.
 
 ## 15. Timeline (2 Dec - 16 Dec 2026)
 
@@ -508,7 +535,7 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 | --- | --- |
 | 2-6 Dec | **Done:** Core backend/frontend; DeepSeek migration; SerpApi 4-engine Deep Search + LLM query planning + budget/circuit guards; removed Check Curriculum UI; optional curriculum intake; tag filters/Freelance mode/saved jobs; workspace accounts + roadmap deletion; skill-tree roadmap + capstone reviewer; Explore Quick mode; offline `dev:dummy`; docs. |
 | 7-9 Dec | **In progress (7 Dec):** Hardened rate limiter, PDF magic-byte validation, SQLite FKs, `/library` N+1 fix, SSE 4xx fix, Explore 8-option + custom input, Explore **D6 Challenges & Trade-offs** + 3-layer cache, `<TabLoadingSkeleton />` locks, `pandas` removal, and `test_explore.py` (`131 passed, 15 failed`). Next: fix/retire the 15 legacy tests; run full live QA; verify SerpApi/Tavily/LLM keys on Render; deploy Vercel + Render. |
-| 10-11 Dec | Final test matrix, cross-discipline/multi-region smoke, performance/cost check, **feature freeze by 11 Dec**. |
+| 10-11 Dec | **Done (11 Dec):** Shipped v7.4 3D World (celestial dream sky, fullscreen, floating teleport, Hub refresh reset) and pushed. Final test matrix, cross-discipline/multi-region smoke, performance/cost check, **feature freeze by 11 Dec**. |
 | 12-13 Dec | Collect 5-8 XMUM student feedback responses, record backup demo video, fix critical bugs only. |
 | 14 Dec | Finalise presentation slides, Word/PDF proposal (with anonymised screenshots), demo script. |
 | 15 Dec | Full rehearsal (10-min pitch + 5-min Q&A). |
@@ -544,6 +571,9 @@ Prep Q&A: data legality/PNC, skill accuracy, why 5 agents, DeepSeek cost & cachi
 | Capstone prompt injection / fake quotes | Untrusted-data isolation; Python verbatim quote verification; 1 retry then downgrade; explicit confirmation. |
 | Legacy failing tests | Fix/retire the 15 remaining legacy failures by 9 Dec; treat `pytest` + `npm run build` as release gates. |
 | SQLite lock during concurrent runs | Atomic JSON cost file on SQLite; 4x retry + non-fatal fallback on `run_events`; single instance. |
+| 3D World runs poorly on low-end devices | Device-tier detection at startup, capped DPR, low/medium/high shader paths, FPS watchdog that downgrades quality, and a non-3D fallback route. |
+| WebGL or campus assets fail to load | `/world` shows an explicit fallback with a route back to the product instead of a blank iframe; GLB failures degrade gracefully. |
+| Stale Hub assessment after refresh | Session-only step storage plus `resetAssessmentOnReload()` clears live state on `reload` navigation; in-app navigation still resumes. |
 | API cost overrun / anonymous abuse | DeepSeek non-thinking, lean schemas, caches, per-route rate limits (10–30/min depending on endpoint), RM150 tracker, SerpApi guard. **CRITICAL: `/api/uploads/*` currently unprotected (no auth required); must add bearer token or capability token before prod.** |
 | Live demo failure | Cached queries, `/explore?demo=true`, last-run fallback, recorded backup video; verify all keys before demo. |
 | Token stored in browser localStorage | Short-lived capability tokens, CORS allowlist, no cookies, XSS-aware frontend, logout clears token. Rate limiter trusts client-supplied X-Forwarded-For header; requires trusted-proxy configuration on Render to avoid bypass. |
@@ -554,4 +584,4 @@ Prep Q&A: data legality/PNC, skill accuracy, why 5 agents, DeepSeek cost & cachi
 
 ## 18. Future Work
 
-Fix/retire legacy test expectations and add regression tests for Deep Search/tag filters/workspace deletion; scheduled Early Warning (F13); longitudinal historical trends (F12); multilingual support (BM, Mandarin); institutional LMS/catalogue integration (with permission); scanned/OCR curriculum support; assessment-verified skills; granular DeepSeek `prompt_cache_hit_tokens` telemetry in `/api/cost`; Explore Deep mode (`D6-D7` + occupation comparison); optional educator curriculum-only experience restored as a deliberate, separate mode rather than a hidden fallback.
+Fix/retire legacy test expectations and add regression tests for Deep Search/tag filters/workspace deletion; scheduled Early Warning (F13); longitudinal historical trends (F12); multilingual support (BM, Mandarin); institutional LMS/catalogue integration (with permission); scanned/OCR curriculum support; assessment-verified skills; granular DeepSeek `prompt_cache_hit_tokens` telemetry in `/api/cost`; Explore Deep mode (`D6-D7` + occupation comparison); optional educator curriculum-only experience restored as a deliberate, separate mode rather than a hidden fallback. For the 3D World: multiplayer presence, deeper avatar customization, mobile-specific controls, and additional seasonal sky variants.
