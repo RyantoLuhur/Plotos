@@ -18,6 +18,13 @@ export const PLOTOS_PALETTE = {
   gold: 0xd4af67,
 };
 
+// Latest art direction: keep the stage clean and halo-based. Hard ring lines,
+// ground rings, activation rings and floating crystal shards are disabled;
+// ambient motes, soft object glow and sparkle bursts stay.
+const SHOW_GROUND_RINGS = false;
+const SHOW_CRYSTAL_ORBITERS = false;
+const SHOW_ACTIVATION_RINGS = false;
+
 function rand(a, b) {
   return a + Math.random() * (b - a);
 }
@@ -343,11 +350,13 @@ export function createWorkspaceVFX({
   }
 
   const rings = [];
-  for (const o of objects) {
-    rings.push(makeRing(o.radius * 0.62, o.center.x, o.center.z, PLOTOS_PALETTE.sky, o.phase, 1.05));
+  if (SHOW_GROUND_RINGS) {
+    for (const o of objects) {
+      rings.push(makeRing(o.radius * 0.62, o.center.x, o.center.z, PLOTOS_PALETTE.sky, o.phase, 1.05));
+    }
+    // Faint welcome ring in the middle of the spawn plaza.
+    rings.push(makeRing(2.3, 0, 0, PLOTOS_PALETTE.cyan, 0.4, 0.8));
   }
-  // Faint welcome ring in the middle of the spawn plaza.
-  rings.push(makeRing(2.3, 0, 0, PLOTOS_PALETTE.cyan, 0.4, 0.8));
 
   /* -----------------------------------------------------------------------
      3b · Crystal orbiters — three shards circle the deck, each on its own
@@ -357,26 +366,28 @@ export function createWorkspaceVFX({
   const orbiters = [];
   const ORBIT_RADIUS = Math.max(2.6, islandRadius * 0.52);
   const ORBIT_COLORS = [PLOTOS_PALETTE.cyan, PLOTOS_PALETTE.gold, PLOTOS_PALETTE.lavender];
-  for (let i = 0; i < 3; i++) {
-    const sprite = new THREE.Sprite(
-      new THREE.SpriteMaterial({
-        map: orbitTex,
-        color: ORBIT_COLORS[i],
-        transparent: true,
-        opacity: 0.9,
-        depthWrite: false,
-        blending: THREE.NormalBlending,
-      })
-    );
-    sprite.scale.setScalar(1.05);
-    group.add(sprite);
-    orbiters.push({
-      sprite,
-      phase: (i / 3) * Math.PI * 2,
-      speed: 0.32 + i * 0.07,
-      lift: 1.0 + i * 0.45,
-      wobble: 0.35 + i * 0.15,
-    });
+  if (SHOW_CRYSTAL_ORBITERS) {
+    for (let i = 0; i < 3; i++) {
+      const sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: orbitTex,
+          color: ORBIT_COLORS[i],
+          transparent: true,
+          opacity: 0.9,
+          depthWrite: false,
+          blending: THREE.NormalBlending,
+        })
+      );
+      sprite.scale.setScalar(1.05);
+      group.add(sprite);
+      orbiters.push({
+        sprite,
+        phase: (i / 3) * Math.PI * 2,
+        speed: 0.32 + i * 0.07,
+        lift: 1.0 + i * 0.45,
+        wobble: 0.35 + i * 0.15,
+      });
+    }
   }
 
   /* -----------------------------------------------------------------------
@@ -489,7 +500,9 @@ export function createWorkspaceVFX({
     group.add(mesh);
     return { mesh, mat, active: false, time: 0 };
   }
-  const activationRings = [makeActivationRing(), makeActivationRing()];
+  const activationRings = SHOW_ACTIVATION_RINGS
+    ? [makeActivationRing(), makeActivationRing()]
+    : [];
   let activationIndex = 0;
 
   function burst(pos) {
@@ -504,7 +517,7 @@ export function createWorkspaceVFX({
   }
 
   function activate(pos) {
-    if (!pos) return;
+    if (!activationRings.length || !pos) return;
     const r = activationRings[activationIndex];
     activationIndex = (activationIndex + 1) % activationRings.length;
     r.mesh.position.set(pos.x, groundY + 0.05, pos.z);

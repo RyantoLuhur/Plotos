@@ -19,6 +19,7 @@ import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 import { createBackgroundMusic } from './audio.js';
 import { applyPlotosLogos } from './plotos-logo.js';
+import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -38,6 +39,12 @@ const npcHint = document.getElementById('npc-hint');
 const runHint = document.getElementById('run-hint');
 
 // --- Scene, Camera, Renderer ---
+// Detect the device tier once so render resolution and scene density stay
+// comfortable on phones/low-end laptops without touching the world layout.
+const dreamQuality = detectDreamQuality();
+const DREAM_MAX_DPR = dreamQuality === 'low' ? 1.25 : dreamQuality === 'medium' ? 1.6 : 2.0;
+const DREAM_COMPOSER_DPR = dreamQuality === 'low' ? 1.15 : dreamQuality === 'medium' ? 1.4 : 1.75;
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xcfe0ff);
 scene.fog = new THREE.FogExp2(0xcbd9ff, 0.0062);
@@ -52,7 +59,7 @@ camera.position.set(16, 11, 18);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(container.clientWidth, container.clientHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, DREAM_MAX_DPR));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -61,7 +68,7 @@ container.appendChild(renderer.domElement);
 
 // --- Post-processing: gentle bloom + pastel colour grade + vignette ---
 const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+composer.setPixelRatio(Math.min(window.devicePixelRatio, DREAM_COMPOSER_DPR));
 composer.setSize(container.clientWidth, container.clientHeight);
 
 const renderPass = new RenderPass(scene, camera);
@@ -69,9 +76,9 @@ composer.addPass(renderPass);
 
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(container.clientWidth, container.clientHeight),
-  0.2,
-  0.55,
-  0.94
+  0.3,
+  0.7,
+  0.85
 );
 composer.addPass(bloomPass);
 
@@ -82,6 +89,8 @@ const PastelGradeShader = {
     uSaturation: { value: 1.06 },
     uCool: { value: new THREE.Color(0x8fa8ff) },
     uWarm: { value: new THREE.Color(0xffe8c9) },
+    uDreamShadow: { value: new THREE.Color(0x7468d8) },
+    uDreamHaze: { value: new THREE.Color(0xbfc8ff) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -96,6 +105,8 @@ const PastelGradeShader = {
     uniform float uSaturation;
     uniform vec3 uCool;
     uniform vec3 uWarm;
+    uniform vec3 uDreamShadow;
+    uniform vec3 uDreamHaze;
     varying vec2 vUv;
     void main() {
       vec4 tex = texture2D(tDiffuse, vUv);
@@ -105,6 +116,9 @@ const PastelGradeShader = {
       // Pastel split-tone: cool lavender shadows, warm gold highlights.
       col = mix(col, col * uCool, smoothstep(0.55, 0.0, luma) * 0.16);
       col = mix(col, col * uWarm, smoothstep(0.45, 1.0, luma) * 0.10);
+      // Dream dimension: richer violet shadows + a whisper of blue haze.
+      col = mix(col, col * uDreamShadow, smoothstep(0.48, 0.0, luma) * 0.12);
+      col += uDreamHaze * 0.012 * (1.0 - smoothstep(0.35, 0.85, luma));
       col = (col - 0.5) * 1.015 + 0.5;
       float vig = smoothstep(0.92, 0.28, distance(vUv, vec2(0.5)));
       col *= mix(1.0, vig, uVignette);
@@ -485,6 +499,11 @@ const skyMaterial = new THREE.ShaderMaterial({
     uHorizonColor: { value: new THREE.Color(0xdbe4fa) }, // Soft Blush Horizon
     uSunColor: { value: new THREE.Color(0xfff0c8) },     // Soft Golden Sun
     uIsNight: { value: 0.0 },
+    // Deep dream palette for the space below the floating islands.
+    uDeepColorA: { value: new THREE.Color(0x1a0f3d) },   // indigo
+    uDeepColorB: { value: new THREE.Color(0x2e2066) },   // violet
+    uDeepColorC: { value: new THREE.Color(0x0f2a4a) },   // deep teal-blue
+    uDeepGlow: { value: new THREE.Color(0x8f7bff) },     // nebula glow
   },
   vertexShader: /* glsl */ `
     varying vec3 vWorldDir;
@@ -503,6 +522,10 @@ const skyMaterial = new THREE.ShaderMaterial({
     uniform vec3 uHorizonColor;
     uniform vec3 uSunColor;
     uniform float uIsNight;
+    uniform vec3 uDeepColorA;
+    uniform vec3 uDeepColorB;
+    uniform vec3 uDeepColorC;
+    uniform vec3 uDeepGlow;
 
     // Simple 2D hash noise for soft drifting clouds
     float hash(vec2 p) {
@@ -517,6 +540,38 @@ const skyMaterial = new THREE.ShaderMaterial({
         mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
         u.y
       );
+    }
+
+    // Faint distant spiral galaxy. Returns a soft glow + spiral arms.
+    float galaxy(vec3 dir, vec3 center, float size, float rot) {
+      vec3 up = normalize(cross(center, vec3(0.0, 1.0, 0.0)));
+      vec3 right = normalize(cross(center, up));
+      vec3 delta = dir - center;
+      vec2 q = vec2(dot(delta, right), dot(delta, up)) / size;
+      float r = length(q);
+      float ang = atan(q.y, q.x);
+      float spiral = sin(ang * 2.0 + log(max(r, 0.03)) * 7.0 + rot) * 0.5 + 0.5;
+      float arms = spiral * exp(-r * r * 3.2);
+      float core = exp(-r * r * 26.0);
+      return (arms * 0.55 + core * 1.15) * smoothstep(0.0, 0.16, dir.y);
+    }
+
+    // Soft shooting-star/comet streak along the great circle from a to b.
+    float cometStreak(vec3 dir, vec3 a, vec3 b, float t) {
+      vec3 n = normalize(cross(a, b));
+      vec3 tangent = normalize(b - a * dot(a, b));
+      float total = atan(dot(b, tangent), dot(a, b));
+      vec3 planeDir = dir - n * dot(dir, n);
+      float pl = length(planeDir);
+      if (pl < 0.0001) return 0.0;
+      planeDir /= pl;
+      float along = atan(dot(planeDir, tangent), dot(planeDir, a));
+      float head = t * total;
+      float behind = head - along;
+      float trail = (behind > 0.0 && behind < 0.42) ? exp(-behind * 9.0) : 0.0;
+      float band = exp(-pow(dot(dir, n) / 0.0045, 2.0));
+      float headGlow = exp(-pow((along - head) / 0.012, 2.0) - pow(dot(dir, n) / 0.02, 2.0)) * 1.8;
+      return (trail * 0.85 + headGlow) * band;
     }
 
     void main() {
@@ -536,10 +591,64 @@ const skyMaterial = new THREE.ShaderMaterial({
       if (uIsNight > 0.5 && dir.y > 0.05) {
         vec2 starUV = floor(dir.xz / (dir.y + 0.15) * 90.0);
         float s = hash(starUV);
-        if (s > 0.992) {
+        if (s > 0.9955) {
           float twinkle = 0.5 + 0.5 * sin(uTime * 3.0 + s * 100.0);
           col += vec3(0.9, 0.94, 1.0) * twinkle * smoothstep(0.05, 0.3, dir.y);
         }
+      }
+
+      // --- Cosmic dream sky --------------------------------------------
+      // Soft nebula, faint galaxies, sparse stars and rare comets live on the
+      // sky dome itself: no extra geometry, no volumetrics, very slow motion.
+      float skyY = max(dir.y, 0.0);
+      vec2 skyUV = dir.xz / (skyY + 0.34);
+      float nebA = noise(skyUV * 0.62 + vec2(uTime * 0.0035, uTime * 0.0016));
+      float nebB = noise(skyUV * 1.45 - vec2(uTime * 0.0024, uTime * 0.0040));
+      float nebC = noise(skyUV * 3.10 + vec2(uTime * 0.0011, -uTime * 0.0013));
+      float neb = smoothstep(0.34, 0.9, nebA * 0.55 + nebB * 0.3 + nebC * 0.15);
+      neb *= smoothstep(0.02, 0.30, dir.y);
+
+      vec3 nebCol = mix(vec3(0.24, 0.14, 0.50), vec3(0.60, 0.46, 0.94), nebB);
+      nebCol = mix(nebCol, vec3(0.26, 0.55, 0.96), nebC * 0.55);
+      nebCol += vec3(0.58, 0.52, 1.0) * pow(neb, 2.0) * 0.32;
+      nebCol += vec3(0.72, 0.68, 1.0) * pow(nebA, 4.0) * 0.18;
+      col = mix(col, nebCol, neb * mix(0.30, 0.62, uIsNight));
+
+      // Two small, distant spiral galaxies.
+      float galA = galaxy(dir, normalize(vec3(0.62, 0.46, -0.64)), 0.11, uTime * 0.002 + 0.7);
+      float galB = galaxy(dir, normalize(vec3(-0.74, 0.38, 0.55)), 0.075, uTime * -0.0016 + 2.1);
+      col += vec3(0.72, 0.68, 1.0) * galA * mix(0.06, 0.18, uIsNight);
+      col += vec3(0.58, 0.76, 1.0) * galB * mix(0.05, 0.14, uIsNight);
+
+      // Delicate cosmic dust catching the nebula light.
+      col += vec3(0.62, 0.58, 1.0) * pow(nebA, 3.0) * smoothstep(0.10, 0.55, dir.y) * 0.06;
+
+      // Sparse tiny stars, always present but brightest at night.
+      vec2 starUV = floor(dir.xz / (dir.y + 0.2) * 118.0);
+      float starSeed = hash(starUV);
+      float star = smoothstep(0.9974, 1.0, starSeed);
+      float starTwinkle = 0.6 + 0.4 * sin(uTime * 0.85 + starSeed * 90.0);
+      col += vec3(0.82, 0.86, 1.0) * star * starTwinkle
+             * mix(0.09, 0.42, uIsNight) * smoothstep(0.05, 0.32, dir.y);
+
+      // Occasional comets: two long-period cycles, short unpredictable windows.
+      float c1 = fract(uTime / 26.0 + 0.18);
+      if (c1 < 0.13) {
+        float t = c1 / 0.13;
+        float fade = smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.72, 1.0, t));
+        vec3 a = normalize(vec3(-0.88, 0.52, -0.32));
+        vec3 b = normalize(vec3(0.72, 0.36, 0.48));
+        col += vec3(0.82, 0.88, 1.0) * cometStreak(dir, a, b, t) * fade * 0.9
+               * smoothstep(0.02, 0.20, dir.y);
+      }
+      float c2 = fract(uTime / 41.0 + 0.63);
+      if (c2 < 0.10) {
+        float t = c2 / 0.10;
+        float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.68, 1.0, t));
+        vec3 a = normalize(vec3(0.80, 0.30, -0.56));
+        vec3 b = normalize(vec3(-0.60, 0.60, 0.52));
+        col += vec3(0.90, 0.80, 1.0) * cometStreak(dir, a, b, t) * fade * 0.7
+               * smoothstep(0.02, 0.20, dir.y);
       }
 
       // Soft drifting clouds
@@ -551,6 +660,44 @@ const skyMaterial = new THREE.ShaderMaterial({
         vec3 nightCloud = vec3(0.20, 0.24, 0.44);
         vec3 cloudCol = mix(dayCloud, nightCloud, uIsNight);
         col = mix(col, cloudCol, cloudMask * mix(0.5, 0.35, uIsNight));
+      }
+
+      // --- Deep dream nebula below the horizon -------------------------
+      // A smooth violet/indigo gradient with slow procedural nebula bands and
+      // faint star dust. It blends into the existing horizon so there is no
+      // visible seam between the sky and the endless space beneath the world.
+      float below = 1.0 - smoothstep(-0.62, 0.08, dir.y);
+      if (below > 0.001) {
+        float depth = clamp(-dir.y, 0.0, 1.0);
+        vec2 nebUV = dir.xz / (depth + 0.22) * 0.9;
+        float n1 = noise(nebUV * 0.72 + vec2(uTime * 0.006, uTime * 0.002));
+        float n2 = noise(nebUV * 1.75 - vec2(uTime * 0.004, uTime * 0.007));
+        float neb = smoothstep(0.32, 0.86, n1 * 0.62 + n2 * 0.38);
+
+        vec3 deep = mix(uDeepColorA, uDeepColorB, smoothstep(0.0, 0.78, depth));
+        deep = mix(deep, uDeepColorC, smoothstep(0.55, 1.0, depth));
+        deep += uDeepGlow * neb * (0.12 + uIsNight * 0.08);
+
+        // Distant star dust: sparse, soft, slowly breathing.
+        vec2 dustUV = floor(nebUV * 24.0);
+        float dust = smoothstep(0.9962, 1.0, hash(dustUV));
+        float twinkle = 0.55 + 0.45 * sin(uTime * 0.7 + dust * 90.0 + dustUV.x);
+        deep += vec3(0.62, 0.68, 1.0) * dust * twinkle * 0.42;
+
+        // Endless cloud sea: pale, soft cloud banks wrapping the horizon so
+        // there is never an empty gap between the islands and the sky. The
+        // shader planes below the world add parallax; this fills the far field.
+        float horizon = smoothstep(0.9, 0.02, depth);
+        vec2 seaUV = dir.xz / (depth + 0.16) * 1.15;
+        float s1 = noise(seaUV * 0.9 + vec2(uTime * 0.010, uTime * 0.004));
+        float s2 = noise(seaUV * 2.6 - vec2(uTime * 0.006, uTime * 0.002));
+        float sea = smoothstep(0.26, 0.72, s1 * 0.66 + s2 * 0.34);
+        vec3 seaShade = mix(vec3(0.46, 0.46, 0.68), vec3(0.82, 0.82, 0.96), sea);
+        seaShade = mix(seaShade, vec3(1.0, 0.99, 1.0), pow(sea, 3.0) * 0.35);
+        seaShade *= mix(1.0, 0.58, uIsNight);
+        deep = mix(deep, seaShade, horizon * mix(0.42, 0.8, sea));
+
+        col = mix(col, deep, below);
       }
 
       gl_FragColor = vec4(col, 1.0);
@@ -876,6 +1023,7 @@ let npcDialog = null;
 let hubVFX = null;
 let workspaceVFX = null;
 let shareWallVFX = null;
+let dreamDimension = null;
 let teleportMenu = null;
 let currentNightFactor = 0;
 
@@ -1776,6 +1924,32 @@ Promise.all([
     isScreenClick: pickModalScreen,
   });
 
+  // Deep dream dimension beneath and around the archipelago: layered cloud
+  // decks, distant crystals, roots, waterfalls, motes and coloured under-light.
+  // Existing islands/structures are untouched; this only fills the empty space.
+  if (dreamDimension) {
+    dreamDimension.dispose();
+    dreamDimension = null;
+  }
+  dreamDimension = createDreamDimension({
+    scene,
+    camera,
+    renderer,
+    center: modelCenter,
+    radius: Math.max(modelRadius, 40),
+    deckY: DECK_Y,
+    islands: [
+      { x: SPAWN_CENTER_X, z: SPAWN_CENTER_Z, r: 7 },
+      { x: 0, z: ACADEMY_CENTER_Z, r: 7 },
+      { x: EXPLORE_CENTER_X, z: 0, r: 7 },
+      { x: SPA_CENTER_X, z: SPA_CENTER_Z, r: 7 },
+      { x: 0, z: HUB_CENTER_Z, r: 7 },
+    ],
+    getNight: () => currentNightFactor,
+    quality: dreamQuality,
+  });
+  dreamDimension.setNight(currentNightFactor);
+
   if (new URLSearchParams(window.location.search).has('debug')) {
     window.__TES3D_VFX__ = fantasyVFX;
     window.__TES3D_SPA_VFX__ = spaVFX;
@@ -1783,6 +1957,7 @@ Promise.all([
     window.__TES3D_HUB_VFX__ = hubVFX;
     window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
     window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
+    window.__TES3D_DREAM__ = dreamDimension;
   }
 
   loadingOverlay.classList.add('hidden');
@@ -2146,6 +2321,7 @@ function setTimeOfDay(hour) {
   skyMaterial.uniforms.uHorizonColor.value.copy(cHorizon);
   skyMaterial.uniforms.uSunColor.value.copy(cSun);
   skyMaterial.uniforms.uIsNight.value = nightFactor;
+  if (dreamDimension) dreamDimension.setNight(nightFactor);
 
   scene.background.copy(cHorizon);
   scene.fog.color.copy(cHorizon);
@@ -3229,6 +3405,9 @@ function animate() {
   if (shareWallVFX) shareWallVFX.update(elapsed);
   if (workspaceVFX) updateAreaActivation();
 
+  // Deep dream atmosphere (cloud decks, nebula motes, distant glow).
+  if (dreamDimension) dreamDimension.update(elapsed, dt);
+
   composer.render();
 }
 animate();
@@ -3269,6 +3448,10 @@ window.addEventListener('pagehide', () => {
   if (shareWallVFX) {
     shareWallVFX.dispose();
     shareWallVFX = null;
+  }
+  if (dreamDimension) {
+    dreamDimension.dispose();
+    dreamDimension = null;
   }
   if (teleportMenu) {
     teleportMenu.dispose();

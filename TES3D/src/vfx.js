@@ -740,19 +740,18 @@ export function createFantasyVFX({
       void main() {
         vec2 p = (vUv - 0.5) * 2.0;
         float r = length(p);
-        float ang = atan(p.y, p.x);
-        float pulse = 0.78 + 0.22 * sin(uTime * 1.15);
-        float ringOuter = exp(-pow((r - 0.61) / 0.013, 2.0));
-        float ringInner = exp(-pow((r - 0.545) / 0.006, 2.0)) * 0.75;
-        float glow = exp(-abs(r - 0.61) * 16.0) * 0.22;
-        float dashes = smoothstep(0.35, 0.9, sin(ang * 24.0 - uTime * 0.35) * 0.5 + 0.5);
-        float runes = smoothstep(0.78, 0.96, fbm(vec2(ang * 9.0 + uTime * 0.12, r * 24.0)));
-        float orbit = smoothstep(0.03, 0.0, abs(r - 0.67)) * (0.35 + 0.65 * smoothstep(0.6, 0.95, sin(ang * 3.0 + uTime * 0.55) * 0.5 + 0.5));
-        vec3 col = mix(uGold, uCyan, clamp(0.25 + 0.3 * sin(ang * 4.0 + uTime * 0.4), 0.0, 1.0));
-        col = mix(col, uLavender, runes * 0.4);
-        float alpha = (ringOuter * (0.55 + 0.45 * dashes) + ringInner * 0.6 + glow + runes * ringOuter * 0.7 + orbit * 0.5) * pulse;
-        alpha *= 0.95;
-        if (alpha < 0.004) discard;
+        float pulse = 0.82 + 0.18 * sin(uTime * 0.8);
+        // Broad, line-free halo: a soft core plus a wide glow that spills just
+        // past the island silhouette. Everything uses smooth gaussians so there
+        // is never a hard ring edge or dashed outline.
+        float core = exp(-pow(r / 0.42, 2.0));
+        float bloom = exp(-pow(r / 0.78, 2.0)) * 0.55;
+        float spill = exp(-pow((r - 0.70) / 0.26, 2.0)) * 0.7;
+        vec3 col = mix(uGold, uCyan, clamp(0.4 + 0.22 * sin(uTime * 0.3), 0.0, 1.0));
+        col = mix(col, uLavender, 0.3);
+        float alpha = (core * 0.34 + bloom * 0.26 + spill * 0.32) * pulse;
+        alpha *= 1.0 - smoothstep(0.86, 1.0, r);
+        if (alpha < 0.003) discard;
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -761,6 +760,7 @@ export function createFantasyVFX({
   energyRing.rotation.x = -Math.PI / 2;
   energyRing.position.set(center.x, bottomY - 0.55, center.z);
   energyRing.renderOrder = 4;
+  energyRing.visible = false; // No global halo — only per-island glows remain.
   root.add(energyRing);
 
   // A second, thinner counter-rotating halo for depth.
@@ -771,10 +771,12 @@ export function createFantasyVFX({
   halo.rotation.x = -Math.PI / 2;
   halo.position.set(center.x, bottomY - 0.62, center.z);
   halo.renderOrder = 4;
+  halo.visible = false;
   root.add(halo);
 
   const ringLight = new THREE.PointLight(0xffd489, 7.0, 20, 1.8);
   ringLight.position.set(center.x, bottomY - 0.3, center.z);
+  ringLight.visible = false;
   root.add(ringLight);
 
   /* =====================================================================
