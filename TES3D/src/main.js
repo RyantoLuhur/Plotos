@@ -1413,6 +1413,74 @@ function removeSpawnStairs(root, zCut = 9.2) {  root.updateMatrixWorld(true);
   });
 }
 
+// The new spawn pavilion carries eight decorative lanterns around its rim.
+// They were nice on the old hub but now sit right beside the arrival point, so
+// drop the lantern glass (its own mesh) and the gold lantern frames while
+// keeping the stone pillars and every other gold trim untouched.
+const SPAWN_LANTERN_ZONES = [
+  [2.77, 11.11], [11.11, 2.77], [11.11, -2.77], [2.77, -11.11],
+  [-2.77, -11.11], [-11.11, -2.77], [-11.11, 2.77], [-2.77, 11.11],
+];
+
+function removeSpawnLanterns(root) {
+  root.getObjectByName('Plotos_lantern_glow')?.removeFromParent();
+
+  const gold = root.getObjectByName('Plotos_gold');
+  if (!gold?.geometry) return;
+  const geo = gold.geometry;
+  const pos = geo.getAttribute('position');
+  const index = geo.getIndex();
+  if (!pos || !index) return;
+
+  const src = index.array;
+  const keep = [];
+  const lanternRadiusSq = 0.5 * 0.5;
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i], b = src[i + 1], c = src[i + 2];
+    const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3;
+    const y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3;
+    const z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
+
+    let inLantern = false;
+    if (y > 1.2 && y < 2.45) {
+      for (const [lx, lz] of SPAWN_LANTERN_ZONES) {
+        const dx = x - lx;
+        const dz = z - lz;
+        if (dx * dx + dz * dz < lanternRadiusSq) {
+          inLantern = true;
+          break;
+        }
+      }
+    }
+    if (!inLantern) keep.push(a, b, c);
+  }
+  if (keep.length === src.length) return;
+
+  // Compact the geometry so removed lantern vertices no longer skew bounds.
+  const vertMap = new Map();
+  const newIndex = [];
+  for (const vi of keep) {
+    if (!vertMap.has(vi)) vertMap.set(vi, vertMap.size);
+    newIndex.push(vertMap.get(vi));
+  }
+  for (const key of Object.keys(geo.attributes)) {
+    const attr = geo.attributes[key];
+    const itemSize = attr.itemSize;
+    const old = attr.array;
+    const arr = new old.constructor(vertMap.size * itemSize);
+    for (const [oldIdx, newIdx] of vertMap) {
+      for (let k = 0; k < itemSize; k++) {
+        arr[newIdx * itemSize + k] = old[oldIdx * itemSize + k];
+      }
+    }
+    geo.setAttribute(key, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
+  }
+  const Type = newIndex.length > 65535 ? Uint32Array : Uint16Array;
+  geo.setIndex(new THREE.BufferAttribute(new Type(newIndex), 1));
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+}
+
 // The academy generator places a column dead-centre in the +Z entrance
 // (local x = 0, z = 6). It blocks the doorway and the character snags on its
 // plinth, so drop just those triangles — the steps and the roof ring stay.
@@ -1583,6 +1651,7 @@ Promise.all([
   // the four cloud bridges meet its rim exactly where the old plaza did.
   const spawnRoot = spawnGltf.scene;
   spawnRoot.name = 'SpawnPavilion';
+  removeSpawnLanterns(spawnRoot);
   normalizeBuilding(spawnRoot, 24.16, (s) => 0.044 * s);
   spawnRoot.position.x = SPAWN_CENTER_X;
   spawnRoot.position.z = SPAWN_CENTER_Z;
