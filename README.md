@@ -1,5 +1,10 @@
 # Plotos — Multi-Agent Career & Curriculum Intelligence
 
+
+
+
+
+
 > Understand the market. Identify your gaps. Build your future.
 
 Plotos is a career-intelligence platform for students, fresh graduates, and educators across **all majors and regions**. It combines a single **5-step Find Job assessment**, a sourced **Career Deep Dive (Explore)** experience, a personalized **workspace**, and an explorable **3D campus** called the Plotos World.
@@ -111,7 +116,7 @@ npm run dev:dummy
 ```
 
 ### 3. 3D World
-
+https://github.com/RyantoLuhur/tes3d
 The world is served from `/world` and embedded from `/campus/index.html`.
 
 ```powershell
