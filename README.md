@@ -12,7 +12,20 @@ Plotos is a career-intelligence platform for students, fresh graduates, and educ
 Built for the **XMUM AI Agent Innovation Competition 2026**.
 
 ---
-
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/76a19dec-8f29-4526-9bf0-0cb5aa7cd054" alt="Plotos landing page" width="100%" />
+      <br />
+      <sub><em>Landing: understand the market, identify your gaps.</em></sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="https://github.com/user-attachments/assets/edbad4b1-bbe4-4c3b-9cc0-14f8b9412849" alt="Plotos 3D World campus" width="100%" />
+      <br />
+      <sub><em>Plotos 3D World: each building is a portal into the product.</em></sub>
+    </td>
+  </tr>
+</table>
 ## Highlights
 
 - **Find Job (5 steps)** — CV upload (+ optional curriculum) → confirm profile → live ranked jobs + market snapshot → skill gaps → on-demand skill roadmap + capstone review.
