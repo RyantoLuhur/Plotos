@@ -6,7 +6,10 @@ import tailwindcss from "@tailwindcss/vite";
 
 const SPA_ROUTES = ["account", "world", "explore", "sharewall", "upload", "confirm", "jobs", "gaps", "roadmap", "live"];
 
-/** Emit static HTML entrypoints for every client-side route so Vercel Services never 404s on deep links. */
+/**
+ * Emit static HTML entrypoints for every client-side route so the static
+ * Vercel deployment never 404s on deep links.
+ */
 function spaRouteHtmlFallback(): Plugin {
   let outDir = "dist";
   return {

@@ -82,7 +82,7 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 ├─ PRD.md                 product requirements (v7.4)
 ├─ DEPLOYMENT.md          deployment notes
 ├─ render.yaml            Render backend blueprint
-└─ vercel.json            Vercel services + rewrites
+└─ vercel.json            Vercel frontend build + SPA rewrites
 ```
 
 `npm run sync:world` copies `TES3D/` into `frontend/public/campus/`. It runs automatically before `dev` and `build`.
