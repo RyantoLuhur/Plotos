@@ -149,17 +149,17 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
     setSubmitError("");
 
     if (!form.fullName.trim()) {
-      setSubmitError("Nama lengkap wajib diisi.");
+      setSubmitError("Your full name is required.");
       return;
     }
     const linkedinUrl = normalizeUrl(form.linkedinUrl);
     const portfolioUrl = normalizeUrl(form.portfolioUrl);
     if (form.linkedinUrl.trim() && !linkedinUrl) {
-      setSubmitError("LinkedIn harus berupa URL yang valid.");
+      setSubmitError("LinkedIn must be a valid URL.");
       return;
     }
     if (form.portfolioUrl.trim() && !portfolioUrl) {
-      setSubmitError("Portfolio harus berupa URL yang valid.");
+      setSubmitError("Portfolio must be a valid URL.");
       return;
     }
 
@@ -195,7 +195,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
       setForm(EMPTY_FORM);
       setSubmitted(true);
     } catch (error) {
-      setSubmitError((error as ApiError).message || "Gagal memposting. Coba lagi.");
+      setSubmitError((error as ApiError).message || "Could not post your card. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -400,7 +400,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
 
               <div className="space-y-3.5">
                 <div>
-                  <label className={labelClass} htmlFor="sw-name">Nama lengkap</label>
+                  <label className={labelClass} htmlFor="sw-name">Full name</label>
                   <input
                     id="sw-name"
                     className={inputClass}
@@ -424,7 +424,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                 </div>
                 <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-1">
                   <div>
-                    <label className={labelClass} htmlFor="sw-university">Universitas</label>
+                    <label className={labelClass} htmlFor="sw-university">University</label>
                     <input
                       id="sw-university"
                       className={inputClass}
@@ -435,7 +435,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                     />
                   </div>
                   <div>
-                    <label className={labelClass} htmlFor="sw-major">Jurusan</label>
+                    <label className={labelClass} htmlFor="sw-major">Major</label>
                     <input
                       id="sw-major"
                       className={inputClass}
@@ -469,7 +469,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                   />
                 </div>
                 <div>
-                  <label className={labelClass} htmlFor="sw-skills">Keahlian</label>
+                  <label className={labelClass} htmlFor="sw-skills">Skills</label>
                   <input
                     id="sw-skills"
                     className={inputClass}
@@ -480,13 +480,13 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                   />
                 </div>
                 <div>
-                  <label className={labelClass} htmlFor="sw-description">Deskripsi</label>
+                  <label className={labelClass} htmlFor="sw-description">Description</label>
                   <textarea
                     id="sw-description"
                     className={`${inputClass} min-h-[86px] resize-y`}
                     value={form.description}
                     onChange={update("description")}
-                    placeholder="Bio singkat tentang diri kamu"
+                    placeholder="A short bio about yourself"
                     maxLength={2000}
                   />
                 </div>
@@ -497,7 +497,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                     className={`${inputClass} min-h-[76px] resize-y`}
                     value={form.achievement}
                     onChange={update("achievement")}
-                    placeholder="Award, project, certification"
+                    placeholder="Awards, projects, certifications"
                     maxLength={2000}
                   />
                 </div>
