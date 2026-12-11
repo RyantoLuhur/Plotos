@@ -148,14 +148,15 @@
 
 Instead of letting one AI chatbot guess a score, Plotos splits the work across a fixed multi-agent workflow (coordinated with \textbf{LangGraph}) powered by the \textbf{DeepSeek} language model, multi-engine live job search (\textbf{SerpApi Deep Search} across Google Jobs, Glassdoor, Indeed, and Upwork, with \textbf{Tavily Search} fallback), and deterministic \textbf{Python} engines. The AI handles unstructured tasks---parsing PDFs, planning search queries, extracting job requirements, mapping courses, and authoring study steps---while Python computes every match percentage, demand frequency, fairness check, and citation verification so results remain auditable and consistent.
 
-Plotos delivers three integrated capabilities in the live web application:
+Plotos delivers four integrated capabilities in the live web application:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Guides users from uploading a CV and optional university curriculum PDF, confirming extracted skills and courses (Human-in-the-Loop), viewing ranked live postings with Standard/Freelance search modes, skill/attribute tag filters, and a slide-over detail drawer, and inspecting prioritized skill gaps, to generating a personalized single-skill sequential roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an optional Roadmap Intake Sheet and structured LLM coach rationale.
   \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Lets anyone search an occupation and location (with up to 8 clarification options or custom role input for broad queries) to generate a source-backed six-dimension brief: role scope (\texttt{D1}), entry credentials (\texttt{D2}), live skill demand (\texttt{D3}), seniority-separated pay bands (\texttt{D4}), market outlook (\texttt{D5}), and workplace challenges, trade-offs, risks, and non-deterministic career-fit insights (\texttt{D6}).
   \item \textbf{Personal Workspace \& Capstone Verification (\texttt{/account}):} Allows users to bookmark jobs, track application statuses (\textit{Interested}, \textit{Applied}, \textit{Interview}), manage saved roadmaps (with duplicate/similar-roadmap detection), submit repository/PDF capstone work for AI quote-verified review, and run reassessments that promote skills backed by verified evidence.
+  \item \textbf{3D World / Virtual Social Campus (\texttt{/world}):} Invites users into an explorable Three.js archipelago---spawn plaza, workspace, explore pavilion, sky spa, Plotos Hub, and share wall---linked by cloud bridges. The \textbf{Share Wall} turns the world into a social layer where students publish a career profile (headline, university, major, skills, portfolio, LinkedIn, and one achievement) and discover peers with similar goals. In-world portals open the matching product flows, a floating teleport menu moves the avatar instantly, game-style fullscreen hides the page chrome, and a shader-only celestial sky adapts its quality to the device. Real-time multiplayer presence is the next step on this social roadmap.
 \end{enumerate}
 
-Because Plotos uses compact structured prompts, caches search and extraction outputs in SQL and runtime caches, and runs on DeepSeek's low-cost API, it stays well within the competition's RM150 budget and works across any academic major---not just Computer Science.
+Because Plotos uses compact structured prompts, caches search and extraction outputs in SQL and runtime caches, and runs on DeepSeek's low-cost API, it stays well within the competition's RM150 budget and works across any academic major---not just Computer Science. The 3D World adds no LLM calls and no extra sky draw calls; its social layer is profile-based today (Share Wall), and it degrades gracefully to the standard web experience when WebGL or campus assets are unavailable.
 
 % ================================================================
 %  2. Problem Identification and Relevance
@@ -202,12 +203,13 @@ When students do not know what employers actually want, they may pick the wrong 
 \section{Proposed Solution and Innovation}
 
 \subsection{What Makes Plotos Different?}
-Plotos improves on normal job portals and standard chatbots in four practical ways:
+Plotos improves on normal job portals and standard chatbots in five practical ways:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{Compares Both Skills and University Courses Against Real Jobs:} Alongside CV skills, Plotos optionally reads a degree's course list and classifies job requirements into coverage buckets (\textit{Covered}, \textit{Needs review / Scheduled later}, and \textit{Not covered}).
   \item \textbf{AI Reads, Python Calculates:} AI is great at reading messy PDFs and job descriptions, but bad at consistent maths. In Plotos, \textbf{Python calculates every match percentage, skill demand share, gap priority, and hour total}, while stripping 14 protected demographic attributes before scoring.
   \item \textbf{User Confirmation Before Scoring (Human-in-the-Loop):} Before any jobs are ranked, Plotos pauses at Step 2 so the user can check, edit, or add to the extracted skills, projects, and courses. This stops PDF parsing mistakes from skewing the results.
   \item \textbf{No Made-Up Facts or Fake Links:} In Explore Mode, deterministic validation rules (\texttt{V1}--\texttt{V4}) verify quotes, numeric bounds, source URLs, and source tiers before synthesis. In single-skill roadmaps, every URL comes strictly from Python-retrieved Tavily results and passes structural anti-hallucination checks.
+  \item \textbf{A Social Virtual Campus Instead of a Plain Menu:} A Three.js floating campus lets students walk, teleport, and explore themed spaces. The \textbf{Share Wall} lets each student post a career snapshot---skills, portfolio, LinkedIn, and one achievement---so peers can find collaborators, study partners, or role models with similar ambitions. Portals then open Workspace, Explore, Share Wall, or the Plotos Hub, and a session-integrity rule prevents a browser refresh from resurrecting a stale assessment step.
 \end{enumerate}
 
 \begin{singlespace}
@@ -225,12 +227,21 @@ Plotos improves on normal job portals and standard chatbots in four practical wa
     Fact \& link checking & N/A & Can make up links & \textbf{Validated \texttt{V1--V4} \& real URLs} \\
     User review step & No & None & \textbf{Built-in Step 2 check} \\
     Works for any major & Yes & Yes & \textbf{Yes (STEM, Law, Business)} \\
+    Explorable 3D interface & No & No & \textbf{Yes (avatar, portals, teleport)} \\
+    Student social layer & No & No & \textbf{Yes (Share Wall profiles)} \\
     \bottomrule
   \end{tabularx}
   \caption{How Plotos compares with existing career tools.}
   \label{tab:comparison}
 \end{table}
 \end{singlespace}
+
+\subsection{3D World as a Virtual Social Campus}
+Career readiness is also a social problem: many students do not know peers who share their target role, cannot find collaborators for portfolio projects, and have no low-pressure place to talk about skills. Plotos turns its 3D campus into that place. The world is a common archipelago of themed islands---spawn plaza, workspace, explore pavilion, sky spa, Plotos Hub, and Share Wall---where students move an avatar, teleport between areas, and open product flows through buildings and holo-screens instead of a flat menu.
+
+The social layer that ships today is the \textbf{Share Wall}: a profile board where a student posts their name, headline, university, major, skills, portfolio and LinkedIn links, a short description, and one achievement. Because every post is a compact career snapshot, peers can scan the wall and find someone who is learning the same stack, targeting the same role, or building a similar project. The wall also gives quieter students a way to be visible without speaking in a forum, and it gives the world a reason to exist beyond decoration.
+
+This is deliberately a \textbf{single-player shared space for now}: users see the wall and each other's profiles, but they do not yet see live avatars moving in real time. The next step on the roadmap is real-time presence (visible avatars, proximity chat or emoji, and shared events such as portfolio clinics or role-based meetups in a pavilion), followed by mentor and recruiter lounges. We describe this as a roadmap rather than a shipped feature so the proposal stays accurate to the current build. The 3D World also stays cheap and safe: it makes no LLM calls, the sky is a single shader dome with zero extra draw calls, quality tiers adapt to the device, and the standard web product remains fully usable if WebGL is unavailable.
 
 \subsection{Why We Use Multiple AI Agents}
 A single chat prompt cannot search multiple websites, filter out expired job ads, standardise different skill names (like ``JS'' and ``JavaScript''), match university courses, and check website links reliably all at once. Plotos solves this by organising the work into two clear agent workflows:
@@ -306,7 +317,8 @@ As required by the competition handbook, Table~\ref{tab:stack} lists every AI mo
     Web \& Link Search & \textbf{Tavily Search \& Extract API} & Powers Explore Mode \texttt{D1}--\texttt{D6} research (7-day search \& per-URL extract cache plus versioned 7d/6h \texttt{D6} payload cache), backup job search (6 hours), and verified learning links (12 hours). \\
     PDF Reader & \textbf{\texttt{pypdf}} & Extracts plain text in memory from uploaded CV and curriculum PDFs (with \texttt{\%PDF-} magic-byte and size enforcement) without writing raw user PDFs to disk. \\
     Backend Server & \textbf{FastAPI + SQLAlchemy 2.0} & Serves REST endpoints and SSE streams, enforces Bearer and \texttt{X-Explore-Token} ownership checks, runs deterministic pure-Python scoring/validation (\texttt{pandas}-free), enforces SQLite \texttt{PRAGMA foreign\_keys=ON}, and persists 23 relational tables in SQLite (local) or PostgreSQL (cloud). \\
-    Web Interface & \textbf{React 19 + TypeScript + Vite 6 + Tailwind CSS v4} & Responsive SPA covering Landing, Explore, 5-step Assessment (\texttt{/upload}--\texttt{/roadmap}), and Account Workspace (\texttt{/account}) with shared \texttt{TabLoadingSkeleton} processing locks, \texttt{4xx}-safe SSE streaming, and static deep-link fallbacks. \\
+    Web Interface & \textbf{React 19 + TypeScript + Vite 6 + Tailwind CSS v4} & Responsive SPA covering Landing, Explore, 5-step Assessment (\texttt{/upload}--\texttt{/roadmap}), Account Workspace (\texttt{/account}), and Share Wall (\texttt{/sharewall}) with shared \texttt{TabLoadingSkeleton} processing locks, \texttt{4xx}-safe SSE streaming, and static deep-link fallbacks. \\
+    3D World & \textbf{Three.js 0.170 (TES3D)} & Embeds a floating campus in an iframe at \texttt{/world} with avatar movement, ten teleport destinations, proximity portals, game-style fullscreen, a GLSL celestial sky, and adaptive quality tiers. \texttt{postMessage} keeps routing and assessment state in the host React app; the Share Wall board provides the in-world social layer. \\
     Hosting & \textbf{Vercel \& Render} & Hosts the frontend website (Vercel) and backend API server (Render, with \texttt{PLOTOS\_SERPAPI\_API\_KEY}, LLM, and Tavily keys configured via secret env vars). \\
     \bottomrule
   \end{tabularx}
@@ -325,7 +337,7 @@ As required by the competition handbook, Table~\ref{tab:stack} lists every AI mo
     arr/.style={-{Stealth[length=4pt]}, thick, draw=black!70},
     bi/.style={{Stealth[length=4pt]}-{Stealth[length=4pt]}, thick, draw=black!70}
   ]
-    \node[ui] (fe) {\textbf{React 19 + Vite SPA}\\Vercel (\texttt{/upload}, \texttt{/explore},\\\texttt{/account}, SSE + Skeletons)};
+    \node[ui] (fe) {\textbf{React 19 + Vite SPA}\\Vercel (\texttt{/upload}, \texttt{/explore},\\\texttt{/account}, \texttt{/world}, SSE + Skeletons)};
     \node[api, right=1.1cm of fe] (be) {\textbf{FastAPI + LangGraph}\\Render (Auth, Rate Limit,\\\texttt{pypdf}, Python Scoring)};
     \node[ext, above right=0.55cm and 1.1cm of be] (llm) {\textbf{DeepSeek API}\\(\texttt{deepseek-flash})};
     \node[ext, right=1.1cm of be] (srch) {\textbf{SerpApi (4 Engines)}\\+ \textbf{Tavily Search/Extract}};
@@ -351,11 +363,12 @@ To make sure Plotos works smoothly during real use and live demos, we built seve
 \end{itemize}
 
 \subsection{Working Prototype Features}
-All three core journeys are built and working end-to-end, with shared \texttt{TabLoadingSkeleton} processing locks preventing accidental edits while background runs execute:
+All four core journeys are built and working end-to-end, with shared \texttt{TabLoadingSkeleton} processing locks preventing accidental edits while background runs execute:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Upload a CV (and optional university curriculum PDF) $\rightarrow$ confirm skills, projects, and courses $\rightarrow$ view ranked live jobs from 4 engines with Standard/Freelance search modes, skill/attribute tag filters, Market Snapshot, and slide-over \texttt{JobDetailDrawer} $\rightarrow$ inspect prioritized skill gaps $\rightarrow$ shape preferences in the optional Roadmap Intake Sheet and generate a verified single-skill roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an LLM coach rationale.
   \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Supports live searches for any occupation and location (with up to 8 clarification options plus custom role input) and a ready-to-view demo (\textit{Intellectual Property Lawyer, Beijing}) covering six evidence-backed dimensions (\texttt{D1}--\texttt{D6}), including workplace challenges, trade-offs, domain risks, and non-deterministic career-fit insights.
   \item \textbf{Account Workspace \& Capstone Review (\texttt{/account}):} Authenticated personal workspace for managing saved jobs, tracking application statuses, deleting or resuming saved roadmaps (with LLM similar-roadmap checks on save), submitting GitHub/PDF capstone projects for quote-verified AI evaluation, and running reassessments to promote verified skills.
+  \item \textbf{3D World \& Share Wall (\texttt{/world}, \texttt{/sharewall}):} A Three.js floating campus with avatar movement (top/orbit/first-person), sprint and jump, ten teleport destinations, proximity prompts for buildings and holo-screens, game-style fullscreen, and a shader-only celestial sky with adaptive quality. The Share Wall board lets students publish a career snapshot and browse peers; the same board is reachable as a full page at \texttt{/sharewall}. Real-time avatar presence and shared social events are on the roadmap, not part of the shipped build.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -503,6 +516,7 @@ We test Plotos automatically whenever we update the code:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{150 automated tests across 16 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. All \textbf{150 tests pass} in offline CI mode; roadmap and validator coverage uses a deterministic mocked LLM provider when external keys are disabled.
   \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, currently 58 modules) to confirm zero type or build errors.
+  \item \textbf{3D World Smoke Checks:} Portal navigation, deep links, fullscreen entry/exit, teleport targets, and refresh-safe assessment behavior are verified manually on desktop and mobile viewports. Quality tiers are checked on low, mid, and high device profiles, and the campus is confirmed to fall back cleanly when WebGL is unavailable.
 \end{itemize}
 
 \subsection{Testing Across Different Majors}
@@ -536,13 +550,14 @@ Switching to DeepSeek (\texttt{deepseek-flash}), simplifying PDF extraction, and
 \section{Practical Application and Potential Impact}
 
 \subsection{Easy to Deploy and Run}
-Plotos does not need expensive graphics servers. The website runs on Vercel, the backend runs on Render, and the database can move from local SQLite to cloud PostgreSQL with a single setting change. This makes it realistic to pilot in a university department or career centre right away.
+Plotos does not need expensive graphics servers. The website runs on Vercel, the backend runs on Render, and the database can move from local SQLite to cloud PostgreSQL with a single setting change. The 3D campus is rendered entirely in the student's browser and loads as a static bundle, so it needs no separate game server today. This makes it realistic to pilot in a university department or career centre right away.
 
 \subsection{Clear Everyday Value for Students}
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
   \item \textbf{Saves Hours of Research:} Turns hours of reading job boards and comparing syllabi into a 2--3 minute guided process (or just a few seconds when cached).
   \item \textbf{Gives Clear Next Steps:} Shows exactly which skills appear most often in real job ads, which ones upcoming university courses already cover, and which real resources help fill the rest.
   \item \textbf{Helpful Even in Year 1:} New students with minimal work experience can start with \textbf{Explore Mode} and upload their university curriculum alongside entry-level projects on day one.
+  \item \textbf{Find Peers, Not Just Postings:} The \textbf{Share Wall} in the 3D World lets students show a compact career profile and discover classmates with the same target role, stack, or project interests---useful for forming study groups, hackathon teams, and portfolio collaborations.
 \end{itemize}
 
 \subsection{Built to Grow Across the University}
@@ -576,6 +591,7 @@ Like any early prototype, Plotos has a few known limits that we plan to improve 
   \item \textbf{English-First Support:} Currently, PDF reading and prompts work best with English CVs, syllabi, and job ads. In the future, we plan to support Bahasa Melayu and Mandarin Chinese as well.
   \item \textbf{Direct Course Directory:} With university permission, future versions could let students pick their XMUM degree from a ready-made list instead of uploading a PDF manually.
   \item \textbf{Detailed Cache-Hit Tracking:} Updating \texttt{/api/cost} to also record DeepSeek's \texttt{prompt\_cache\_hit\_tokens} will make cost monitoring even more accurate during larger campus pilots.
+  \item \textbf{Single-Player Social Layer for Now:} The 3D World and Share Wall are live, but real-time multiplayer presence---seeing other students' avatars, proximity chat or emoji, and shared events---is not shipped yet. The next milestone is real-time presence plus themed meetups (portfolio clinics, role-based networking), followed by mentor and recruiter lounges, profile moderation, and privacy controls for public posts.
 \end{itemize}
 
 % ================================================================
@@ -583,6 +599,6 @@ Like any early prototype, Plotos has a few known limits that we plan to improve 
 % ================================================================
 \section{Conclusion}
 
-Plotos shows how an evidence-first multi-agent architecture can turn confusing career research into a fast, honest, and actionable workflow. By combining a deterministic-first LangGraph assessment pipeline, DeepSeek language understanding, exact Python scoring and fairness guardrails, human-in-the-loop confirmation, capstone verification, and multi-engine live job data, Plotos helps students from Year 1 to graduation---and their universities---make smarter, evidence-backed decisions about skills and careers.
+Plotos shows how an evidence-first multi-agent architecture can turn confusing career research into a fast, honest, and actionable workflow. By combining a deterministic-first LangGraph assessment pipeline, DeepSeek language understanding, exact Python scoring and fairness guardrails, human-in-the-loop confirmation, capstone verification, and multi-engine live job data, Plotos helps students from Year 1 to graduation---and their universities---make smarter, evidence-backed decisions about skills and careers. Its 3D World adds a social front door: a virtual campus where students can present a career snapshot, find peers with similar ambitions, and walk into the same evidence-backed flows, with real-time multiplayer networking as the next milestone.
 
 \end{document}

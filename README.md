@@ -31,7 +31,7 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 - **Find Job (5 steps)** — CV upload (+ optional curriculum) → confirm profile → live ranked jobs + market snapshot → skill gaps → on-demand skill roadmap + capstone review.
 - **Explore (F14)** — enter any occupation and location, then get a sourced D1–D6 career profile including challenges and trade-offs.
 - **Workspace (`/account`)** — saved jobs and statuses, saved roadmaps, progress/proofs, capstone reviews, and history.
-- **3D World (`/world`)** — a Three.js floating campus with avatar exploration, portals into the product, game-style fullscreen, in-world teleport, and a celestial dream sky.
+- **3D World (`/world`)** — a Three.js floating campus with avatar exploration, portals into the product, game-style fullscreen, in-world teleport, and a celestial dream sky. Its **Share Wall** is a social layer where students post a compact career profile and find peers with similar goals.
 - **Multi-agent backend** — LangGraph workflow with Profile Analyst, Market Intelligence, Career Coach, and Evidence Validator; all scoring and math stay deterministic in Python.
 - **Refresh-safe Hub** — in-app navigation resumes assessment progress; a browser refresh starts the Hub assessment clean instead of resurrecting a stale step.
 
@@ -155,7 +155,7 @@ Open <http://localhost:5173/world>.
 | `/explore` | Career Deep Dive (D1–D6); `?demo=true` for offline demo |
 | `/account` | Workspace: account, saved jobs, roadmaps, history |
 | `/world` | 3D Plotos campus |
-| `/sharewall` | Share Wall product surface |
+| `/sharewall` | Share Wall — peer career profiles and discovery |
 
 ---
 
@@ -175,6 +175,10 @@ Open <http://localhost:5173/world>.
 | Mute music | Volume icon under the navbar |
 
 The celestial sky (full moon, nebula, aurora, constellations, layered clouds) is shader-only and adds no extra draw calls. Quality tiers are detected per device and downgrade automatically if FPS drops below 42.
+
+### Social layer
+
+The **Share Wall** is the world's social surface: a career-profile board for name, headline, university, major, skills, portfolio/LinkedIn links, a short description, and one achievement. Students browse it in-world or at `/sharewall` to find peers with the same target role, tech stack, or project interests. It is currently single-player (profiles, not live avatars); real-time presence, proximity chat, and themed meetups are the next milestone.
 
 ---
 
@@ -270,6 +274,6 @@ More detail in `DEPLOYMENT.md`.
 
 ## Status
 
-Current baseline: **v7.4** (11 Dec 2026). Feature freeze for the competition submission is in effect; only critical fixes after this point.
+Current baseline: **v7.4** (11 Dec 2026). Feature freeze for the competition submission is in effect; only critical fixes after this point. Real-time multiplayer presence is planned as the next 3D World milestone and is not part of the current build.
 
 Built with care for XMUM AI Agent Innovation Competition 2026.
