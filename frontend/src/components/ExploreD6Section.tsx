@@ -189,22 +189,56 @@ function D6ErrorState({ onRetry }: { onRetry: (e: FormEvent) => void }) {
   );
 }
 
-function D6EmptyState({ occupation }: { occupation?: string }) {
+function D6EmptyState({
+  occupation,
+  warnings,
+  onRetry,
+}: {
+  occupation?: string;
+  warnings?: string[];
+  onRetry: (e: FormEvent) => void;
+}) {
+  const transient = (warnings?.length ?? 0) > 0;
   return (
     <section id="dim-D6" className="lg:col-span-12 min-w-0 space-y-4 scroll-mt-24">
       <D6EditorialHeader status="INSUFFICIENT_EVIDENCE" />
       <div
-        className="rounded-2xl border px-5 py-4 text-sm space-y-1"
+        className="rounded-2xl border px-5 py-4 text-sm"
         style={{
           backgroundColor: "var(--color-paper)",
           borderColor: "var(--color-mist)",
           color: "var(--color-graphite)",
         }}
       >
-        <p className="font-semibold" style={{ color: "var(--color-ink)" }}>
-          No verifiable workplace reality sources found{occupation ? ` for ${occupation}` : ""}.
-        </p>
-        <p>Unsupported challenges, trade-offs, and risks are withheld.</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <p className="font-semibold" style={{ color: "var(--color-ink)" }}>
+              {transient
+                ? `Workplace reality research didn't complete${occupation ? ` for ${occupation}` : ""}.`
+                : `No verifiable workplace reality sources found${occupation ? ` for ${occupation}` : ""}.`}
+            </p>
+            <p>
+              {transient
+                ? "The search or synthesis step failed. Retry to pull fresh sources."
+                : "Unsupported challenges, trade-offs, and risks are withheld."}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault();
+              onRetry({ preventDefault: () => {} } as FormEvent);
+            }}
+            className="rounded-lg border px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+            style={{
+              backgroundColor: "var(--color-paper)",
+              borderColor: "var(--color-mist)",
+              color: "var(--color-ember)",
+            }}
+          >
+            Retry
+          </button>
+        </div>
       </div>
     </section>
   );
@@ -644,7 +678,13 @@ export function ExploreD6Section({ dimension, onRetry }: ExploreD6SectionProps) 
   );
 
   if (!d6 || !hasAnyItem || d6.overall_evidence_status === "INSUFFICIENT_EVIDENCE") {
-    return <D6EmptyState occupation={d6?.occupation} />;
+    return (
+      <D6EmptyState
+        occupation={d6?.occupation}
+        warnings={d6?.warnings}
+        onRetry={onRetry}
+      />
+    );
   }
 
   const handleJumpToSource = (sourceId: string) => {

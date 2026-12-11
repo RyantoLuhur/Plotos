@@ -615,6 +615,7 @@ def _generate_d6_from_sources(
             occupation=role,
             location=location,
             overall_evidence_status="INSUFFICIENT_EVIDENCE",
+            warnings=["No readable source pages available for D6 synthesis."],
         )
 
     class RawSource(BaseModel):
@@ -708,11 +709,31 @@ Strict rules:
             warnings=["Structured synthesis unavailable."],
         )
 
+    # run_structured_agent returns None on transient failures (rate limit,
+    # malformed JSON, timeout). One immediate retry recovers most of these
+    # instead of showing an empty D6 panel.
+    if raw is None:
+        try:
+            raw = run_structured_agent(
+                schema=RawD6Output,
+                system_prompt=(
+                    "You are an evidence-first career researcher and career coach. "
+                    "Produce balanced, grounded, occupation-specific workplace realities strictly "
+                    "from the provided sources. Never hallucinate URLs, quotes, or statistics."
+                ),
+                user_prompt=prompt,
+                tools=[],
+                task="coaching",
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.error("D6 structured LLM retry failed for %s: %s", role, exc)
+
     if raw is None:
         return D6RealityPayload(
             occupation=role,
             location=location,
             overall_evidence_status="INSUFFICIENT_EVIDENCE",
+            warnings=["D6 synthesis temporarily unavailable."],
         )
 
     return validate_d6_raw_output(
@@ -773,8 +794,17 @@ def research_d6(
     """Full D6 workflow with multi-layer caching (L3 payload -> L1 search -> L2 page extract)."""
     cached_payload = read_d6_cache(role, location)
     if cached_payload is not None:
-        logger.info("Explore D6 payload cache hit for role=%s location=%s", role, location)
-        return cached_payload, d6_payload_to_facts(cached_payload), d6_summary_line(cached_payload)
+        # Empty/inconclusive D6 results may have come from a transient search or
+        # LLM failure. Never let a cached empty panel block a fresh retry.
+        has_items = bool(
+            cached_payload.challenges
+            or cached_payload.trade_offs
+            or cached_payload.risks_and_responsibilities
+        )
+        if cached_payload.overall_evidence_status != "INSUFFICIENT_EVIDENCE" or has_items:
+            logger.info("Explore D6 payload cache hit for role=%s location=%s", role, location)
+            return cached_payload, d6_payload_to_facts(cached_payload), d6_summary_line(cached_payload)
+        logger.info("Ignoring cached empty D6 result for role=%s; retrying research", role)
 
     loc_suffix = f" {location}" if location and location.lower() not in {"", "worldwide"} else ""
     planned_queries = [q for q in (queries or []) if q] or [
@@ -793,7 +823,8 @@ def research_d6(
             overall_evidence_status="INSUFFICIENT_EVIDENCE",
             warnings=["No verifiable sources found for challenges and trade-offs."],
         )
-        write_d6_cache(role, location, empty)
+        # Do not cache an empty search outcome: it is almost always transient
+        # and would make Retry return the same empty panel for hours.
         return empty, [], ""
 
     urls = [str(item.get("url") or "").strip() for item in results if item.get("url")][:5]
@@ -805,5 +836,8 @@ def research_d6(
         search_results=results,
         pages=pages,
     )
-    write_d6_cache(role, location, payload)
+    # Only cache grounded results. Caching INSUFFICIENT_EVIDENCE turns one
+    # transient LLM/validation failure into a 6-hour empty D6 panel.
+    if payload.overall_evidence_status != "INSUFFICIENT_EVIDENCE":
+        write_d6_cache(role, location, payload)
     return payload, d6_payload_to_facts(payload), d6_summary_line(payload)
