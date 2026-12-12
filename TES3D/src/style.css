@@ -2341,3 +2341,256 @@ body.fullscreen-mode .chat-panel {
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Messages — per-visitor inbox for background jobs
+   --------------------------------------------------------------------------- */
+.messages-toggle {
+  position: relative;
+}
+
+.messages-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: #3730a3;
+  box-shadow: 0 2px 8px rgba(55, 48, 163, 0.42);
+}
+
+.messages-badge[hidden] {
+  display: none;
+}
+
+.messages-badge.is-busy {
+  background: #94a3b8;
+  box-shadow: none;
+}
+
+.messages-badge.is-ready {
+  animation: messages-pulse 2s ease-in-out infinite;
+}
+
+@keyframes messages-pulse {
+  0%, 100% { box-shadow: 0 2px 8px rgba(55, 48, 163, 0.42); }
+  50% { box-shadow: 0 0 0 5px rgba(55, 48, 163, 0.16); }
+}
+
+.messages-toggle.has-update,
+.messages-toggle.is-active {
+  border-color: #c7d2fe;
+  background: #eef2ff;
+}
+
+.messages-panel {
+  position: fixed;
+  top: 72px;
+  right: 16px;
+  bottom: 92px;
+  z-index: 47;
+  width: min(360px, calc(100vw - 24px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  transform: translateY(10px) scale(0.985);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.28s var(--ease-out);
+}
+
+.messages-panel.is-open {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.messages-panel[hidden] {
+  display: none;
+}
+
+body.fullscreen-mode .messages-panel {
+  top: 122px;
+}
+
+.messages-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.messages-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.messages-panel-count {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--color-graphite);
+}
+
+.messages-panel-close {
+  border: none;
+  background: transparent;
+  color: var(--color-graphite);
+  font-size: 20px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.messages-panel-close:hover {
+  background: rgba(15, 23, 42, 0.06);
+  color: var(--color-ink);
+}
+
+.messages-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.message-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.message-item--ready {
+  border-color: #c7d2fe;
+  background: #f6f7ff;
+}
+
+.message-item--running {
+  background: #f8fafc;
+}
+
+.message-item--failed {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+
+.message-item.is-read {
+  opacity: 0.82;
+}
+
+.message-item-icon {
+  font-size: 18px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.message-item-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.message-item-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.message-item-meta {
+  margin: 1px 0 0;
+  font-size: 11px;
+  color: var(--color-graphite);
+}
+
+.message-action {
+  flex-shrink: 0;
+  border: 1px solid #3730a3;
+  background: #3730a3;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+
+.message-action:hover {
+  background: #2f2a8a;
+}
+
+.messages-empty {
+  margin: 0;
+  padding: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-graphite);
+}
+
+.messages-empty[hidden] {
+  display: none;
+}
+
+/* The Hub concierge hint gets a teal accent so it reads as a different Otty. */
+.screen-hint--npc.screen-hint--hub .screen-hint-key {
+  background: linear-gradient(150deg, #bff5ea, #7fe4d4);
+  color: #0f3d36;
+}
+
+/* Mira's Workspace hint uses the indigo guide palette. */
+.screen-hint--npc.screen-hint--mira .screen-hint-key {
+  background: linear-gradient(150deg, #c7d0ff, #8ea2ff);
+  color: #1e1b6e;
+}
+
+@media (max-width: 720px) {
+  .messages-panel {
+    top: 68px;
+    left: 12px;
+    right: 12px;
+    bottom: 84px;
+    width: auto;
+  }
+
+  body.fullscreen-mode .messages-panel {
+    top: 104px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .messages-panel,
+  .messages-badge.is-ready {
+    transition: none;
+    animation: none;
+  }
+}

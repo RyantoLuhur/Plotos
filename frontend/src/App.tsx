@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { LandingPage } from "./pages/LandingPage";
 import { ConfirmPage } from "./pages/ConfirmPage";
 import { GapsPage } from "./pages/GapsPage";
@@ -20,6 +20,7 @@ const ShareWallPage = lazy(() =>
 import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./api/client";
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
 import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
+import { toWorldItems, useInbox } from "./inbox/useInbox";
 import {
   computeJobMatch,
   deriveSkillConfidence,
@@ -175,6 +176,12 @@ function resetAssessmentOnReload() {
 
 export function App() {
   resetAssessmentOnReload();
+  const inbox = useInbox();
+  const inboxItems = inbox.items;
+  const trackInbox = inbox.track;
+  const markInboxRead = inbox.markRead;
+  const [pendingInboxId, setPendingInboxId] = useState<string | null>(null);
+  const [exploreResume, setExploreResume] = useState<{ exploreId: string; token?: string } | null>(null);
   const [savedLiveSession] = useState(readLiveSession);
   const [route, setRoute] = useState(readRouteFromUrl);
   const [liveMode, setLiveMode] = useState(isLiveRoute);
@@ -228,6 +235,9 @@ export function App() {
   const [roadmapSkill, setRoadmapSkill] = useState<string>(
     initialParams.get("skill") ??
       (IS_DUMMY_MODE ? DESIGN_SNAPSHOT.defaultRoadmapSkill : (savedLiveSession.roadmapSkill ?? "")),
+  );
+  const [roadmapRunId, setRoadmapRunId] = useState<string>(
+    initialParams.get("roadmapRunId") ?? "",
   );
   const [reassessBusy, setReassessBusy] = useState(false);
   const [reassessSummary, setReassessSummary] = useState<ReassessSummary | null>(
@@ -376,6 +386,7 @@ export function App() {
       const skill = url.searchParams.get("skill");
       if (jobId) setRoadmapJobId(jobId);
       if (skill) setRoadmapSkill(skill);
+      setRoadmapRunId(url.searchParams.get("roadmapRunId") ?? "");
     }
 
     window.history.pushState({}, "", `${url.pathname}${url.search}${url.hash}`);
@@ -386,11 +397,25 @@ export function App() {
   };
 
   const handlePortalEnter = (portal: PortalKey) => {
+    // A ready message tells the portal which result to open. Option B has the
+    // world teleport the visitor to the building; entering stays their choice.
+    const pending = pendingInboxId ? inboxItems.find((item) => item.id === pendingInboxId) : null;
+    setPendingInboxId(null);
     if (portal === "hub") {
+      if (pending?.status === "ready") {
+        if (pending.kind === "roadmap") navigateToPath(pending.href);
+        else navigateToPath("/jobs");
+        return;
+      }
       navigateToPath(deriveAcademyResumePath());
       return;
     }
     if (portal === "explore") {
+      if (pending?.kind === "explore" && pending.status === "ready") {
+        setExploreResume({ exploreId: pending.runId, token: pending.token });
+      } else {
+        setExploreResume(null);
+      }
       navigateToExplore();
       return;
     }
@@ -400,6 +425,57 @@ export function App() {
     }
     window.location.assign("/account");
   };
+
+  const trackAssessment = useCallback((runId: string, label: string) => {
+    trackInbox({
+      id: `assessment:${runId}`,
+      kind: "assessment",
+      runId,
+      title: label,
+      href: "/jobs",
+      portal: "hub",
+    });
+  }, [trackInbox]);
+
+  const trackExplore = useCallback((info: {
+    exploreId: string;
+    runToken?: string;
+    query: string;
+    location: string;
+  }) => {
+    trackInbox({
+      id: `explore:${info.exploreId}`,
+      kind: "explore",
+      runId: info.exploreId,
+      token: info.runToken,
+      title: `${info.query}${info.location ? ` · ${info.location}` : ""}`,
+      target: info.query,
+      href: `/explore?exploreId=${encodeURIComponent(info.exploreId)}`,
+      portal: "explore",
+    });
+  }, [trackInbox]);
+
+  const trackRoadmap = useCallback((info: {
+    runId: string;
+    jobId: string;
+    skill: string;
+    jobTitle?: string;
+  }) => {
+    trackInbox({
+      id: `roadmap:${info.runId}`,
+      kind: "roadmap",
+      runId: info.runId,
+      title: `${info.skill} roadmap`,
+      target: info.jobTitle,
+      href: `/roadmap?jobId=${encodeURIComponent(info.jobId)}&skill=${encodeURIComponent(info.skill)}&roadmapRunId=${encodeURIComponent(info.runId)}`,
+      portal: "hub",
+    });
+  }, [trackInbox]);
+
+  const handleInboxRead = useCallback((id: string) => {
+    markInboxRead(id);
+    setPendingInboxId(id);
+  }, [markInboxRead]);
 
   const requireSignedIn = (nextPath: string) => {
     if (IS_DUMMY_MODE) return true;
@@ -684,6 +760,7 @@ export function App() {
       });
       if (!run?.id) throw new Error("The backend did not return an assessment run.");
       sessionStorage.setItem("plotos:runId", run.id);
+      trackAssessment(run.id, `${trimmedRole} · ranked jobs`);
 
       await waitForRunCompletion(run.id, (message) => setSearchStatus(message));
       await loadRunResults(run.id, nextIntake);
@@ -882,6 +959,7 @@ export function App() {
       });
       if (!run?.id) throw new Error("The backend did not return a reassessment run.");
       sessionStorage.setItem("plotos:runId", run.id);
+      trackAssessment(run.id, `${intakeData?.targetRole ?? "Assessment"} · reassessed jobs`);
       await waitForRunCompletion(run.id);
       await loadRunResults(run.id, intakeData);
       navigateToJobs();
@@ -918,6 +996,7 @@ export function App() {
     runTransition(() => {
       setRoadmapJobId(jobId);
       setRoadmapSkill(skill);
+      setRoadmapRunId("");
       setRoute({ view: "roadmap" });
     });
     window.scrollTo({ top: 0 });
@@ -947,7 +1026,10 @@ export function App() {
     } else if (step === 5 && roadmapJobId && roadmapSkill) {
       const nextUrl = `/roadmap?jobId=${encodeURIComponent(roadmapJobId)}&skill=${encodeURIComponent(roadmapSkill)}`;
       window.history.pushState({}, "", nextUrl);
-      runTransition(() => setRoute({ view: "roadmap" }));
+      runTransition(() => {
+        setRoadmapRunId("");
+        setRoute({ view: "roadmap" });
+      });
     }
     window.scrollTo({ top: 0 });
   };
@@ -1035,7 +1117,12 @@ export function App() {
   if (route.view === "world") {
     return (
       <Suspense fallback={<RouteFallback />}>
-        <WorldPage onExit={navigateHome} onEnterPortal={handlePortalEnter} />
+        <WorldPage
+          onExit={navigateHome}
+          onEnterPortal={handlePortalEnter}
+          inboxItems={toWorldItems(inboxItems)}
+          onInboxRead={handleInboxRead}
+        />
       </Suspense>
     );
   }
@@ -1053,6 +1140,9 @@ export function App() {
       <Suspense fallback={<RouteFallback />}>
         <ExplorePage
           onBackHome={navigateHome}
+          resumeExplore={exploreResume}
+          onExploreStart={trackExplore}
+          onExploreCampus={navigateToWorld}
           onFindPostings={() => {
             navigateToUpload();
           }}
@@ -1079,6 +1169,9 @@ export function App() {
           jobId={roadmapJobId || activeJob?.id || ""}
           skillName={roadmapSkill}
           liveMode={liveMode}
+          roadmapRunId={roadmapRunId}
+          onRoadmapRun={trackRoadmap}
+          onExploreCampus={navigateToWorld}
           jobTitleHint={activeJob?.title}
           companyHint={activeJob?.company}
           jobs={roadmapJobs}
@@ -1145,6 +1238,7 @@ export function App() {
         reassessSummary={reassessSummary}
         onConfirmSkill={confirmSkill}
         onBackHome={navigateHome}
+        onExploreCampus={navigateToWorld}
         coaching={coaching}
         sampleNotice={liveMode
           ? backendSearchNotice || null

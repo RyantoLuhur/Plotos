@@ -18,6 +18,14 @@ interface ExplorePageProps {
   onViewProfile?: (profile: ExploreProfileResponse) => void;
   onFindPostings?: (profile: ExploreProfileResponse) => void;
   onCompareProfile?: (profile: ExploreProfileResponse) => void;
+  resumeExplore?: { exploreId: string; token?: string } | null;
+  onExploreStart?: (info: {
+    exploreId: string;
+    runToken?: string;
+    query: string;
+    location: string;
+  }) => void;
+  onExploreCampus?: () => void;
 }
 
 type PageState = "input" | "clarify" | "progress" | "result" | "error";
@@ -122,6 +130,9 @@ export function ExplorePage({
   onViewProfile,
   onFindPostings,
   onCompareProfile,
+  resumeExplore,
+  onExploreStart,
+  onExploreCampus,
 }: ExplorePageProps) {
   const [pageState, setPageState] = useState<PageState>("input");
   const [query, setQuery] = useState("");
@@ -207,6 +218,12 @@ export function ExplorePage({
           setPageState("clarify");
         } else if ("exploreId" in response) {
           setPageState("progress");
+          onExploreStart?.({
+            exploreId: response.exploreId,
+            runToken: response.runToken,
+            query: query.trim(),
+            location: location.trim(),
+          });
           await streamProgress(response.exploreId, response.runToken);
         }
       } catch (reason) {
@@ -216,7 +233,7 @@ export function ExplorePage({
         setBusy(false);
       }
     },
-    [query, location, selectedSpecialization, busy]
+    [query, location, selectedSpecialization, busy, onExploreStart]
   );
 
   const handleSearchSubmit = useCallback(
@@ -303,6 +320,23 @@ export function ExplorePage({
     setPageState("result");
     onViewProfile?.(result);
   };
+
+  // Deep link from a message: reopen the finished profile without re-running.
+  useEffect(() => {
+    if (!resumeExplore?.exploreId) return;
+    let cancelled = false;
+    setPageState("progress");
+    void loadProfile(resumeExplore.exploreId, resumeExplore.token).catch((reason) => {
+      if (cancelled) return;
+      setError((reason as Error).message);
+      setPageState("error");
+    });
+    return () => {
+      cancelled = true;
+    };
+    // resumeExplore is resolved once when the inbox item is opened.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeExplore?.exploreId, resumeExplore?.token]);
 
   /* ---------------------------------------------------------------- input */
   if (pageState === "input") {
@@ -529,6 +563,20 @@ export function ExplorePage({
               <p className="text-sm" style={{ color: "var(--color-graphite)" }}>
                 Gathering evidence across 6 dimensions...
               </p>
+              <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                You can leave this page. The research keeps running and we will message you in
+                the campus when it is ready.
+              </p>
+              {onExploreCampus && (
+                <button
+                  type="button"
+                  onClick={onExploreCampus}
+                  className="w-fit rounded-lg px-4 py-2 text-sm font-semibold"
+                  style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
+                >
+                  Back to campus
+                </button>
+              )}
             </div>
 
             <div className="space-y-2">

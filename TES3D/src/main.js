@@ -19,6 +19,9 @@ import { createMultiplayer } from './multiplayer.js';
 import { createChatLog } from './chat-log.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
+import { DIALOG, NPC, HUB_DIALOG, HUB_NPC } from './npc-dialog-data.js';
+import { MIRA_DIALOG, MIRA_NPC } from './npc-mira-data.js';
+import { createMiraOrb } from './mira-orb.js';
 import { createBackgroundMusic } from './audio.js';
 import { applyPlotosLogos } from './plotos-logo.js';
 import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
@@ -416,7 +419,7 @@ window.addEventListener('keydown', (e) => {
   // Never let WASD/jump fire while the user is typing in a field, or while
   // Otty's dialogue is open.
   if (isTypingTarget(e.target)) return;
-  if (npcDialog && npcDialog.isOpen()) return;
+  if (anyNpcDialogOpen()) return;
   if (isTeleportOpen()) return;
   const k = e.key.toLowerCase();
   if (k === 'w' || e.key === 'ArrowUp') keys.w = true;
@@ -1277,6 +1280,12 @@ let fantasyVFX = null;
 let spaVFX = null;
 let octopusNPC = null;
 let npcDialog = null;
+let hubOctopusNPC = null;
+let hubNpcDialog = null;
+let miraOrb = null;
+let miraDialog = null;
+let inboxItems = [];
+let inboxReadySeen = 0;
 let hubVFX = null;
 let workspaceVFX = null;
 let shareWallVFX = null;
@@ -2264,16 +2273,87 @@ Promise.all([
     pavilionMeshes.push(octopusNPC.collisionBox);
   }
 
-  // Otty's branching dialogue. Static tree, no LLM: teleport choices call the
-  // same teleportTo() the teleport panel uses.
+  // Second Otty: the Hub concierge. It lives just inside the Plotos Hub so a
+  // visitor teleported by a message sees it as soon as they arrive.
+  if (hubOctopusNPC) {
+    hubOctopusNPC.dispose();
+    hubOctopusNPC = null;
+  }
+  hubOctopusNPC = createOctopusNPC({
+    scene,
+    anchor: new THREE.Vector3(1.9, 0, HUB_CENTER_Z - 3.2),
+    groundY: DECK_Y,
+  });
+  if (hubOctopusNPC.collisionBox) {
+    pavilionMeshes.push(hubOctopusNPC.collisionBox);
+  }
+
+  // Otty's branching dialogue. Static trees, no LLM: teleport choices call the
+  // same teleportTo() the teleport panel uses, and the Hub Otty opens the
+  // existing Hub portal card.
   if (npcDialog) {
     npcDialog.dispose();
     npcDialog = null;
   }
   npcDialog = createNpcDialog({
+    dialog: DIALOG,
+    npc: NPC,
     onAction: (action) => {
       if (action?.type === 'teleport' && action.target) {
         teleportTo(action.target);
+      }
+    },
+  });
+
+  if (hubNpcDialog) {
+    hubNpcDialog.dispose();
+    hubNpcDialog = null;
+  }
+  hubNpcDialog = createNpcDialog({
+    dialog: HUB_DIALOG,
+    npc: HUB_NPC,
+    onAction: (action) => {
+      if (action?.type === 'teleport' && action.target) {
+        teleportTo(action.target);
+      } else if (action?.type === 'portal' && action.target) {
+        openPortal(action.target);
+      }
+    },
+  });
+
+  // Mira — Workspace guide orb. Hovers beside the Submission Podium and can
+  // jump straight to the capstone review screen in the embedded app.
+  if (miraOrb) {
+    miraOrb.dispose();
+    miraOrb = null;
+  }
+  const miraAnchor = new THREE.Vector3(0, 0, ACADEMY_CENTER_Z + 1.4);
+  const podiumMesh =
+    academyRoot.getObjectByName('SubmissionPodium_marble') ||
+    academyRoot.getObjectByName('SubmissionPodium_gold');
+  if (podiumMesh) {
+    const podiumBox = new THREE.Box3().setFromObject(podiumMesh);
+    podiumBox.getCenter(miraAnchor);
+    miraAnchor.x += 1.6;
+    miraAnchor.z += 1.6;
+  }
+  miraOrb = createMiraOrb({ scene, anchor: miraAnchor, groundY: DECK_Y });
+
+  if (miraDialog) {
+    miraDialog.dispose();
+    miraDialog = null;
+  }
+  miraDialog = createNpcDialog({
+    dialog: MIRA_DIALOG,
+    npc: MIRA_NPC,
+    onAction: (action) => {
+      if (action?.type === 'teleport' && action.target) {
+        teleportTo(action.target);
+      } else if (action?.type === 'open' && action.page) {
+        // Embedded: show the real page in the fantasy frame. Standalone has no
+        // iframe host, so fall back to the academy portal (navigates on Enter).
+        if (window.parent !== window) modalFrame.open(action.page);
+        else openPortal('academy');
       }
     },
   });
@@ -2371,6 +2451,8 @@ Promise.all([
     window.__TES3D_VFX__ = fantasyVFX;
     window.__TES3D_SPA_VFX__ = spaVFX;
     window.__TES3D_OCTO__ = octopusNPC;
+    window.__TES3D_HUB_OCTO__ = hubOctopusNPC;
+    window.__TES3D_MIRA__ = miraOrb;
     window.__TES3D_HUB_VFX__ = hubVFX;
     window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
     window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
@@ -3511,6 +3593,11 @@ window.addEventListener('message', (event) => {
     return;
   }
 
+  if (data.type === 'plotos:inbox' && Array.isArray(data.items)) {
+    setInboxItems(data.items);
+    return;
+  }
+
   if (data.type === 'plotos:teleport' && typeof data.portal === 'string') {
     if (TELEPORT_SPOTS[data.portal]) teleportTo(data.portal);
     return;
@@ -3608,7 +3695,7 @@ function updateScreenHint() {
   // Works in every explore mode so the prompt follows the avatar on foot.
   const modalOpen =
     !!document.querySelector('.modal-overlay.is-open') ||
-    !!(npcDialog && npcDialog.isOpen()) ||
+    anyNpcDialogOpen() ||
     !!(isTeleportOpen());
   const screenDist = distanceToNearestScreen();
   nearScreen = screenDist <= SCREEN_INTERACT_RADIUS;
@@ -3680,12 +3767,29 @@ if (new URLSearchParams(window.location.search).has('debug')) {
 }
 
 /* ---------------------------------------------------------------------------
-   NPC guide — walk near Otty, a "P" hint appears, press P to open the
-   branching dialogue. The dialogue itself is static (no LLM).
+   NPC guide — walk near an Otty, a "P" hint appears, press P to open the
+   branching dialogue. Two Ottys share this logic: the spawn navigator and the
+   Hub concierge. The dialogue itself is static (no LLM).
    --------------------------------------------------------------------------- */
 const NPC_INTERACT_RADIUS = 3.0;
 let npcHintVisible = false;
-let nearNpc = false;
+let nearNpc = null; // { key, npc, dialog } of the closest Otty, or null
+
+function anyNpcDialogOpen() {
+  return Boolean(
+    (npcDialog && npcDialog.isOpen()) ||
+    (hubNpcDialog && hubNpcDialog.isOpen()) ||
+    (miraDialog && miraDialog.isOpen()),
+  );
+}
+
+function npcEntries() {
+  const list = [];
+  if (octopusNPC && npcDialog) list.push({ key: 'spawn', npc: octopusNPC, dialog: npcDialog });
+  if (hubOctopusNPC && hubNpcDialog) list.push({ key: 'hub', npc: hubOctopusNPC, dialog: hubNpcDialog });
+  if (miraOrb && miraDialog) list.push({ key: 'workspace', npc: miraOrb, dialog: miraDialog });
+  return list;
+}
 
 function distanceToNpc() {
   if (!octopusNPC) return Infinity;
@@ -3693,6 +3797,20 @@ function distanceToNpc() {
   const dx = p.x - characterGroup.position.x;
   const dz = p.z - characterGroup.position.z;
   return Math.hypot(dx, dz);
+}
+
+function nearestNpc() {
+  let best = null;
+  let bestDist = NPC_INTERACT_RADIUS;
+  for (const entry of npcEntries()) {
+    const p = entry.npc.group.position;
+    const dist = Math.hypot(p.x - characterGroup.position.x, p.z - characterGroup.position.z);
+    if (dist <= bestDist) {
+      bestDist = dist;
+      best = entry;
+    }
+  }
+  return best;
 }
 
 // Spawn tutorial: show the run hint, then let it fade away on its own.
@@ -3714,13 +3832,25 @@ function showRunHint() {
   }, 6000);
 }
 
+const npcHintText = npcHint?.querySelector('.screen-hint-text') || null;
+
 function updateNpcHint() {
   const modalOpen = !!document.querySelector('.modal-overlay.is-open');
-  const dialogOpen = !!(npcDialog && npcDialog.isOpen());
-  const dist = dialogOpen ? Infinity : distanceToNpc();
-  nearNpc = dist <= NPC_INTERACT_RADIUS;
+  const dialogOpen = anyNpcDialogOpen();
+  nearNpc = dialogOpen ? null : nearestNpc();
 
-  const shouldShow = nearNpc && !modalOpen && !dialogOpen && !(isTeleportOpen());
+  const shouldShow = Boolean(nearNpc) && !modalOpen && !dialogOpen && !(isTeleportOpen());
+  if (shouldShow) {
+    if (npcHintText) {
+      const hintCopy = {
+        hub: 'Talk to Otty · Hub guide',
+        workspace: 'Talk to Mira · Workspace guide',
+      };
+      npcHintText.textContent = hintCopy[nearNpc.key] || 'Talk to Otty';
+    }
+    npcHint?.classList.toggle('screen-hint--hub', nearNpc?.key === 'hub');
+    npcHint?.classList.toggle('screen-hint--mira', nearNpc?.key === 'workspace');
+  }
   if (shouldShow === npcHintVisible) return;
   npcHintVisible = shouldShow;
 
@@ -3738,11 +3868,11 @@ function updateNpcHint() {
 }
 
 function openNpcDialog() {
-  if (!npcDialog || !octopusNPC) return;
+  if (!nearNpc || !nearNpc.dialog) return;
   if (document.pointerLockElement) document.exitPointerLock?.();
-  npcDialog.open();
-  octopusNPC.triggerBounce?.(1.1);
-  const p = octopusNPC.group.position;
+  nearNpc.dialog.open();
+  nearNpc.npc.triggerBounce?.(1.1);
+  const p = nearNpc.npc.group.position;
   workspaceVFX?.burst({ x: p.x, y: DECK_Y + 1.4, z: p.z });
 }
 
@@ -3750,7 +3880,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key !== 'p' && e.key !== 'P') return;
   if (isTypingTarget(e.target)) return;
   if (document.querySelector('.modal-overlay.is-open')) return;
-  if (npcDialog && npcDialog.isOpen()) return;
+  if (anyNpcDialogOpen()) return;
   if (isTeleportOpen()) return;
   if (!nearNpc) return;
   e.preventDefault();
@@ -3760,10 +3890,14 @@ window.addEventListener('keydown', (e) => {
 // Expose the NPC helpers for debugging (?debug).
 if (new URLSearchParams(window.location.search).has('debug')) {
   window.__TES3D_NPC_HINT__ = {
-    get near() { return nearNpc; },
+    get near() { return Boolean(nearNpc); },
+    get nearKey() { return nearNpc?.key ?? null; },
     distance: distanceToNpc,
     open: openNpcDialog,
     dialog: () => npcDialog,
+    hubDialog: () => hubNpcDialog,
+    miraDialog: () => miraDialog,
+    mira: () => miraOrb,
   };
 }
 
@@ -3771,6 +3905,179 @@ if (new URLSearchParams(window.location.search).has('debug')) {
    Chat — press Enter to open the composer, Enter again to send.
    A speech bubble pops above the avatar's head and fades after 5 seconds.
    ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+   Messages — per-browser inbox for background jobs. The host app owns the run
+   ids and polls them; this panel only renders what it is given and teleports
+   the visitor back to the right building when they open a ready item.
+   --------------------------------------------------------------------------- */
+const messagesPanel = document.getElementById('messages-panel');
+const messagesList = document.getElementById('messages-list');
+const messagesEmpty = document.getElementById('messages-empty');
+const messagesCount = document.getElementById('messages-count');
+const messagesBadge = document.getElementById('messages-badge');
+const messagesToggle = document.getElementById('btn-messages');
+const messagesClose = document.getElementById('messages-close');
+let messagesOpen = false;
+
+function inboxStatusLabel(item) {
+  if (item.status === 'ready') return 'Ready';
+  if (item.status === 'failed') return 'Failed';
+  return 'Running · you can leave this open';
+}
+
+function inboxAge(createdAt) {
+  const minutes = Math.max(0, Math.round((Date.now() - Number(createdAt || 0)) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes === 1) return '1 min ago';
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  return hours === 1 ? '1 hr ago' : `${hours} hrs ago`;
+}
+
+function inboxKindIcon(kind) {
+  if (kind === 'explore') return '🧭';
+  if (kind === 'roadmap') return '🗺️';
+  return '💼';
+}
+
+function renderInbox() {
+  const readyUnread = inboxItems.filter((item) => item.status === 'ready' && !item.read);
+  const running = inboxItems.filter((item) => item.status === 'running');
+
+  if (messagesBadge) {
+    messagesBadge.hidden = readyUnread.length === 0 && running.length === 0;
+    messagesBadge.textContent = readyUnread.length > 0 ? String(readyUnread.length) : '•';
+    messagesBadge.classList.toggle('is-ready', readyUnread.length > 0);
+    messagesBadge.classList.toggle('is-busy', readyUnread.length === 0 && running.length > 0);
+  }
+  messagesToggle?.classList.toggle('has-update', readyUnread.length > 0);
+
+  if (messagesCount) {
+    if (readyUnread.length > 0) messagesCount.textContent = `${readyUnread.length} ready`;
+    else if (running.length > 0) messagesCount.textContent = `${running.length} running`;
+    else messagesCount.textContent = 'No updates yet';
+  }
+
+  if (!messagesList) return;
+  messagesList.innerHTML = '';
+  const ordered = [...inboxItems].sort((a, b) => {
+    const rank = (s) => (s === 'ready' ? 0 : s === 'running' ? 1 : 2);
+    return rank(a.status) - rank(b.status) || Number(b.createdAt) - Number(a.createdAt);
+  });
+
+  for (const item of ordered) {
+    const li = document.createElement('li');
+    li.className = `message-item message-item--${item.status}${item.read ? ' is-read' : ''}`;
+
+    const icon = document.createElement('span');
+    icon.className = 'message-item-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = inboxKindIcon(item.kind);
+
+    const main = document.createElement('div');
+    main.className = 'message-item-main';
+    const title = document.createElement('p');
+    title.className = 'message-item-title';
+    title.textContent = item.title;
+    const meta = document.createElement('p');
+    meta.className = 'message-item-meta';
+    meta.textContent = `${inboxStatusLabel(item)} · ${inboxAge(item.createdAt)}`;
+    main.append(title, meta);
+
+    li.append(icon, main);
+
+    if (item.status === 'ready') {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'message-action';
+      action.textContent = 'Teleport';
+      action.addEventListener('click', () => openInboxItem(item));
+      li.appendChild(action);
+    }
+
+    messagesList.appendChild(li);
+  }
+
+  if (messagesEmpty) messagesEmpty.hidden = inboxItems.length > 0;
+}
+
+function openMessages() {
+  if (!messagesPanel) return;
+  messagesOpen = true;
+  messagesPanel.hidden = false;
+  requestAnimationFrame(() => messagesPanel.classList.add('is-open'));
+  messagesToggle?.setAttribute('aria-expanded', 'true');
+  messagesToggle?.classList.add('is-active');
+}
+
+function closeMessages() {
+  if (!messagesPanel) return;
+  messagesOpen = false;
+  messagesPanel.classList.remove('is-open');
+  messagesToggle?.setAttribute('aria-expanded', 'false');
+  messagesToggle?.classList.remove('is-active');
+  window.setTimeout(() => {
+    if (!messagesOpen) messagesPanel.hidden = true;
+  }, 220);
+}
+
+function openInboxItem(item) {
+  if (!item) return;
+  // Option B: teleport to the building, then let the visitor enter with T.
+  const portal = item.portal === 'explore' ? 'explore' : 'hub';
+  closeMessages();
+  teleportTo(portal);
+  notifyHost('plotos:inbox-read', { id: item.id });
+  // Reflect the read state immediately; the host sends a fresh list too.
+  inboxItems = inboxItems.map((entry) =>
+    entry.id === item.id ? { ...entry, read: true } : entry,
+  );
+  renderInbox();
+  if (portal === 'hub') hubOctopusNPC?.triggerBounce?.(1);
+}
+
+function announceInboxReady() {
+  const ready = inboxItems.filter((item) => item.status === 'ready' && !item.read).length;
+  if (ready > inboxReadySeen) {
+    inboxReadySeen = ready;
+    if (octopusNPC) {
+      spawnChatBubble('Your results are ready — open Messages.', {
+        name: 'Otty',
+        anchor: () => octopusNPC.group.position,
+      });
+    }
+  } else if (ready < inboxReadySeen) {
+    inboxReadySeen = ready;
+  }
+}
+
+function setInboxItems(next) {
+  inboxItems = (Array.isArray(next) ? next : []).map((item) => ({
+    id: String(item.id ?? ''),
+    kind: String(item.kind ?? 'assessment'),
+    title: String(item.title ?? 'Plotos update'),
+    status: String(item.status ?? 'running'),
+    createdAt: Number(item.createdAt) || Date.now(),
+    portal: item.portal === 'explore' ? 'explore' : 'hub',
+    read: Boolean(item.read),
+  }));
+  renderInbox();
+  announceInboxReady();
+}
+
+messagesToggle?.addEventListener('click', () => {
+  if (messagesOpen) closeMessages();
+  else openMessages();
+});
+messagesClose?.addEventListener('click', closeMessages);
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && messagesOpen) {
+    e.preventDefault();
+    closeMessages();
+  }
+});
+renderInbox();
+
 const chatBubbleLayer = document.getElementById('chat-bubble-layer');
 const chatComposer = document.getElementById('chat-composer');
 const chatInput = document.getElementById('chat-input');
@@ -3947,7 +4254,7 @@ window.addEventListener('keydown', (e) => {
   // The embedded website owns Enter while the modal is open.
   if (document.querySelector('.modal-overlay.is-open')) return;
   // Otty's dialogue owns the keyboard while it is open.
-  if (npcDialog && npcDialog.isOpen()) return;
+  if (anyNpcDialogOpen()) return;
 
   if (isTypingTarget(e.target)) {
     if (e.target !== chatInput) return;
@@ -4025,7 +4332,7 @@ function animate() {
     f.obj.rotation.y += dt * (i % 2 ? -0.06 : 0.06);
   });
 
-  const npcTalking = !!(npcDialog && npcDialog.isOpen());
+  const npcTalking = anyNpcDialogOpen();
   const menuOpen = !!(isTeleportOpen());
   if (!npcTalking && !menuOpen && (exploreMode === 'fps' || exploreMode === 'top')) {
     updateCharacterMovement(dt);
@@ -4048,8 +4355,14 @@ function animate() {
   if (fantasyVFX) fantasyVFX.update(elapsed, dt);
   // Sky spa layer (water, waterfall splash, steam, motes, swaying plants).
   if (spaVFX) spaVFX.update(elapsed, dt);
-  // Floating octopus companion (hover, tentacles, blink, personality).
+  // Floating octopus companions (hover, tentacles, blink, personality).
   if (octopusNPC) octopusNPC.update(elapsed, dt);
+  if (hubOctopusNPC) hubOctopusNPC.update(elapsed, dt);
+  if (miraOrb) {
+    miraOrb.update(elapsed, dt, {
+      active: nearNpc?.key === 'workspace' || !!miraDialog?.isOpen(),
+    });
+  }
 
   // Lightweight blue/cyan magic around the PLOTOS floating hub.
   if (hubVFX) hubVFX.update(elapsed, dt);
@@ -4099,6 +4412,22 @@ window.addEventListener('pagehide', () => {
   if (npcDialog) {
     npcDialog.dispose();
     npcDialog = null;
+  }
+  if (hubOctopusNPC) {
+    hubOctopusNPC.dispose();
+    hubOctopusNPC = null;
+  }
+  if (hubNpcDialog) {
+    hubNpcDialog.dispose();
+    hubNpcDialog = null;
+  }
+  if (miraOrb) {
+    miraOrb.dispose();
+    miraOrb = null;
+  }
+  if (miraDialog) {
+    miraDialog.dispose();
+    miraDialog = null;
   }
   if (hubVFX) {
     hubVFX.dispose();

@@ -187,6 +187,7 @@ class DimensionSchema(BaseModel):
 class ExploreProfileSchema(BaseModel):
     """Response for GET /explore/{id} (200)."""
     exploreId: str
+    status: str
     role: str
     location: str
     mode: str
@@ -580,6 +581,7 @@ async def get_explore_profile(
 
     return ExploreProfileSchema(
         exploreId=explore_run.id,
+        status=explore_run.status,
         role=explore_run.normalized_role,
         location=explore_run.location,
         mode=explore_run.mode,

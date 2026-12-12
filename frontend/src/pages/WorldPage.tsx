@@ -5,17 +5,21 @@ import {
   readWorldResumeState,
   type PortalKey,
 } from "../world/portals";
+import type { WorldInboxItem } from "../inbox/useInbox";
 import "./world.css";
 
 interface WorldPageProps {
   onExit: () => void;
   onEnterPortal: (portal: PortalKey) => void;
+  inboxItems?: WorldInboxItem[];
+  onInboxRead?: (id: string) => void;
 }
 
 interface WorldBridgeMessage {
   type?: string;
   portal?: string;
   step?: number;
+  id?: string;
 }
 
 // The campus talks to the backend from a same-origin path when VITE_API_URL is
@@ -38,7 +42,7 @@ const queryName = (new URLSearchParams(window.location.search).get("name") ?? ""
   .trim()
   .slice(0, MAX_NAME);
 
-export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
+export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: WorldPageProps) {
   const [worldKey, setWorldKey] = useState(0);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -86,6 +90,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
         const nextResume = readWorldResumeState();
         setResume(nextResume);
         sendToWorld({ type: "plotos:state", state: nextResume });
+        sendToWorld({ type: "plotos:inbox", items: inboxItems ?? [] });
         return;
       }
 
@@ -107,6 +112,11 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
         return;
       }
 
+      if (data.type === "plotos:inbox-read") {
+        if (typeof data.id === "string") onInboxRead?.(data.id);
+        return;
+      }
+
       if (data.type === "plotos:exit-world") {
         onExit();
       }
@@ -114,7 +124,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [onEnterPortal, onExit]);
+  }, [onEnterPortal, onExit, onInboxRead, inboxItems]);
 
   // If the world never announces itself, offer a calm fallback instead of a
   // blank iframe. The world can still be retried without losing the app state.
@@ -154,6 +164,14 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+
+  // Push the per-visitor inbox into the world whenever it changes.
+  useEffect(() => {
+    if (!ready) return;
+    sendToWorld({ type: "plotos:inbox", items: inboxItems ?? [] });
+    // sendToWorld only reads the iframe ref, so it does not need to be a dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, inboxItems]);
 
   const enterPortal = (key: PortalKey) => {
     setActivePortal(null);

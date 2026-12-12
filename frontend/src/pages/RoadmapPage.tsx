@@ -21,6 +21,9 @@ interface RoadmapPageProps {
   skillName: string;
   liveMode: boolean;
   libraryRoadmapId?: string;
+  roadmapRunId?: string;
+  onRoadmapRun?: (info: { runId: string; jobId: string; skill: string; jobTitle?: string }) => void;
+  onExploreCampus?: () => void;
   jobTitleHint?: string;
   companyHint?: string;
   jobs?: JobPostingItem[];
@@ -328,6 +331,9 @@ export function RoadmapPage({
   skillName,
   liveMode,
   libraryRoadmapId,
+  roadmapRunId,
+  onRoadmapRun,
+  onExploreCampus,
   jobTitleHint,
   companyHint,
   jobs,
@@ -471,6 +477,12 @@ export function RoadmapPage({
         );
         if (run?.id) {
           setGenPhase("Menyiapkan roadmap…");
+          onRoadmapRun?.({
+            runId: run.id,
+            jobId: activeJobId,
+            skill: activeSkillName,
+            jobTitle: effectiveJobTitle,
+          });
           return await new Promise<Record<string, unknown>>((resolve, reject) => {
             let stop: (() => void) | null = null;
             const fail = (reason: Error) => {
@@ -525,10 +537,13 @@ export function RoadmapPage({
         { method: "POST", body: JSON.stringify(body) },
       );
     },
-    [activeJobId, activeSkillName],
+    [activeJobId, activeSkillName, effectiveJobTitle, onRoadmapRun],
   );
 
   const loadOrGenerate = useCallback(async () => {
+    // A roadmap resumed from a message loads its finished run instead of
+    // falling back to the intake sheet.
+    if (roadmapRunId) return;
     if (!activeJobId || !activeSkillName) {
       setError("Select a skill gap first to open its roadmap.");
       setLoading(false);
@@ -581,7 +596,7 @@ export function RoadmapPage({
     } finally {
       setLoading(false);
     }
-  }, [activeJobId, activeSkillName, activeKey, liveMode, effectiveJobTitle, effectiveCompany, libraryRoadmapId, jobId, skillName]);
+  }, [activeJobId, activeSkillName, activeKey, liveMode, effectiveJobTitle, effectiveCompany, libraryRoadmapId, jobId, skillName, roadmapRunId]);
 
   const generateWithIntake = useCallback(
     async (context: LearnerContext | null) => {
@@ -622,6 +637,43 @@ export function RoadmapPage({
   useEffect(() => {
     void loadOrGenerate();
   }, [loadOrGenerate]);
+
+  // Resume a roadmap run that was started before the visitor left the page.
+  useEffect(() => {
+    if (!roadmapRunId || !liveMode) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    void api<{
+      status?: string;
+      error?: string;
+      result?: { draft?: Record<string, unknown> };
+    }>(`/runs/${encodeURIComponent(roadmapRunId)}`)
+      .then((detail) => {
+        if (cancelled) return;
+        const draft = detail?.result?.draft;
+        if (draft) {
+          setRoadmap(mapDraftToState(draft));
+          setLoading(false);
+          return;
+        }
+        if (detail?.status === "failed" || detail?.status === "error") {
+          setError(detail?.error || "The roadmap did not finish. Try generating it again.");
+          setLoading(false);
+          return;
+        }
+        setError("Still generating. Open this message again when it is ready.");
+        setLoading(false);
+      })
+      .catch((reason) => {
+        if (cancelled) return;
+        setError((reason as Error).message);
+        setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [roadmapRunId, liveMode]);
 
   useEffect(() => {
     if (!activeTask) return;
@@ -1100,15 +1152,36 @@ export function RoadmapPage({
           )}
 
           {loading || reassessBusy || (busy && !modalBusy) ? (
-            <TabLoadingSkeleton
-              title={
-                reassessBusy
-                  ? "Reassessing your skill progress…"
-                  : genPhase || `Generating your focused roadmap for ${skillName}…`
-              }
-              subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
-              variant="two-col"
-            />
+            <div className="space-y-3">
+              <TabLoadingSkeleton
+                title={
+                  reassessBusy
+                    ? "Reassessing your skill progress…"
+                    : genPhase || `Generating your focused roadmap for ${skillName}…`
+                }
+                subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
+                variant="two-col"
+              />
+              {onExploreCampus && (
+                <div
+                  className="flex flex-col gap-2 rounded-[12px] border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  style={{ backgroundColor: "var(--color-ember-50)", borderColor: "var(--color-ember-100)", color: "var(--color-ink)" }}
+                >
+                  <p className="leading-relaxed">
+                    <strong>You can leave this page.</strong> We will message you in the campus
+                    when the roadmap is ready.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onExploreCampus}
+                    className="shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                    style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
+                  >
+                    Back to campus
+                  </button>
+                </div>
+              )}
+            </div>
           ) : roadmap && (
             <>
               {confirmReplace && (

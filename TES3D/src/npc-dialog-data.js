@@ -15,6 +15,11 @@ export const NPC = {
   title: 'Plotos Guide',
 };
 
+export const HUB_NPC = {
+  name: 'Otty',
+  title: 'Hub Concierge',
+};
+
 export const DIALOG = {
   /* --- Root ------------------------------------------------------------ */
   root: {
@@ -215,6 +220,78 @@ export const DIALOG = {
   /* --- Fallback -------------------------------------------------------- */
   fallback: {
     text: 'Hmm, I do not know that one yet. Let us start from the top.',
+    choices: [
+      { label: 'Main menu', next: 'root' },
+    ],
+  },
+};
+
+/* -------------------------------------------------------------------------
+   Otty of the Hub — the concierge inside the Plotos Hub building.
+
+   Same static tree format as the spawn Otty, but this one explains the
+   assessment and offers Start (opens the existing Hub portal card) or Back.
+   Actions understood by main.js: { type: 'portal', target: 'hub' }.
+   ------------------------------------------------------------------------- */
+export const HUB_DIALOG = {
+  root: {
+    text: "Welcome to Plotos Hub. This is where the full assessment runs: CV and curriculum in, ranked jobs and skill gaps out. Want me to walk you through it?",
+    choices: [
+      { label: 'What does the Hub do?', next: 'features' },
+      { label: 'What do I need to bring?', next: 'requirements' },
+      { label: 'How long does it take?', next: 'duration' },
+      { label: 'Is my data safe?', next: 'privacy' },
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', action: { type: 'close' } },
+    ],
+  },
+
+  features: {
+    text: 'Five steps: upload your CV, confirm the skills we extracted, rank real job ads, inspect the gaps, then build a roadmap for one skill. Explore Pavilion is separate if you only want to research a career.',
+    choices: [
+      { label: 'What do I need to bring?', next: 'requirements' },
+      { label: 'How long does it take?', next: 'duration' },
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', next: 'root' },
+    ],
+  },
+
+  requirements: {
+    text: 'One CV as a PDF, 5 MB maximum. A curriculum PDF is optional but improves coverage accuracy. Scanned PDFs cannot be read, so export a text-based PDF if you can.',
+    choices: [
+      { label: 'How long does it take?', next: 'duration' },
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', next: 'root' },
+    ],
+  },
+
+  duration: {
+    text: 'Upload and confirmation take about a minute. The job search keeps running in the background, so you can walk around the campus while it works. I will message you when your results are ready.',
+    choices: [
+      { label: 'Where do I see the message?', next: 'messages' },
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', next: 'root' },
+    ],
+  },
+
+  messages: {
+    text: 'Open Messages in the navbar. When a search finishes, the badge lights up with only your results. Click it and I will teleport you back here to the Hub so you can step inside.',
+    choices: [
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', next: 'root' },
+    ],
+  },
+
+  privacy: {
+    text: 'Files are parsed for this session only. You can delete the run at any time. Nothing is sent to recruiters, and no other visitor in the campus can see your results.',
+    choices: [
+      { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
+      { label: 'Back', next: 'root' },
+    ],
+  },
+
+  fallback: {
+    text: 'Let us start from the top.',
     choices: [
       { label: 'Main menu', next: 'root' },
     ],

@@ -46,6 +46,7 @@ interface RankedJobsPageProps {
   reassessSummary?: ReassessSummary | null;
   onConfirmSkill?: (skillName: string) => void;
   onBackHome: () => void;
+  onExploreCampus?: () => void;
   coaching?: Coaching | null;
   sampleNotice?: string | null;
   jobsOverride?: JobPostingItem[] | null;
@@ -254,6 +255,7 @@ export function RankedJobsPage({
   reassessSummary = null,
   onConfirmSkill,
   onBackHome,
+  onExploreCampus,
   coaching = null,
   sampleNotice = null,
   jobsOverride,
@@ -791,12 +793,33 @@ export function RankedJobsPage({
               }}
             >
               {searchBusy && (
-                <div className="h-0.5 w-full" style={{ backgroundColor: "var(--color-fog)" }}>
+                <>
+                  <div className="h-0.5 w-full" style={{ backgroundColor: "var(--color-fog)" }}>
+                    <div
+                      className="h-full w-full animate-pulse"
+                      style={{ backgroundColor: "var(--color-ember)" }}
+                    />
+                  </div>
                   <div
-                    className="h-full w-full animate-pulse"
-                    style={{ backgroundColor: "var(--color-ember)" }}
-                  />
-                </div>
+                    className="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                    style={{ backgroundColor: "var(--color-ember-50)", color: "var(--color-ink)" }}
+                  >
+                    <p className="leading-relaxed">
+                      <strong>You can leave this page.</strong> The search keeps running in the
+                      background and we will message you in the campus when the results are ready.
+                    </p>
+                    {onExploreCampus && (
+                      <button
+                        type="button"
+                        onClick={onExploreCampus}
+                        className="shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
+                        style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
+                      >
+                        Back to campus
+                      </button>
+                    )}
+                  </div>
+                </>
               )}
 
               <form onSubmit={handleSearchSubmit} className="p-4 sm:p-5 space-y-3">

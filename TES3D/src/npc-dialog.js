@@ -1,12 +1,15 @@
-import { DIALOG, NPC } from './npc-dialog-data.js';
-
 /* -------------------------------------------------------------------------
    NPC dialogue overlay — a bottom "visual novel" box for the octopus guide.
    Pure DOM, no LLM. Renders one node at a time and moves through the static
    tree in npc-dialog-data.js. Choices are picked by click or number keys.
+
+   The tree and the speaker are passed in so the campus can host more than one
+   Otty (spawn guide + Hub concierge) without sharing a single DIALOG.
    ------------------------------------------------------------------------- */
 
-export function createNpcDialog({ onAction } = {}) {
+export function createNpcDialog({ dialog, npc, onAction } = {}) {
+  const DIALOG = dialog;
+  const NPC = npc || { name: 'Otty', title: 'Plotos Guide' };
   const overlay = document.createElement('div');
   overlay.className = 'npc-dialog';
   overlay.setAttribute('aria-hidden', 'true');
@@ -14,7 +17,7 @@ export function createNpcDialog({ onAction } = {}) {
     <div class="npc-dialog-backdrop" data-close></div>
     <div class="npc-dialog-box" role="dialog" aria-modal="true" aria-label="${NPC.name}, ${NPC.title}">
       <div class="npc-dialog-head">
-        <div class="npc-portrait" aria-hidden="true"><span>🐙</span></div>
+        <div class="npc-portrait" aria-hidden="true"><span>${NPC.portrait || '🐙'}</span></div>
         <div class="npc-dialog-title">
           <strong>${NPC.name}</strong>
           <span>${NPC.title}</span>
@@ -40,7 +43,8 @@ export function createNpcDialog({ onAction } = {}) {
   let closeTimer = 0;
 
   function render(id) {
-    const node = DIALOG[id] || DIALOG.fallback;
+    const nodes = DIALOG || {};
+    const node = nodes[id] || nodes.fallback || { text: '', choices: [] };
     textEl.textContent = node.text;
     choicesEl.innerHTML = '';
     choices = node.choices || [];

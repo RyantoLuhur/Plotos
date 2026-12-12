@@ -45,6 +45,14 @@
         </div>
 
         <div class="nav-toolbar">
+          <button id="btn-messages" class="btn btn-secondary messages-toggle" type="button" title="Messages" aria-expanded="false" aria-controls="messages-panel">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.4"/>
+              <path d="m3.6 6.4 8.4 6.2 8.4-6.2"/>
+            </svg>
+            <span class="btn-label">Messages</span>
+            <span id="messages-badge" class="messages-badge" hidden>0</span>
+          </button>
           <button id="btn-chat-log" class="btn btn-secondary chat-log-toggle" type="button" title="Lihat riwayat chat" aria-expanded="false" aria-controls="chat-panel" data-chat-toggle>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z"/>
@@ -103,7 +111,7 @@
     <!-- Proximity hint: appears when the character is near the octopus guide -->
     <div id="npc-hint" class="screen-hint screen-hint--npc hidden" aria-live="polite">
       <span class="screen-hint-key">P</span>
-      <span class="screen-hint-text">Talk to Otty</span>
+      <span id="npc-hint-text" class="screen-hint-text">Talk to Otty</span>
     </div>
 
     <!-- Spawn tutorial hint: fades away on its own and is never clickable -->
@@ -235,6 +243,22 @@
           </svg>
         </button>
       </form>
+    </aside>
+
+    <!-- Messages: per-visitor results for background jobs (never broadcast) -->
+    <aside id="messages-panel" class="messages-panel" aria-label="Messages" hidden>
+      <header class="messages-panel-head">
+        <div class="messages-panel-heading">
+          <h2 class="messages-panel-title">Messages</h2>
+          <p class="messages-panel-count" id="messages-count">No updates yet</p>
+        </div>
+        <button id="messages-close" class="messages-panel-close" type="button" aria-label="Close messages">×</button>
+      </header>
+      <ol id="messages-list" class="messages-list" role="log" aria-live="polite" aria-relevant="additions"></ol>
+      <p id="messages-empty" class="messages-empty">
+        Start an assessment in Plotos Hub and we will message you here when your
+        ranked jobs are ready. Only you can see this list.
+      </p>
     </aside>
 
     <!-- Compact chat entry point when the navbar runs out of room. -->
