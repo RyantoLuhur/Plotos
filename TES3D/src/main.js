@@ -1206,8 +1206,8 @@ let artifactCube = null;
 let artifactCubeBaseY = 0;
 const originalMaterials = new Map();
 const pavilionMeshes = [];
-// Bridge pieces that are visual-only for collision but must still capture a
-// click as "walk here" (deck stone, cloud rails, trims, banners).
+// Bridge pieces that are visual-only for collision but still occlude a click,
+// so a bridge in front of a building never opens the building's page.
 const walkPickMeshes = [];
 const neonMaterials = [];
 const lampLights = [];
@@ -3385,10 +3385,10 @@ window.addEventListener('keydown', (e) => {
   closePortal();
 });
 
-// Click (not drag) on a tagged building opens its portal; click on a bridge,
-// plaza or path teleports the avatar there instead. Picking the nearest mesh in
-// the whole pavilion stops a click that lands on a bridge from tunnelling
-// through and opening the building behind it.
+// Click (not drag) on a tagged building or screen opens its page. Ground,
+// floors and bridges are inert. Picking the nearest mesh in the whole pavilion
+// stops a click that lands on a bridge from tunnelling through and opening the
+// building behind it.
 const worldPickRay = new THREE.Raycaster();
 const worldPickNdc = new THREE.Vector2();
 let portalPointerDown = null;
@@ -3466,21 +3466,6 @@ function requestPortal(key) {
   openPortal(key);
 }
 
-// Click-to-teleport inside the world. Bridges and open ground move the avatar;
-// only a building silhouette opens its page.
-function nearestSpot(x, z) {
-  let best = null;
-  let bestDistance = Infinity;
-  for (const spot of Object.values(TELEPORT_SPOTS)) {
-    const distance = Math.hypot(x - spot.x, z - spot.z);
-    if (distance < bestDistance) {
-      bestDistance = distance;
-      best = spot;
-    }
-  }
-  return bestDistance <= 6.5 ? best : null;
-}
-
 function placeAvatar(x, z) {
   // Drop onto the real surface at the destination.
   let groundY = getGroundHeight(x, z, DECK_Y + 1.0);
@@ -3490,36 +3475,17 @@ function placeAvatar(x, z) {
   isGrounded = true;
 }
 
-function teleportToPoint(x, z) {
-  if (!hasSupportAt(x, z)) return false;
-  playTeleportFlash();
-  placeAvatar(x, z);
-  const spot = nearestSpot(x, z);
-  frameCameraOnCharacter({ look: spot?.look });
-  showTeleportToast(spot?.name);
-  return true;
-}
-
 renderer.domElement.addEventListener('click', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
   if (portalPointerDown) {
     const moved = Math.hypot(event.clientX - portalPointerDown.x, event.clientY - portalPointerDown.y);
     if (moved > 8) return; // orbit drag, not a click
   }
-  // One pick decides: building or screen opens its page, ground/bridge walks.
+  // Only a building or a screen reacts to a click. Ground, floors and bridges
+  // are inert: the click stays in the scene and never moves the avatar.
   const pick = pickWorldAt(event);
-  if (!pick) return;
-  if (pick.kind === 'portal' || pick.kind === 'screen') {
-    requestPortal(pick.portal);
-    return;
-  }
-  const { x, z } = pick.point;
-  if (teleportToPoint(x, z)) return;
-  // Bridge rails and trims sit just outside the walk corridor: snap the landing
-  // point onto the bridge centre line so the click still moves the avatar.
-  const snappedX = Math.abs(x - SPAWN_CENTER_X) <= 1.8 ? SPAWN_CENTER_X : x;
-  const snappedZ = Math.abs(z - SPAWN_CENTER_Z) <= 1.8 ? SPAWN_CENTER_Z : z;
-  if (snappedX !== x || snappedZ !== z) teleportToPoint(snappedX, snappedZ);
+  if (!pick || pick.kind === 'walk') return;
+  requestPortal(pick.portal);
 });
 
 renderer.domElement.addEventListener('pointermove', (event) => {
