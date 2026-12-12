@@ -18,13 +18,20 @@ interface ExplorePageProps {
   onViewProfile?: (profile: ExploreProfileResponse) => void;
   onFindPostings?: (profile: ExploreProfileResponse) => void;
   onCompareProfile?: (profile: ExploreProfileResponse) => void;
-  resumeExplore?: { exploreId: string; token?: string } | null;
+  resumeExplore?: {
+    exploreId: string;
+    token?: string;
+    query?: string;
+    location?: string;
+  } | null;
   onExploreStart?: (info: {
     exploreId: string;
     runToken?: string;
     query: string;
     location: string;
   }) => void;
+  onExploreReset?: () => void;
+  onBusyChange?: (busy: boolean) => void;
   onExploreCampus?: () => void;
 }
 
@@ -132,6 +139,8 @@ export function ExplorePage({
   onCompareProfile,
   resumeExplore,
   onExploreStart,
+  onExploreReset,
+  onBusyChange,
   onExploreCampus,
 }: ExplorePageProps) {
   const [pageState, setPageState] = useState<PageState>("input");
@@ -183,7 +192,8 @@ export function ExplorePage({
     setCustomSpec("");
     setClarifyOptions([]);
     setPageState("input");
-  }, []);
+    onExploreReset?.();
+  }, [onExploreReset]);
 
   const runExploreSearch = useCallback(
     async (specializationOverride?: string) => {
@@ -321,20 +331,60 @@ export function ExplorePage({
     onViewProfile?.(result);
   };
 
-  // Deep link from a message: reopen the finished profile without re-running.
+  // Tell the host a run is in flight so a reload can warn before dropping it.
+  useEffect(() => {
+    onBusyChange?.(busy || pageState === "progress");
+  }, [busy, pageState, onBusyChange]);
+
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+
+  // Reopen the last run instead of resetting the page. A completed run loads its
+  // profile; a running one keeps polling until the backend finishes. This is
+  // memory-only, so a full refresh still starts clean.
   useEffect(() => {
     if (!resumeExplore?.exploreId) return;
     let cancelled = false;
+    const { exploreId, token } = resumeExplore;
+    if (resumeExplore.query) setQuery(resumeExplore.query);
+    if (resumeExplore.location) setLocation(resumeExplore.location);
     setPageState("progress");
-    void loadProfile(resumeExplore.exploreId, resumeExplore.token).catch((reason) => {
-      if (cancelled) return;
-      setError((reason as Error).message);
-      setPageState("error");
-    });
+    setError("");
+
+    const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const tick = async () => {
+      while (!cancelled) {
+        try {
+          const result = await api<ExploreProfileResponse>(`/explore/${exploreId}`, {
+            headers: token ? { "X-Explore-Token": token } : undefined,
+          });
+          if (cancelled) return;
+          if (!result.status || result.status === "completed") {
+            setProfile(result);
+            setActiveTab("D1");
+            setPageState("result");
+            onViewProfile?.(result);
+            return;
+          }
+          if (result.status === "failed" || result.status === "error") {
+            setError("This deep dive did not finish. Start it again.");
+            setPageState("error");
+            return;
+          }
+        } catch (reason) {
+          if (cancelled) return;
+          setError((reason as Error).message);
+          setPageState("error");
+          return;
+        }
+        await wait(3000);
+      }
+    };
+    void tick();
     return () => {
       cancelled = true;
     };
-    // resumeExplore is resolved once when the inbox item is opened.
+    // resumeExplore is set once per run; the query/location fields do not need
+    // to retrigger the poll.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumeExplore?.exploreId, resumeExplore?.token]);
 

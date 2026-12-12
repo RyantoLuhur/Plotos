@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { PlotosMark } from "./PlotosMark";
+import { useRefreshGuard } from "../utils/useRefreshGuard";
 
 interface CapstoneActivityItem {
   label: string;
@@ -78,6 +79,8 @@ export function CapstoneReviewModal({
   const [error, setError] = useState("");
   const [result, setResult] = useState<CapstoneReviewResponse | null>(null);
   const [confirmedResult, setConfirmedResult] = useState<CapstoneConfirmResponse | null>(null);
+
+  useRefreshGuard(busy || confirmBusy);
 
   useEffect(() => {
     if (!open) {

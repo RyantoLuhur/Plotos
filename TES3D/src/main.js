@@ -2294,7 +2294,7 @@ Promise.all([
 
   // Otty's branching dialogue. Static trees, no LLM: teleport choices call the
   // same teleportTo() the teleport panel uses, and the Hub Otty opens the
-  // existing Hub portal card.
+  // building's real page in the same modal as the proximity prompt.
   if (npcDialog) {
     npcDialog.dispose();
     npcDialog = null;
@@ -2320,7 +2320,9 @@ Promise.all([
       if (action?.type === 'teleport' && action.target) {
         teleportTo(action.target);
       } else if (action?.type === 'portal' && action.target) {
-        openPortal(action.target);
+        // Inside the React host this opens the same fantasy modal as walking
+        // up to the building and pressing T. Standalone keeps the portal card.
+        requestPortal(action.target);
       }
     },
   });

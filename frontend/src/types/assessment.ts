@@ -619,6 +619,7 @@ export interface DimensionResult {
 
 export interface ExploreProfileResponse {
   exploreId: string;
+  status?: string;
   role: string;
   location: string;
   mode: "quick";

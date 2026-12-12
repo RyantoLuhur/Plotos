@@ -21,6 +21,7 @@ import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./ap
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
 import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
 import { toWorldItems, useInbox } from "./inbox/useInbox";
+import { useRefreshGuard } from "./utils/useRefreshGuard";
 import {
   computeJobMatch,
   deriveSkillConfidence,
@@ -148,18 +149,11 @@ function resetAssessmentOnReload() {
   }
   if (navType !== "reload") return;
 
-  // A live run can be rehydrated from the API, so keep its session instead of
-  // throwing away 30+ verified postings (and the coaching summary) on refresh.
-  try {
-    if (sessionStorage.getItem("plotos:runId") && sessionStorage.getItem(LIVE_MODE_KEY) === "1") {
-      return;
-    }
-  } catch {
-    // Storage blocked: fall through to the clean-slate behaviour.
-  }
-
   try {
     sessionStorage.removeItem(LIVE_SESSION_KEY);
+    sessionStorage.removeItem("plotos:runId");
+    sessionStorage.removeItem("plotos:selectedJobId");
+    sessionStorage.removeItem("plotos:inbox:v1");
     sessionStorage.removeItem("plotos:lastStep");
     sessionStorage.removeItem("plotos:lastPath");
     localStorage.removeItem("plotos:lastStep");
@@ -169,7 +163,7 @@ function resetAssessmentOnReload() {
   }
 
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
-  if (path === "/confirm" || path === "/jobs" || path === "/gaps") {
+  if (["/confirm", "/jobs", "/gaps", "/roadmap"].includes(path)) {
     window.history.replaceState({}, "", "/upload");
   }
 }
@@ -181,7 +175,14 @@ export function App() {
   const trackInbox = inbox.track;
   const markInboxRead = inbox.markRead;
   const [pendingInboxId, setPendingInboxId] = useState<string | null>(null);
-  const [exploreResume, setExploreResume] = useState<{ exploreId: string; token?: string } | null>(null);
+  const [exploreResume, setExploreResume] = useState<{
+    exploreId: string;
+    token?: string;
+    query?: string;
+    location?: string;
+  } | null>(null);
+  const [exploreBusy, setExploreBusy] = useState(false);
+  const [roadmapBusy, setRoadmapBusy] = useState(false);
   const [savedLiveSession] = useState(readLiveSession);
   const [route, setRoute] = useState(readRouteFromUrl);
   const [liveMode, setLiveMode] = useState(isLiveRoute);
@@ -245,6 +246,16 @@ export function App() {
   );
   const [coaching, setCoaching] = useState<Coaching | null>(
     savedLiveSession.coaching ?? null,
+  );
+
+  useRefreshGuard(
+    searchBusy ||
+      liveBusy ||
+      confirmBusy ||
+      reassessBusy ||
+      exploreBusy ||
+      roadmapBusy ||
+      inboxItems.some((item) => item.status === "running"),
   );
 
   // Sessions created before coaching was persisted (or restored from an older
@@ -413,8 +424,6 @@ export function App() {
     if (portal === "explore") {
       if (pending?.kind === "explore" && pending.status === "ready") {
         setExploreResume({ exploreId: pending.runId, token: pending.token });
-      } else {
-        setExploreResume(null);
       }
       navigateToExplore();
       return;
@@ -443,6 +452,14 @@ export function App() {
     query: string;
     location: string;
   }) => {
+    // Keep the run alive while the visitor walks around the campus. Re-entering
+    // the Explore building resumes this run instead of resetting the page.
+    setExploreResume({
+      exploreId: info.exploreId,
+      token: info.runToken,
+      query: info.query,
+      location: info.location,
+    });
     trackInbox({
       id: `explore:${info.exploreId}`,
       kind: "explore",
@@ -1142,6 +1159,8 @@ export function App() {
           onBackHome={navigateHome}
           resumeExplore={exploreResume}
           onExploreStart={trackExplore}
+          onExploreReset={() => setExploreResume(null)}
+          onBusyChange={setExploreBusy}
           onExploreCampus={navigateToWorld}
           onFindPostings={() => {
             navigateToUpload();
@@ -1171,6 +1190,7 @@ export function App() {
           liveMode={liveMode}
           roadmapRunId={roadmapRunId}
           onRoadmapRun={trackRoadmap}
+          onBusyChange={setRoadmapBusy}
           onExploreCampus={navigateToWorld}
           jobTitleHint={activeJob?.title}
           companyHint={activeJob?.company}

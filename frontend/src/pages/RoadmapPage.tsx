@@ -23,6 +23,7 @@ interface RoadmapPageProps {
   libraryRoadmapId?: string;
   roadmapRunId?: string;
   onRoadmapRun?: (info: { runId: string; jobId: string; skill: string; jobTitle?: string }) => void;
+  onBusyChange?: (busy: boolean) => void;
   onExploreCampus?: () => void;
   jobTitleHint?: string;
   companyHint?: string;
@@ -333,6 +334,7 @@ export function RoadmapPage({
   libraryRoadmapId,
   roadmapRunId,
   onRoadmapRun,
+  onBusyChange,
   onExploreCampus,
   jobTitleHint,
   companyHint,
@@ -633,6 +635,13 @@ export function RoadmapPage({
     },
     [requestDraft, rememberPreferences],
   );
+
+  // Tell the host a roadmap request is in flight so a reload can warn first.
+  useEffect(() => {
+    onBusyChange?.(busy);
+  }, [busy, onBusyChange]);
+
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
 
   useEffect(() => {
     void loadOrGenerate();
