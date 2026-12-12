@@ -2312,6 +2312,9 @@ Promise.all([
       y: characterGroup.position.y,
       z: characterGroup.position.z,
       ry: characterGroup.rotation.y,
+      // Explicit state beats guessing from position deltas: the remote avatar
+      // then plays the same walk/run/jump cycle as the local one.
+      motion: getCharacterMotion(),
     }),
     getLocalName: () => localPlayerName(),
     // Same character model as the local avatar; multiplayer clones it.

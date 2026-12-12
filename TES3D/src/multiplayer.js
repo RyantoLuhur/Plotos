@@ -162,14 +162,38 @@ function poseBone(rig, name, pitch = 0, yaw = 0, roll = 0, damp = 16, dt = 1 / 6
   bone.quaternion.slerp(rig.target, 1 - Math.exp(-damp * dt));
 }
 
-// A compact version of main.js's procedural pose: just enough legs, arms and
-// spine motion that a remote visitor reads as alive instead of a statue.
-function animateRig(rig, dt, moving) {
-  if (moving) rig.phase += dt * 7.4;
+function poseHands(rig, side, curl, spread, dt, damp) {
+  const sign = side === 'L' ? -1 : 1;
+  const chain = [
+    ['index_finger', 0.0],
+    ['middle_finger', 0.02],
+    ['ring_finger', 0.04],
+    ['pinky', 0.07],
+  ];
+  chain.forEach(([base, spreadOffset], i) => {
+    poseBone(rig, base + side, 0, sign * curl, sign * (spread * (i - 1.5) + spreadOffset), damp, dt);
+    poseBone(rig, base + side + '001', 0, sign * curl * 1.05, 0, damp, dt);
+    poseBone(rig, base + side + '002', 0, sign * curl * 0.9, 0, damp, dt);
+  });
+  poseBone(rig, 'thumb' + side, 0, sign * curl * 0.35, sign * -0.10, damp, dt);
+  poseBone(rig, 'thumb' + side + '001', 0, sign * curl * 0.5, 0, damp, dt);
+  poseBone(rig, 'thumb' + side + '002', 0, sign * curl * 0.45, 0, damp, dt);
+}
+
+// Full parity with main.js's procedural pose (walk, run, jump, idle, cloak and
+// hands), driven by the motion state the owner sends with each pose. Guessing
+// "walking" from position deltas made remote visitors slide instead of stride.
+function animateRig(rig, dt, motion) {
+  const moving = motion === 'walk' || motion === 'run';
+  const running = motion === 'run';
+  const jumping = motion === 'jump';
+
+  if (moving) rig.phase += dt * (running ? 11.5 : 7.4);
   rig.idle += dt;
 
   const swing = Math.sin(rig.phase);
   const cosP = Math.cos(rig.phase);
+  const idle = rig.idle;
   let legLP = 0;
   let legRP = 0;
   let kneeL = 0.03;
@@ -185,54 +209,97 @@ function animateRig(rig, dt, moving) {
   let spineR = 0;
   let headP = -0.02;
   let headY = 0;
+  let cloakP = 0.05;
+  let cloakR = 0;
   let bob = 0;
+  let fingerCurl = 0.3;
+  let fingerSpread = 0.02;
 
   if (moving) {
-    legLP = -swing * 0.55;
-    legRP = swing * 0.55;
-    kneeL = 0.06 + 0.68 * Math.max(0, cosP);
-    kneeR = 0.06 + 0.68 * Math.max(0, -cosP);
-    armLP = swing * 0.44;
-    armRP = -swing * 0.44;
+    const legA = running ? 0.88 : 0.55;
+    const armA = running ? 0.8 : 0.44;
+    const kneeBase = running ? 0.16 : 0.06;
+    const kneeAmp = running ? 1.05 : 0.68;
+
+    legLP = -swing * legA;
+    legRP = swing * legA;
+    kneeL = kneeBase + kneeAmp * Math.max(0, cosP);
+    kneeR = kneeBase + kneeAmp * Math.max(0, -cosP);
+
+    armLP = swing * armA;
+    armRP = -swing * armA;
     armLR = -0.20;
     armRR = 0.20;
-    elbowL = -(0.26 + 0.30 * Math.max(0, -swing));
-    elbowR = -(0.26 + 0.30 * Math.max(0, swing));
-    spineP = 0.06;
-    spineY = -swing * 0.05;
-    spineR = swing * 0.03;
-    headP = -0.03;
-    bob = Math.abs(swing) * 0.015;
+    elbowL = -(0.26 + (running ? 0.60 : 0.30) * Math.max(0, -swing));
+    elbowR = -(0.26 + (running ? 0.60 : 0.30) * Math.max(0, swing));
+    fingerCurl = running ? 0.72 : 0.42;
+
+    spineP = running ? 0.22 : 0.06;
+    spineY = -swing * (running ? 0.11 : 0.05);
+    spineR = swing * (running ? 0.06 : 0.03);
+    headP = running ? -0.12 : -0.03;
+    headY = swing * 0.05;
+    cloakP = running ? 0.40 : 0.18 + Math.max(0, swing) * 0.10;
+    cloakR = Math.sin(rig.phase * 0.5) * 0.05;
+    bob = Math.abs(swing) * (running ? 0.030 : 0.015);
+  } else if (jumping) {
+    legLP = -0.45;
+    legRP = 0.18;
+    kneeL = 1.0;
+    kneeR = 0.62;
+    armLP = -0.55;
+    armRP = -0.55;
+    armLR = -0.38;
+    armRR = 0.38;
+    elbowL = -0.55;
+    elbowR = -0.55;
+    spineP = 0.10;
+    headP = -0.06;
+    cloakP = 0.60;
+    fingerCurl = 0.78;
   } else {
-    const breathe = Math.sin(rig.idle * 1.6);
+    const breathe = Math.sin(idle * 1.6);
     spineP = 0.02 + breathe * 0.014;
-    spineY = Math.sin(rig.idle * 0.42) * 0.035;
-    spineR = Math.sin(rig.idle * 0.55) * 0.02;
-    headP = -0.02 + Math.sin(rig.idle * 1.15) * 0.012;
-    headY = Math.sin(rig.idle * 0.38) * 0.16;
-    armLP = Math.sin(rig.idle * 1.05) * 0.03;
-    armRP = Math.sin(rig.idle * 1.05 + 0.9) * 0.03;
-    elbowL = -0.24 + Math.sin(rig.idle * 1.05) * 0.03;
-    elbowR = -0.24 + Math.sin(rig.idle * 1.05 + 0.7) * 0.035;
+    spineY = Math.sin(idle * 0.42) * 0.035;
+    spineR = Math.sin(idle * 0.55) * 0.02;
+    headP = -0.02 + Math.sin(idle * 1.15) * 0.012;
+    headY = Math.sin(idle * 0.38) * 0.16;
+    armLP = Math.sin(idle * 1.05) * 0.03;
+    armRP = Math.sin(idle * 1.05 + 0.9) * 0.03;
+    elbowL = -0.24 + Math.sin(idle * 1.05) * 0.03;
+    elbowR = -0.24 + Math.sin(idle * 1.05 + 0.7) * 0.035;
+    cloakP = 0.05 + breathe * 0.02;
+    cloakR = Math.sin(idle * 0.5) * 0.03;
     bob = breathe * 0.002;
+    fingerCurl = 0.26 + Math.sin(idle * 1.05) * 0.025;
   }
 
   const damp = moving ? 20 : 12;
   poseBone(rig, 'spine', spineP, spineY, spineR, 12, dt);
   poseBone(rig, 'spine001', spineP * 0.55, spineY * 0.55, spineR * 0.6, 12, dt);
+  poseBone(rig, 'spine002', spineP * 0.35, spineY * 0.4, -spineR * 0.35, 12, dt);
   poseBone(rig, 'head', headP, headY, 0, 9, dt);
+
   poseBone(rig, 'legL', legLP, 0, 0, damp, dt);
   poseBone(rig, 'legR', legRP, 0, 0, damp, dt);
   poseBone(rig, 'legL001', kneeL, 0, 0, damp, dt);
   poseBone(rig, 'legR001', kneeR, 0, 0, damp, dt);
   poseBone(rig, 'ankleL', -(legLP + kneeL) * 0.55, 0, 0, damp, dt);
   poseBone(rig, 'ankleR', -(legRP + kneeR) * 0.55, 0, 0, damp, dt);
+
   poseBone(rig, 'armL', armLP, 0, armLR, damp, dt);
   poseBone(rig, 'armR', armRP, 0, armRR, damp, dt);
   poseBone(rig, 'armL001', elbowL, 0, 0, damp, dt);
   poseBone(rig, 'armR001', elbowR, 0, 0, damp, dt);
   poseBone(rig, 'wristL', 0, 0, -0.06, damp, dt);
   poseBone(rig, 'wristR', 0, 0, 0.06, damp, dt);
+  poseHands(rig, 'L', fingerCurl, fingerSpread, dt, damp);
+  poseHands(rig, 'R', fingerCurl, fingerSpread, dt, damp);
+
+  poseBone(rig, 'cloak', cloakP, 0, cloakR, 8, dt);
+  poseBone(rig, 'cloakL', cloakP * 0.55, 0, cloakR * 1.8 - 0.02, 8, dt);
+  poseBone(rig, 'cloakR', cloakP * 0.55, 0, cloakR * 1.8 + 0.02, 8, dt);
+
   return bob;
 }
 
@@ -350,6 +417,7 @@ export function createMultiplayer({
       rig: null,
       baseY: 0,
       hasPose,
+      motion: peer.motion || 'idle',
       tx: startX,
       ty: startY,
       tz: startZ,
@@ -416,6 +484,11 @@ export function createMultiplayer({
         peer.ty = py;
         peer.tz = pz;
         peer.try_ = Number(msg.ry) || 0;
+        if (msg.motion === 'walk' || msg.motion === 'run' || msg.motion === 'jump') {
+          peer.motion = msg.motion;
+        } else {
+          peer.motion = 'idle';
+        }
         break;
       }
       case 'chat':
@@ -501,12 +574,20 @@ export function createMultiplayer({
         prevPose = p;
 
         const jumped = Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > JUMP_SNAP;
-        const active = frameMove > MOVE_EPSILON || frameTurn > TURN_EPSILON;
+        const walking = p.motion === 'walk' || p.motion === 'run';
+        const active = walking || frameMove > MOVE_EPSILON || frameTurn > TURN_EPSILON;
         const interval = active ? SEND_INTERVAL : IDLE_SEND_INTERVAL;
         if (jumped || now - lastSent >= interval) {
           lastPose = p;
           lastSent = now;
-          send({ t: 'pose', x: p.x, y: p.y, z: p.z, ry: p.ry });
+          send({
+            t: 'pose',
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            ry: p.ry,
+            motion: p.motion || 'idle',
+          });
         }
       }
     }
@@ -528,7 +609,9 @@ export function createMultiplayer({
       if (!peer.avatar) attachAvatar(peer);
 
       if (peer.avatar && peer.rig) {
-        const bob = animateRig(peer.rig, dt, now < peer.movingUntil);
+        const motion =
+          peer.motion || (now < peer.movingUntil ? 'walk' : 'idle');
+        const bob = animateRig(peer.rig, dt, motion);
         peer.avatar.position.y = peer.baseY + bob;
       }
 

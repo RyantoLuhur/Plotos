@@ -37,6 +37,7 @@ _MAX_PLAYERS = 32
 _POSE_LIMIT = 500.0
 _SEND_TIMEOUT = 2.0
 _MAX_MESSAGE = 2400
+_MOTIONS = {"idle", "walk", "run", "jump"}
 
 
 class RateLimiter:
@@ -84,20 +85,30 @@ class WorldRoom:
                 "y": None,
                 "z": None,
                 "ry": None,
+                "motion": "idle",
             }
         return {"id": pid, "peers": peers}
 
     @staticmethod
     def _public(player: dict[str, Any]) -> dict[str, Any]:
-        return {k: player[k] for k in ("id", "name", "color", "x", "y", "z", "ry")}
+        return {
+            k: player[k]
+            for k in ("id", "name", "color", "x", "y", "z", "ry", "motion")
+        }
 
     async def update_pose(
-        self, pid: str, x: float, y: float, z: float, ry: float
+        self,
+        pid: str,
+        x: float,
+        y: float,
+        z: float,
+        ry: float,
+        motion: str = "idle",
     ) -> None:
         async with self._lock:
             player = self.players.get(pid)
             if player is not None:
-                player.update(x=x, y=y, z=z, ry=ry)
+                player.update(x=x, y=y, z=z, ry=ry, motion=motion)
 
     async def leave(self, pid: str) -> None:
         async with self._lock:
@@ -227,6 +238,7 @@ async def world_socket(ws: WebSocket) -> None:
                 "y": None,
                 "z": None,
                 "ry": None,
+                "motion": "idle",
             },
         },
         exclude=pid,
@@ -260,10 +272,21 @@ async def world_socket(ws: WebSocket) -> None:
                     continue
                 if not all(math.isfinite(v) for v in (x, y, z, ry)):
                     continue
+                motion = msg.get("motion")
+                if motion not in _MOTIONS:
+                    motion = "idle"
                 x, y, z = _clamp(x), _clamp(y, 200.0), _clamp(z)
-                await ROOM.update_pose(pid, x, y, z, ry)
+                await ROOM.update_pose(pid, x, y, z, ry, motion)
                 await broadcast(
-                    {"t": "pose", "id": pid, "x": x, "y": y, "z": z, "ry": ry},
+                    {
+                        "t": "pose",
+                        "id": pid,
+                        "x": x,
+                        "y": y,
+                        "z": z,
+                        "ry": ry,
+                        "motion": motion,
+                    },
                     exclude=pid,
                 )
             elif kind == "chat":

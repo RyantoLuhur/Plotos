@@ -30,13 +30,16 @@ def test_pose_and_chat_fan_out_and_leave(client):
             assert [p["name"] for p in welcome_b["peers"]] == ["Alice"]
             # No pose yet, so no position to pop in at the pavilion centre.
             assert welcome_b["peers"][0]["x"] is None
+            assert welcome_b["peers"][0]["motion"] == "idle"
 
             join = alice.receive_json()
             assert join["t"] == "join"
             assert join["peer"]["name"] == "Bob"
             assert join["peer"]["color"] == "#ff0000"
 
-            bob.send_json({"t": "pose", "x": 1.5, "y": 0, "z": -2, "ry": 1.2})
+            bob.send_json(
+                {"t": "pose", "x": 1.5, "y": 0, "z": -2, "ry": 1.2, "motion": "walk"}
+            )
             pose = alice.receive_json()
             assert pose == {
                 "t": "pose",
@@ -45,6 +48,7 @@ def test_pose_and_chat_fan_out_and_leave(client):
                 "y": 0.0,
                 "z": -2.0,
                 "ry": 1.2,
+                "motion": "walk",
             }
 
             # Alice does not receive her own pose echo, but Bob does.
