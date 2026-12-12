@@ -29,10 +29,13 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 ## Highlights
 
 - **Find Job (5 steps)** — CV upload (+ optional curriculum) → confirm profile → live ranked jobs + market snapshot → skill gaps → on-demand skill roadmap + capstone review.
+- **Career Coach & evidence** — a coach card on `/jobs` and `/gaps` summarizes priorities from the stored run, and every job requirement shows whether it is matched, unconfirmed/needs proof, or missing. The same proof state is used by the job card, gap page, and “Why this match” drawer.
+- **Career agent API** — `POST /api/agent/ask` answers questions about an existing run (job, gaps, roadmap) from stored data only; deterministic replies first, LLM phrasing validated against the same allowlist. The in-product conversational console is deferred.
 - **Explore (F14)** — enter any occupation and location, then get a sourced D1–D6 career profile including challenges and trade-offs.
 - **Workspace (`/account`)** — saved jobs and statuses, saved roadmaps, progress/proofs, capstone reviews, and history.
 - **3D World (`/world`)** — a Three.js floating campus with avatar exploration, portals into the product, game-style fullscreen, in-world teleport, and a celestial dream sky. Its **Share Wall** is a social layer where students post a compact career profile and find peers with similar goals.
 - **Multi-agent backend** — LangGraph workflow with Profile Analyst, Market Intelligence, Career Coach, and Evidence Validator; all scoring and math stay deterministic in Python.
+- **Efficient repeat searches** — the search key is LLM-normalized (`role + location + mode + schema`), cached for 30 days and shared across users. Postings are public; matches, gaps, and coaching are always recomputed per profile. An identical search within 30 minutes returns the completed run instead of rerunning the pipeline.
 - **Refresh-safe Hub** — in-app navigation resumes assessment progress; a browser refresh starts the Hub assessment clean instead of resurrecting a stale step.
 
 ---
@@ -59,7 +62,7 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 - **3D World:** Three.js 0.170, custom GLSL sky, GLB assets, adaptive quality.
 - **Backend:** FastAPI, Pydantic v2, SQLAlchemy 2, LangGraph, `pypdf`.
 - **LLM:** DeepSeek (`deepseek-flash`) by default; `none` keeps everything deterministic/offline.
-- **Search:** SerpApi Deep Search with Tavily fallback; cached and budget-guarded.
+- **Search:** SerpApi Deep Search with Tavily fallback; LLM-normalized cross-user cache, 24-hour bundle cache, 30-minute run reuse, and budget guards.
 - **Data:** SQLite (WAL) by default, PostgreSQL-ready.
 
 ---
@@ -204,6 +207,7 @@ The **Share Wall** is the world's social surface: a career-profile board for nam
 | `PLOTOS_YOUTUBE_API_KEY` | Optional learning-link search |
 | `PLOTOS_GOOGLE_CSE_API_KEY` / `PLOTOS_GOOGLE_CSE_ID` | Optional Google CSE links |
 | `PLOTOS_ALLOW_DEMO_FIXTURE` | Keep `false`; fixture is demo-only |
+| `PLOTOS_RUN_REUSE_TTL_MINUTES` | Window for returning a completed run on an identical search with an unchanged profile (default `30`; `0` disables run reuse) |
 
 See `backend/.env.example` for the full list, budgets, caches, and rate limits.
 
@@ -244,6 +248,16 @@ More detail in `DEPLOYMENT.md`.
 
 ---
 
+## Search caching & repeat runs
+
+- **Normalized key:** `sha256(canonical_role | canonical_location | search_mode | schema_version)`. The role and location are normalized by the LLM, cached in `SerpApiCache` (`search_norm`, 30 days), with a deterministic fallback when the LLM is unavailable.
+- **Shared postings, personal results:** the key contains no user data. Two users searching the same role/location reuse the same public postings, but matching, gaps, curriculum coverage, and coaching are recomputed from each profile.
+- **Run reuse:** an identical search with an unchanged profile fingerprint (skills, courses, projects, education, study year) returns the recent completed run within 30 minutes. Reassess never reuses.
+- **Cost behaviour:** the first search for a new query runs SerpApi + the full pipeline. Later searches reuse the 24-hour SerpApi bundle (0 credits) and, within the reuse window, skip the pipeline entirely.
+- **Honest limits:** after the reuse window the pipeline still runs (matches are personal); Render free-tier cold starts and an ephemeral database can still dominate latency.
+
+---
+
 ## Performance & quality
 
 - Target: **60 FPS** high-end, **≥30 FPS** mid, **≥24 FPS** low.
@@ -266,6 +280,7 @@ More detail in `DEPLOYMENT.md`.
 ## Documentation
 
 - `PRD.md` — product requirements, current implementation baseline, and feature status
+- `Plotos_Proposal_XMUM_2026.tex` — competition proposal and technical report (source; not compiled here)
 - `DEPLOYMENT.md` — deployment checklist and environment setup
 - `DESIGN.md` — visual and UX direction
 - `TES3D/README.md` — 3D world source notes
@@ -274,6 +289,6 @@ More detail in `DEPLOYMENT.md`.
 
 ## Status
 
-Current baseline: **v7.4** (11 Dec 2026). Feature freeze for the competition submission is in effect; only critical fixes after this point. Real-time multiplayer presence is planned as the next 3D World milestone and is not part of the current build.
+Current baseline: **v7.5** (12 Dec 2026). Backend suite: **174 tests passing** across 19 files. The in-product Career Coach card, requirement evidence states, normalized cross-user search cache, and repeat-run reuse are live; the conversational Otty console is still deferred. Feature freeze for the competition submission is in effect; only critical fixes after this point. Real-time multiplayer presence is planned as the next 3D World milestone and is not part of the current build.
 
 Built with care for XMUM AI Agent Innovation Competition 2026.

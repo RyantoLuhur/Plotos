@@ -1,10 +1,10 @@
 # Plotos - Product Requirements Document
 
-**Version:** 7.4 (3D World virtual social campus + Share Wall, celestial sky, immersive fullscreen, in-world teleport, Hub session integrity; verified 11 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
+**Version:** 7.5 (Career Coach card, requirement evidence states, career agent API, LLM-normalized cross-user search cache + repeat-run reuse; verified 12 Dec 2026) | **Competition:** XMUM AI Agent Innovation Competition 2026 | **Submission deadline:** 16 Dec 2026 | **Final:** 20 Dec 2026
 
-> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, deployment files, and the Three.js campus on **11 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.3** ships Explore Dimension 6 (**D6: Challenges & Trade-offs / "The reality behind the role"**) with a 3-layer freshness-aware cache (L1 7d search, L2 7d per-URL extract, L3 7d/6h versioned payload cache), strict Python evidence/numeric/Tier-4 validation, isolated error handling so D1–D5 never break, and `<ExploreD6Section />` UI. **v7.4** ships the explorable 3D campus at `/world` with a celestial dream sky, game-style fullscreen, floating teleport control, portal-to-product navigation, and refresh-safe Hub assessment state.
+> This revision describes the **actual current repository**, not an older target design. It was checked against the React/Vite frontend, FastAPI routes, LangGraph nodes, search services, SQLAlchemy models, tests, deployment files, and the Three.js campus on **12 Dec 2026**. Features that were removed (notably the user-facing **Check Curriculum** mode) are no longer presented as current product scope. **v7.3** ships Explore Dimension 6 (**D6: Challenges & Trade-offs / "The reality behind the role"**) with a 3-layer freshness-aware cache (L1 7d search, L2 7d per-URL extract, L3 7d/6h versioned payload cache), strict Python evidence/numeric/Tier-4 validation, isolated error handling so D1–D5 never break, and `<ExploreD6Section />` UI. **v7.4** ships the explorable 3D campus at `/world` with a celestial dream sky, game-style fullscreen, floating teleport control, portal-to-product navigation, and refresh-safe Hub assessment state. **v7.5** ships the in-product Career Coach card, per-requirement evidence states (`matched`, `unconfirmed`, `missing`), the backend `POST /api/agent/ask` career agent, and an LLM-normalized cross-user search cache with repeat-run reuse.
 
-### v7.3 implementation baseline (7 Dec 2026)
+### v7.5 implementation baseline (12 Dec 2026)
 
 The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and a **FastAPI + SQLAlchemy 2 + LangGraph** backend. The live flow is a single **5-step Find Job assessment** with an optional curriculum upload. There is no longer a separate 3-step Check Curriculum intake.
 
@@ -14,9 +14,10 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | Routes | `/` landing, `/explore` (live or `?demo=true`), `/upload` / `/live` intake, `/confirm`, `/jobs`, `/gaps`, `/roadmap`, `/account`, `/world`, `/sharewall`. Vite emits static HTML fallbacks for all deep-link routes. |
 | 3D World (TES3D) | `TES3D/index.html` + `src/main.js` build a floating archipelago (spawn plaza, workspace/academy, explore pavilion, sky spa, Plotos Hub, share wall) connected by cloud bridges. Avatar movement: top/orbit/first-person WASD, sprint and jump. Buildings and holo-screens open with `T`; teleport lists 10 destinations; the octopus NPC (`P`) runs static branching dialogue. The Share Wall is the in-world social layer: students publish a compact career profile (headline, university, major, skills, portfolio/LinkedIn, achievement) and browse peers. Real-time multiplayer presence is planned, not shipped. `npm run sync:world` copies the world into `frontend/public/campus` and runs automatically before dev/build. |
 | World sky & performance | One custom GLSL sky dome renders the base gradient, nebula/cyan folds, two faint galaxies, three star layers, constellation lines, aurora ribbons, a full moon with halo, layered drifting clouds, and rare shooting stars/comets. Quality tiers (`low`/`medium`/`high`) are detected from device cores/memory/pointer and further downgrade automatically when measured FPS drops below 42. DPR is capped per tier (1.25/1.6/2.0); low quality freezes aurora and skips extra star layers. |
-| Backend | FastAPI + Pydantic v2 + SQLAlchemy 2. Route modules: accounts/auth, health, explore, uploads, users, runs, jobs, roadmaps. Auth middleware resolves Bearer tokens, owns-user/run/job/roadmap checks, and `X-Explore-Token` capability checks. Auth is **enabled by default** (`requires_auth` is true unless `PLOTOS_AUTH_ENABLED=false`). |
+| Backend | FastAPI + Pydantic v2 + SQLAlchemy 2. Route modules: accounts/auth, health, explore, uploads, users, runs, jobs, roadmaps, agent. Auth middleware resolves Bearer tokens, owns-user/run/job/roadmap checks, and `X-Explore-Token` capability checks. Auth is **enabled by default** (`requires_auth` is true unless `PLOTOS_AUTH_ENABLED=false`). |
 | LLM | Production/Render config uses **DeepSeek** (`deepseek-flash`, base URL `https://api.deepseek.com`, thinking disabled, native JSON mode). Repository default `llm_provider=none` keeps offline tests deterministic. Extraction model is also `deepseek-flash`. PDF text is parsed locally with `pypdf`; no raw PDF is stored by upload routes. |
-| Search | **SerpApi Deep Search** is the primary live-job path when `PLOTOS_SERPAPI_API_KEY` is configured. Supported engines: **Google Jobs**, **Glassdoor Jobs**, **Indeed Jobs** (United States only), and **Upwork Jobs** (freelance mode). LLM query planning resolves `gl`, up to two title variants, and up to two location expansions. Deep Search has a DB cache, credit ledger, monthly budget tiers, stale-cache fallback, and a per-engine circuit breaker. If SerpApi is unavailable, the backend falls back to **Tavily live search**, then a stale SerpApi cache/saved run, then an explicit empty/unavailable state. The static 19-row fixture is only used when `PLOTOS_ALLOW_DEMO_FIXTURE=true`. |
+| Search | **SerpApi Deep Search** is the primary live-job path when `PLOTOS_SERPAPI_API_KEY` is configured. Supported engines: **Google Jobs**, **Glassdoor Jobs**, **Indeed Jobs** (United States only), and **Upwork Jobs** (freelance mode). LLM query planning resolves `gl`, up to two title variants, and up to two location expansions. Deep Search has a 24-hour DB bundle cache, credit ledger, monthly budget tiers, stale-cache fallback, and a per-engine circuit breaker. **v7.5** adds a normalized search identity (`sha256(canonical_role \| canonical_location \| search_mode \| schema_version)`) whose LLM role/location normalization is cached 30 days in `SerpApiCache.search_norm`; the deterministic fallback runs when the LLM is unavailable. Public postings are shared across users, while matches, gaps, coverage, and coaching are recomputed per profile. An identical search with an unchanged profile fingerprint returns the recent completed run within 30 minutes (`PLOTOS_RUN_REUSE_TTL_MINUTES`, default `30`); `reassess` never reuses. If SerpApi is unavailable, the backend falls back to **Tavily live search**, then a stale SerpApi cache/saved run, then an explicit empty/unavailable state. The static 19-row fixture is only used when `PLOTOS_ALLOW_DEMO_FIXTURE=true`. |
+| Career Coach & agent | Deterministic coaching is derived from the stored run and shown in `<CareerCoachCard />` on `/jobs` and `/gaps`. Each job requirement carries an evidence status (`matched`, `unconfirmed`, `missing`) with course/evidence text, shared by the job card, the gap page, and the “Why this match” drawer. `POST /api/agent/ask` answers questions about an existing run (job, gaps, roadmap) from stored data only: a deterministic reply is the default, and LLM phrasing is validated against the same allowlist. The in-product conversational Otty console remains deferred. |
 | Posting verification | SerpApi API postings are stored as `Verified active` and contribute requirements from description/highlights/platform skill tags (up to 15 requirements). Tavily results are opened individually; search/category pages, inaccessible pages, and unverifiable snippets are excluded. |
 | Assessment | Fixed LangGraph graph: `plan -> profile -> market -> curriculum -> validator -> coach -> finalize`, with one conditional retry to `market` or `curriculum`. Python computes match scores, demand, coverage, priority, ranking, and hour totals. Target role and location are entered in Step 3. Roadmaps are generated strictly on demand for one selected job + one skill. |
 | Curriculum | Optional in Find Job mode. When supplied, courses are extracted to title + year (plus optional description/outcomes/source page), confirmed in Step 2, and mapped to job requirements. The old **Check Curriculum** UI/intake is removed. `assessment.ranked_jobs()` still has an internal curriculum-only scoring fallback (user has courses but no confirmed skills) for API-level compatibility, but it is not an exposed 3-step product path. |
@@ -28,11 +29,11 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | Explore (F14) | Quick mode only: free-text occupation + location -> optional one clarification round (up to 8 options + custom specialization input) -> sourced `D1-D6` profile over SSE (`explore_max_concurrency` default `3`, Render sets `5`). `D3` recomputes live skill demand from up to 20 postings with generic-term filtering. `D6` (**Challenges & Trade-offs**) adds workplace challenges, career trade-offs, risks & responsibilities, and non-deterministic career-fit insights backed by a 3-layer cache (7d search, 7d per-URL extract, 7d/6h versioned D6 payload cache) and isolated error handling. Offline demo: `/explore?demo=true` (IP Lawyer, Beijing). No `/deepen` endpoint exists. |
 | Data & concurrency | SQLite default with WAL + 30 s busy timeout + `PRAGMA foreign_keys=ON`, or PostgreSQL via `PLOTOS_DATABASE_URL`. Pure Python stdlib handles demand/math (`pandas` removed). Alembic has four linear migrations plus additive `init_db()` compatibility. New tables include `accounts`, `serpapi_cache`, `serpapi_credit_ledger`, and `requirement_extraction_cache`. SQLite cost counters persist atomically to `runtime_data_dir/cost_counters.json`; Explore uses atomic L1/L2/L3 JSON file caches under `runtime_data_dir/explore/`; PostgreSQL uses `agent_memory`. |
 | Runtime | In-process SSE `RunRegistry`, `InMemorySaver` LangGraph checkpoints, in-process rate limiter, and process-local cost counters. Single instance / single worker until a shared broker is added. `max_concurrent_runs=2`; run events retry transient SQLite locks non-fatally. |
-| Automated tests | Latest local run: **146 collected, 131 passed, 15 failed** across 17 test files (`tests/test_explore.py`: 6/6 passed covering V1–V4, D3 demand, D6 validation, 3-layer caching, and D6 failure isolation). Remaining 15 failures are legacy assertions around the removed template-fallback roadmap (`RoadmapScopeError` when `llm_provider=none`), pre-Deep-Search provider labels, validator routing, and older fixture behaviour. Frontend `npm run build` (`tsc -b && vite build`) passes cleanly (58 modules, 0 errors). Playwright specs exist for job search and Explore. |
+| Automated tests | Latest local run: **174 passed, 0 failed** across **19 test files** (12 Dec 2026). `test_search_cache.py` adds 7 tests covering normalization, cross-user cache reuse, profile fingerprinting, and endpoint-level repeat-run reuse. `test_agent_chat.py` covers the deterministic agent path and allowlist validation. Frontend `npm run build` (`tsc -b && vite build`) passes cleanly (64 modules). Playwright specs exist for job search and Explore. |
 | Hosting | Frontend: **Vercel** (`vercel.json`, Vite build plus SPA route HTML fallback). Backend: **Render** web service (`render.yaml`). `render.yaml` configures LLM, Tavily, and `PLOTOS_SERPAPI_API_KEY` env vars (`sync: false` for secrets). Set `VITE_API_URL` and `PLOTOS_CORS_ORIGINS` for split deployment. |
 | Security & ops | Passwords are PBKDF2-hashed; Bearer/capability tokens are stored hashed in DB and returned once. Upload routes enforce `%PDF-` magic-byte validation and 5 MB size cap in memory. Rate limits (with trusted-proxy IP handling) protect public uploads, registration/login, Explore, and capstone routes. Budget cap is `RM150` (`usdToRm=4.7`) with `/api/cost`; SerpApi also has a separate 250-credit monthly guard. |
 
-## 1. What Changed in v5.0 - v7.3
+## 1. What Changed in v5.0 - v7.5
 
 | Version | Key changes |
 | --- | --- |
@@ -49,16 +50,19 @@ The repo is a **React 19 + TypeScript + Vite 6 + Tailwind CSS v4** frontend and 
 | **v7.2** | Added `<TabLoadingSkeleton />` processing locks across all interactive tabs (`IntakePage`, `ConfirmPage`, `RankedJobsPage`, `GapsPage`, `RoadmapPage`, `ExplorePage`). Expanded Explore clarification to up to 8 specialization options + custom role input. Hardened backend: fixed `rate_limit.py` proxy bypass, enforced `%PDF-` magic-byte & size validation in `uploads.py`, guarded `seed-demo` in production, eliminated `/library` N+1 queries, enabled SQLite `PRAGMA foreign_keys=ON`, removed `pandas` dependency and 7 dead frontend files, fixed SSE `4xx` retry loop in `client.ts`, and added `test_explore.py`. |
 | **v7.3** | Shipped **Explore Dimension 6 (D6: Challenges & Trade-offs / "The reality behind the role")** natively inside `/explore` (`D1–D6`, `coverage.total = 6`) via `explore_d6.py`, `ExploreD6Section.tsx`, and `explore_graph.py`. Added 3-category cards (`Workplace Challenges`, `Career Trade-offs`, `Risks & Responsibilities`) + balanced non-deterministic `Career Fit Insights` (`May Thrive` / `May Find Challenging`), evidence statuses (`SUPPORTED`, `LIMITED_EVIDENCE`, `CONFLICTING_EVIDENCE`, `INSUFFICIENT_EVIDENCE`), strict URL/V1–V4/banned-diagnostic validation, and a 3-layer cache (7d search, 7d per-URL extract, 7d/6h versioned D6 payload cache). |
 | **v7.4** | Shipped the **3D World** at `/world`: Three.js floating campus embedded in an iframe, portal navigation into `/account`, `/explore`, `/sharewall`, and the Hub assessment. Added a **celestial dream sky** (full moon, nebula, galaxies, three star layers, faint constellations, slow aurora, layered clouds, rare shooting stars/comets) with low/medium/high adaptive quality. Added **game-style fullscreen** that hides the navbar and keeps a floating teleport control available. Hardened **Hub session integrity**: in-app step navigation still resumes, but a browser refresh clears the live assessment and sends `/confirm`, `/jobs`, `/gaps` back to `/upload`. |
+| **v7.5** | Shipped the in-product **Career Coach card** and unified **requirement evidence states** (`matched`, `unconfirmed`, `missing`) across the job card, gap page, and “Why this match” drawer. Added the backend **`POST /api/agent/ask`** career agent: deterministic answers from stored run data first, optional LLM phrasing validated against the same allowlist, no mutation. Added **LLM-normalized, cross-user search identity** with a 30-day `search_norm` cache, deterministic fallback, and per-profile recomputation. Added **repeat-run reuse** for an identical search key and unchanged profile fingerprint within 30 minutes; `reassess` never reuses. Backend suite grew to **174 tests / 19 files**. |
 
 ## 2. Product Summary
 
 Plotos is a universal multi-agent career & curriculum intelligence platform for university students, fresh graduates, and educators across **all majors and geographies**. It is role-agnostic and supports internships, entry-level roles, and freelance work worldwide or remote.
 
 Current product paths:
-1. **Find Job (5-step):** Upload CV (+ optional curriculum) -> confirm profile/courses -> live ranked postings + market snapshot -> skill gaps -> on-demand per-skill roadmap and capstone review.
-2. **Explore (F14):** Enter any occupation + location -> sourced 5-dimension career profile -> bridge to job search or profile assessment.
+1. **Find Job (5-step):** Upload CV (+ optional curriculum) -> confirm profile/courses -> live ranked postings + market snapshot -> skill gaps -> on-demand per-skill roadmap and capstone review. A **Career Coach** card summarizes the run, and each requirement shows its evidence state.
+2. **Explore (F14):** Enter any occupation + location -> sourced 6-dimension career profile -> bridge to job search or profile assessment.
 3. **My workspace (`/account`):** Save jobs, track application status, keep roadmaps, log progress and evidence, run capstone reviews, and resume history.
 4. **3D World (`/world`):** Explore the floating Plotos campus as an avatar, meet peers through the Share Wall social board, then enter Workspace, Explore, or the Plotos Hub assessment through in-world portals. Supports game-style fullscreen, in-world teleport, and a celestial dream sky. Real-time multiplayer presence is the next milestone.
+
+The **career agent API** (`POST /api/agent/ask`) is backend-only in v7.5; the in-product conversational console is deferred.
 
 **Tagline:** Understand the market. Identify your gaps. Build your future.
 **Theme fit:** Education, Teaching & Research Support; Information Management & Retrieval.
@@ -94,7 +98,7 @@ Students preparing for internships/first jobs face five problems:
 ### 6.1 Core flow (must work end-to-end)
 
 - **Find Job (5-step):** Intake (CV required; curriculum optional; study status/year) -> Confirm profile/courses -> Ranked Jobs + Market Snapshot -> Skill Gaps -> On-demand per-skill Roadmap + progress/capstone.
-- **Explore (F14):** Enter occupation + location -> optional one-round clarification -> 5-dimension sourced profile -> bridge to job search or assessment.
+- **Explore (F14):** Enter occupation + location -> optional one-round clarification -> 6-dimension sourced profile -> bridge to job search or assessment.
 - **Workspace:** Account auth -> saved jobs/statuses, saved roadmaps, progress/proofs, history, profile editing, roadmap deletion, capstone review.
 - **3D World:** Load `/world` -> spawn plaza -> explore or teleport -> browse the Share Wall to find peers -> open a building portal -> resume the matching product flow (Workspace, Explore, Share Wall, or Hub assessment).
 
@@ -115,7 +119,7 @@ Students preparing for internships/first jobs face five problems:
 | F11 | Reassess + new-posting check | Should | Re-runs search, flags new matching postings, updates roadmap from evidence-linked progress. |
 | F12 | Historical trend comparison | Future | Multi-run longitudinal tracking. |
 | F13 | Scheduled Early Warning | Future | Continuous background monitoring. |
-| F14 | Career Deep Dive (Explore) | Should | Shipped Quick mode (`D1-D5`), parallel Tavily Search/Extract, grounding checks, `/explore?demo=true`. Deep mode remains future. |
+| F14 | Career Deep Dive (Explore) | Should | Shipped Quick mode (`D1-D6`), parallel Tavily Search/Extract, grounding checks, `/explore?demo=true`. Deep mode remains future. |
 | F15 | Capstone Reviewer | Must | Saved roadmap only; 3 project questions; URL/PDF/text evidence; untrusted-data isolation; quote verification with 1 retry; 3 tips; explicit confirmation before skill level update. |
 | F16 | Personalized Workspace (`/account`) | Must | Email/password auth, saved jobs with statuses, saved roadmaps + delete, learning progress/proofs, editable profile, next step, recent history. |
 | F17 | Search controls & tag filters | Must | Standard vs Freelance search mode; saved-only toggle; skill tags plus source/work-mode/job-type filters; searchable tag list; clear all. |
@@ -124,6 +128,9 @@ Students preparing for internships/first jobs face five problems:
 | F20 | Immersive controls | Should | Game-style fullscreen hides the navbar and fills the screen; a floating teleport pill remains available and aligned with the mute/time/fullscreen icons. Esc exits. |
 | F21 | Assessment session integrity | Must | In-app step navigation resumes the Hub assessment; a browser refresh clears the live session and redirects `/confirm`, `/jobs`, `/gaps` to `/upload`. Step progress is session-only. |
 | F22 | Share Wall social layer | Should | In-world and standalone (`/sharewall`) career-profile board: name, headline, university, major, skills, portfolio/LinkedIn links, description, achievement. Supports peer discovery; public posts require moderation/privacy controls before wider rollout. Real-time multiplayer presence is roadmap, not shipped. |
+| F23 | Career Coach card & requirement evidence | Must | Deterministic coach card from the stored run on `/jobs` and `/gaps`. Every requirement shows `matched`, `unconfirmed` (needs proof), or `missing` with source evidence; the same state drives the job card, gap page, and “Why this match” drawer. |
+| F24 | Career agent API | Should | `POST /api/agent/ask` answers from stored run data only; deterministic reply first, optional LLM phrasing validated against the allowlist; no mutation. Conversational UI deferred. |
+| F25 | Normalized search cache & repeat-run reuse | Must | LLM-normalized `role + location + mode + schema` key cached 30 days, public postings shared across users, per-profile recomputation, and a 30-minute completed-run reuse window for identical searches. |
 
 ### 6.3 Out of scope
 
@@ -170,6 +177,8 @@ Visible modes:
 - Google Jobs uses `location` + `gl` + `hl=en` first, folds location into `q` on empty/400, then drops `gl` as a final fallback.
 - Freshness window: 30 days. Older matching postings may be shown only when no fresh results exist and are marked `isOlder`.
 - Cache: DB-backed bundle cache (`24 h` default), empty-result cache `6 h`, demo cache longer. Stale-while-error cache up to 7 days.
+- **Normalized search identity (v7.5):** the search key is `sha256(canonical_role | canonical_location | search_mode | schema_version)`. The LLM normalizes role and location; that mapping is cached in `SerpApiCache` under the `search_norm` bucket for 30 days. When the LLM is unavailable, a deterministic normalization fallback is used. The key contains no user data, so two users searching the same role/location share the same public postings. Matching, gaps, curriculum coverage, and coaching are always recomputed from each profile.
+- **Repeat-run reuse (v7.5):** for `full_assessment`, an identical search key plus an unchanged `profileFingerprint` (skills, courses, projects, education, study year) within `PLOTOS_RUN_REUSE_TTL_MINUTES` (default `30`, `0` disables) returns the recent completed run instead of rerunning the pipeline. `reassess` never reuses.
 - Cost guard: 250 credits/month default. Tiers: `full` (<175 used), `light` (<225), `google_only` (<245), `disabled` (>=245). Every HTTP call is recorded in `serpapi_credit_ledger`.
 - Reliability: per-engine 10 s timeout, one retry on 5xx/timeout only, and a circuit breaker after 3 consecutive failures for 10 minutes.
 - Deduplication: canonical URL first, then normalized `(company, title, city)` with fuzzy title matching and salary compatibility. Winner keeps the richest evidence and backfills missing rating, salary, tags, thumbnail, highlights, work mode, dates, and apply options from duplicates.
@@ -193,6 +202,7 @@ Visible modes:
 ### 7.4 Job matching, ranking, and detail drawer
 
 - **Match score:** Python computes from required/preferred skills, confirmed levels, and experience/education. Distinguishes *missing* vs *unconfirmed* skills. The unconfirmed-skill banner appears in CV mode.
+- **Requirement evidence:** every requirement carries a status (`matched`, `unconfirmed` / needs proof, `missing`) plus evidence or course text. The job card, the gap page, and the “Why this match” drawer read the same state, so a skill covered by courses is not shown as missing. “Needs proof” prompts the user to confirm a skill or link a project.
 - **Curriculum coverage:** Python computes deterministic coverage when courses are present, separating `Covered by courses`, `Scheduled later`, and `Not in curriculum`.
 - **Ranking UI:** Distilled cards (max 3 truncated skill pills + `+N more`, single primary CTA), `AnimatedScore` SVG ring, saved-jobs bookmark, saved-only toggle, skill/attribute tag filters, FLIP-style movement when filters reorder the list, View Transitions drawer open, and keyboard navigation (`↑`/`↓`/`j`/`k`, `Enter`, `Esc`). Motion respects `prefers-reduced-motion`.
 - **Search controls:** Standard Deep Search vs Freelance (Upwork) toggle; target role + location inputs; explicit loading/status/error states; cache or saved-run notices.
@@ -205,6 +215,7 @@ Visible modes:
 - `Priority = demand_frequency * required_weight * gap_size` (+ prerequisite adjustment) -> High / Medium / Low. Falls back to the job’s required/preferred flag when demand is unavailable.
 - Show evidence citation, e.g. `78% of 41 postings, live search, worldwide, 5 Dec 2026`.
 - Separate later-year courses as “coming in your curriculum”. Group technical gaps into `prove`, `learn`, and `scheduled`; show soft skills and credentials separately because they are not self-learnable via a technical roadmap.
+- **Cross-page proof consistency (v7.5):** course-covered requirements are treated as matched, so the gap page and evidence drawer no longer label them as missing. A shared “needs proof” callout on `/jobs` surfaces a skill that is unconfirmed across multiple postings and offers **Confirm**.
 
 ### 7.6 Skill roadmap, advice and learning links
 
@@ -361,6 +372,13 @@ On **Reassess** or new project evidence:
 - **Performance budget:** sky adds zero draw calls and no volumetric/raymarched rendering; bloom is the only post-process and is capped by quality. World target is 60 FPS high-end, ≥30 FPS mid, ≥24 FPS low, with DPR capped at 1.25/1.6/2.0.
 - **Fallback:** if WebGL or campus assets fail, `/world` shows a clear error/fallback with a route back to the non-3D product (assessment or landing) instead of a blank iframe.
 
+### 7.13 Career Coach and career agent (F23–F24)
+
+- **Career Coach card:** `<CareerCoachCard />` renders on `/jobs` and `/gaps` from data already stored in the run (priorities, gaps, roadmap). It is deterministic by default and hides itself for runs that predate coaching.
+- **Evidence states:** the same `requirementEvidence` payload drives the job card, the gap page, and the job drawer. Statuses are `matched`, `unconfirmed` (listed but not confirmed or project-linked), and `missing`; course evidence is attached where a curriculum was provided.
+- **`POST /api/agent/ask`:** request carries IDs plus a message and optional context (`jobId`, `skill`); every fact is loaded server-side. The deterministic path always answers. When the LLM is enabled, its phrasing is validated against the same allowlist and a failure falls back to the deterministic reply. The agent never mutates data; actions are UI intents the client executes.
+- **Deferred:** the in-product conversational Otty console is not shipped. The Share Wall octopus remains a static, non-LLM NPC.
+
 ## 8. Multi-Agent Architecture
 
 Agents are used only where reasoning adds value; all math stays in Python.
@@ -372,14 +390,15 @@ Agents are used only where reasoning adds value; all math stays in Python.
 | **Orchestrator** | Fixed LangGraph workflow, routes assessment/reassess, merges results, handles errors | Code coordinator (not LLM) | Graph nodes, conditional edges, SSE emitter |
 | **Market Intelligence** | Live job discovery, requirement extraction/normalisation, deduplication, matching, demand; Explore research & fact extraction | Careful researcher; reports sources + uncertainty | SerpApi Deep Search, Tavily Search/Extract, `extract_job_requirements`, `deduplicate_job_listings`, `calculate_job_match`, `analyze_skill_demand`, `plan_research`, `extract_facts` |
 | **Profile Analyst** | Lean CV & curriculum PDF parsing (`pypdf` + DeepSeek JSON), semantic requirement-to-course mapping | Precise, cautious; labels evidence + confidence | `parse_cv`, `parse_curriculum`, `map_requirements_to_courses`, `classify_coverage` |
-| **Career Coach** | Gap explanation, on-demand per-skill roadmap, LLM hour estimates, advice, link selection, Explore grounded synthesis | Practical, supportive; labels estimates honestly | `compute_gap_priority`, Tavily link search, `check_link`, `update_progress` |
+| **Career Coach** | Gap explanation, on-demand per-skill roadmap, LLM hour estimates, advice, link selection, Explore grounded synthesis, stored-run Q&A | Practical, supportive; labels estimates honestly | `compute_gap_priority`, Tavily link search, `check_link`, `update_progress`, `answer_from_run` |
 | **Evidence Validator** | Audits outputs, triggers 1 retry, blocks ungrounded claims/URLs | Sceptical reviewer | `check_sample_size`, `validate_job_posting`, `check_link`, `validate_facts`, `validate_text` |
 
 ### 8.1a Implementation with LangChain and LangGraph
 
 - **Orchestrator:** Code-defined LangGraph graph (0 LLM calls for routing).
 - **LLM layer:** DeepSeek (`deepseek-flash`, OpenAI-compatible native JSON mode, thinking disabled, KV-cache prefix) + LangChain/LangGraph nodes. `llm_agent_notes=False` by default to keep Step 3 fast.
-- **Search planning:** LLM resolves country code, US targeting, location expansions, and title variants for Deep Search, with a structural fallback and DB cache.
+- **Search planning:** LLM resolves country code, US targeting, location expansions, and title variants for Deep Search, with a structural fallback and DB cache. The v7.5 search identity additionally normalizes role/location with a 30-day cache and a deterministic fallback, so equivalent searches share one cross-user posting cache.
+- **Career agent:** `agent_chat.py` loads the run server-side and answers deterministically; the optional LLM pass only rephrases validated facts and is checked against the allowlist.
 - **Validator:** Rule-first Python; LLM called only on ambiguity. Conditional retry edge gives 1 retry max.
 - **Streaming:** Node events forwarded over FastAPI SSE; `_persist_event()` retries transient SQLite locks non-fatally.
 
@@ -391,7 +410,7 @@ Agents are used only where reasoning adds value; all math stays in Python.
 
 ### 8.3 Deterministic tools (Python)
 
-`parse_cv`, `parse_curriculum`, `classify_coverage(mapping, current_year)`, `extract_job_requirements`, `normalize_skills`, `deduplicate_job_listings`, `calculate_job_match`, `rank_job_matches`, `analyze_skill_demand`, `compute_gap_priority`, `check_sample_size`, `validate_job_posting`, `check_link`, `update_progress`, `classify_source_tier`, `compute_fact_range`, `compute_fact_confidence`, `validate_facts`, `validate_text`.
+`parse_cv`, `parse_curriculum`, `classify_coverage(mapping, current_year)`, `extract_job_requirements`, `normalize_skills`, `deduplicate_job_listings`, `calculate_job_match`, `rank_job_matches`, `analyze_skill_demand`, `compute_gap_priority`, `check_sample_size`, `validate_job_posting`, `check_link`, `update_progress`, `classify_source_tier`, `compute_fact_range`, `compute_fact_confidence`, `validate_facts`, `validate_text`, `search_fingerprint`, `profile_fingerprint`, `search_identity`, `requirement_evidence`, `answer_from_run`.
 
 ### 8.4 Autonomy and human oversight
 
@@ -411,7 +430,7 @@ Agents are used only where reasoning adds value; all math stays in Python.
 ### 8.6 Workflow (Explore, F14)
 
 1. `normalise_input` (LLM structured output): classify role, return canonical title + <= 8 clarification options (plus custom role input in UI) if ambiguous (refuse non-career with 0 search).
-2. Bounded-parallel `D1-D5`: `plan_research` -> Tavily Search (7-day cache) + Extract -> `extract_facts` (untrusted page text) -> `compute_demand` (D3 Python `analyze_skill_demand` + LLM relevance filter).
+2. Bounded-parallel `D1-D6`: `plan_research` -> Tavily Search (7-day cache) + Extract -> `extract_facts` (untrusted page text) -> `compute_demand` (D3 Python `analyze_skill_demand` + LLM relevance filter); D6 is isolated.
 3. `validate_facts` (implemented `V1-V4`, `V12-V13`; 1 retry then drop/flag).
 4. `synthesise` (Career Coach, grounded facts only) -> `validate_text` (`V10` citation/number check, 1 retry then drop).
 5. `finish` (Orchestrator): persist run, emit `done` (or `ExploreScopeError` if 0 valid dimensions).
@@ -429,7 +448,7 @@ Agents are used only where reasoning adds value; all math stays in Python.
 | Data | SQLite default (WAL, 30 s busy timeout, `PRAGMA foreign_keys=ON`, atomic JSON cost counters) or PostgreSQL (`psycopg`); pure Python for demand calculations (Pandas removed). |
 | Hosting | **Frontend: Vercel**; **Backend: Render Web Service** (single instance). |
 
-**Cost control:** SerpApi 250-credit monthly guard + 24 h bundle cache + 6 h empty cache + 7-day stale cache; DeepSeek non-thinking + lean PDF schemas; rule-first Validator; `llm_agent_notes=false`; 6 h/7 d/12 h caches; `30/min` public rate limit; RM150 budget tracker via `/api/cost`.
+**Cost control:** SerpApi 250-credit monthly guard + 24 h bundle cache + 6 h empty cache + 7-day stale cache + 30-day normalized search cache + 30-minute run reuse; DeepSeek non-thinking + lean PDF schemas; rule-first Validator; `llm_agent_notes=false`; 6 h/7 d/12 h caches; `30/min` public rate limit; RM150 budget tracker via `/api/cost`. Measured cost/latency figures cited elsewhere predate v7.5; the new normalization and reuse reduce repeat-search work but no new benchmark has been run.
 
 ## 10. Data and Compliance (PNC Policy)
 
@@ -448,7 +467,7 @@ Strict zero-PNC compliance (no Personal, Non-Public, or Confidential data withou
 - `user_skills`: `skill_id`, `user_id`, `skill_name`, `level`, `evidence_type`, `confidence`, `confirmed`, `evidence_note`, `linked_project_id`
 - `user_projects`: `project_id`, `user_id`, `name`, `description`, `technologies`, `link`
 - `courses`: `course_id`, `user_id`, `name`, `description`, `learning_outcomes`, `year`, `semester`, `source_page`
-- `analysis_runs`: `run_id`, `user_id`, `kind`, `status`, `error`, `result`, `completed_at`
+- `analysis_runs`: `run_id`, `user_id`, `kind`, `status`, `error`, `result` (includes `searchKey`, `searchCanonical`, and `profileFingerprint` for repeat-run reuse), `completed_at`
 - `run_events`: `run_id`, `seq`, `agent`, `stage`, `status`, `message`, `payload`
 - `job_listings`: `job_id`, `company`, `title`, `role_family`, `location`, `search_location`, `experience_level`, `description`, `original_url`, `source`, `date_found`, `posting_date`, `retrieval_status`, `from_saved_run`, `company_logo_url`, `details_json`
 - `job_requirements`: `requirement_id`, `job_id`, `skill_name`, `requirement_type`, `text_original`, `canonical_name`, `kind`, `level_hint`, `evidence_quote`
@@ -460,7 +479,7 @@ Strict zero-PNC compliance (no Personal, Non-Public, or Confidential data withou
 - `explore_runs`: `explore_id`, `owner_token_hash`, `user_id`, `query`, `normalized_role`, `specialization`, `location`, `mode`, `status`, `model`, `prompt_version`, `search_calls`, `llm_calls`, `result`, `finished_at`
 - `explore_facts`: `fact_id`, `run_id`, `dimension`, `claim`, `value_num_min`, `value_num_max`, `value_text`, `unit`, `period`, `seniority`, `year`, `geography`, `source_url`, `source_domain`, `source_tier`, `quote`, `validation_status`, `flags`
 - `explore_summaries`: `run_id`, `dimension`, `text`, `fact_ids`, `confidence`
-- `serpapi_cache`: `cache_key`, `engine`, `query_norm`, `location_norm`, `payload_json`, `is_empty`, `is_demo`, `retrieved_at`, `expires_at`
+- `serpapi_cache`: `cache_key`, `engine`, `query_norm`, `location_norm`, `payload_json`, `is_empty`, `is_demo`, `retrieved_at`, `expires_at`; the `search_norm` bucket stores the 30-day LLM normalization mapping
 - `serpapi_credit_ledger`: `billing_month`, `engine`, `user_id`, `credits`, `cache_hit`, `latency_ms`, result counts, `duplicates_removed`
 - `requirement_extraction_cache`: cached LLM job-requirement extraction
 - `agent_memory`: episodic/cost state (SQLite cost counters are also mirrored atomically to `cost_counters.json`)
@@ -471,9 +490,9 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 
 | Test | Method | Current target / status |
 | --- | --- | --- |
-| Backend unit/integration suite | `pytest` (17 files) | **146 collected, 131 passed, 15 failed** in the latest local run (7 Dec 2026; `test_explore.py` 6/6 passed). Failures are legacy expectations (removed template fallback, validator routing, pre-Deep-Search labels); must fix before 11 Dec feature freeze. |
-| Frontend build | `npm run build` (`tsc -b && vite build`) | Passing (58 modules, 0 TypeScript/bundle errors); SPA route HTML fallbacks emitted. |
-| Browser E2E | Playwright specs (`job-search.spec.ts`, `explore-career.spec.ts`) | Re-run after test fixes; keep screenshots/report. |
+| Backend unit/integration suite | `pytest` (19 files) | **174 passed, 0 failed** in the latest local run (12 Dec 2026), including `test_search_cache.py` (normalization, cross-user cache, profile fingerprint, repeat-run reuse) and `test_agent_chat.py` (deterministic path, allowlist). |
+| Frontend build | `npm run build` (`tsc -b && vite build`) | Passing (64 modules, 0 TypeScript/bundle errors); SPA route HTML fallbacks emitted. |
+| Browser E2E | Playwright specs (`job-search.spec.ts`, `explore-career.spec.ts`) | Re-run after changes; keep screenshots/report. |
 | Requirement extraction | Hand-label 30 live postings | F1 >= 85%. |
 | Match, ranking & curriculum coverage | 3 test CVs + curriculum PDFs | Exact deterministic scores and expected order. |
 | Cross-discipline & multi-region | Tech + non-tech roles (AI Eng, Chem Eng, IP Lawyer) across regions | Same pipeline with 0 code/taxonomy changes. |
@@ -496,7 +515,7 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 | --- | --- |
 | Problem Identification & Relevance (20%) | Bounded problem, clear user segments (students, graduates, Career Services), student/office validation. |
 | Innovation & Creativity (20%) | Optional-curriculum job matching, evidence-first ranking, 4-engine Deep Search with LLM query planning, Validator retry, grounded Explore with conflict surfacing. |
-| Functionality & Technical Implementation (25%) | End-to-end 5-step prototype + 6-dimension Explore (`D1–D6`) + workspace, 5-agent LangGraph design, DeepSeek + SerpApi + Tavily, SQLite/cost/cache guardrails, 146-test suite (131 passing; fix 15 legacy failures before freeze). |
+| Functionality & Technical Implementation (25%) | End-to-end 5-step prototype + 6-dimension Explore (`D1–D6`) + workspace + Career Coach/evidence + career agent API, 5-agent LangGraph design, DeepSeek + SerpApi + Tavily, SQLite/cost/cache guardrails, 174-test suite (all passing). |
 | Practical Application & Potential Impact (20%) | Low-cost RM150-safe deployment (Vercel + Render), cross-major and global, institutional curriculum benchmarking. |
 | Presentation & Demonstration (15%) | Scripted 10-min pitch, live demo (+ `/explore?demo=true` and cached backup), Q&A prep. |
 
@@ -539,6 +558,7 @@ Supports *Testing and Validation* and *Accuracy and Reliability* rubric criteria
 | 2-6 Dec | **Done:** Core backend/frontend; DeepSeek migration; SerpApi 4-engine Deep Search + LLM query planning + budget/circuit guards; removed Check Curriculum UI; optional curriculum intake; tag filters/Freelance mode/saved jobs; workspace accounts + roadmap deletion; skill-tree roadmap + capstone reviewer; Explore Quick mode; offline `dev:dummy`; docs. |
 | 7-9 Dec | **In progress (7 Dec):** Hardened rate limiter, PDF magic-byte validation, SQLite FKs, `/library` N+1 fix, SSE 4xx fix, Explore 8-option + custom input, Explore **D6 Challenges & Trade-offs** + 3-layer cache, `<TabLoadingSkeleton />` locks, `pandas` removal, and `test_explore.py` (`131 passed, 15 failed`). Next: fix/retire the 15 legacy tests; run full live QA; verify SerpApi/Tavily/LLM keys on Render; deploy Vercel + Render. |
 | 10-11 Dec | **Done (11 Dec):** Shipped v7.4 3D World (celestial dream sky, fullscreen, floating teleport, Hub refresh reset) and pushed. Final test matrix, cross-discipline/multi-region smoke, performance/cost check, **feature freeze by 11 Dec**. |
+| 12 Dec | **Done:** Shipped v7.5 — Career Coach card, unified requirement evidence states, `POST /api/agent/ask`, LLM-normalized cross-user search cache, and repeat-run reuse. Backend suite now **174 passed / 19 files**; frontend build 64 modules. |
 | 12-13 Dec | Collect 5-8 XMUM student feedback responses, record backup demo video, fix critical bugs only. |
 | 14 Dec | Finalise presentation slides, Word/PDF proposal (with anonymised screenshots), demo script. |
 | 15 Dec | Full rehearsal (10-min pitch + 5-min Q&A). |
@@ -572,7 +592,9 @@ Prep Q&A: data legality/PNC, skill accuracy, why 5 agents, DeepSeek cost & cachi
 | Broad course titles / future courses | Semantic mapping on descriptions/outcomes; `Unclear` label; separate `Scheduled later` via `current_year`. |
 | Hallucinated URLs/facts/estimates | Live Tavily URLs only; grounding checks; `llm_estimate` labels; `RoadmapScopeError` (no template fallback). |
 | Capstone prompt injection / fake quotes | Untrusted-data isolation; Python verbatim quote verification; 1 retry then downgrade; explicit confirmation. |
-| Legacy failing tests | Fix/retire the 15 remaining legacy failures by 9 Dec; treat `pytest` + `npm run build` as release gates. |
+| Legacy failing tests | Retired in v7.5: suite is **174 passed / 19 files**; keep `pytest` + `npm run build` as release gates. |
+| Repeat-run reuse shows stale matches | Reuse only fires for an identical normalized key with an unchanged `profileFingerprint` within 30 minutes; `reassess` bypasses reuse; the UI shows a reuse notice. |
+| LLM normalization unavailable | Deterministic normalization fallback keeps search working; the 30-day `search_norm` cache avoids repeated LLM calls. |
 | SQLite lock during concurrent runs | Atomic JSON cost file on SQLite; 4x retry + non-fatal fallback on `run_events`; single instance. |
 | 3D World runs poorly on low-end devices | Device-tier detection at startup, capped DPR, low/medium/high shader paths, FPS watchdog that downgrades quality, and a non-3D fallback route. |
 | WebGL or campus assets fail to load | `/world` shows an explicit fallback with a route back to the product instead of a blank iframe; GLB failures degrade gracefully. |
@@ -588,4 +610,4 @@ Prep Q&A: data legality/PNC, skill accuracy, why 5 agents, DeepSeek cost & cachi
 
 ## 18. Future Work
 
-Fix/retire legacy test expectations and add regression tests for Deep Search/tag filters/workspace deletion; scheduled Early Warning (F13); longitudinal historical trends (F12); multilingual support (BM, Mandarin); institutional LMS/catalogue integration (with permission); scanned/OCR curriculum support; assessment-verified skills; granular DeepSeek `prompt_cache_hit_tokens` telemetry in `/api/cost`; Explore Deep mode (`D6-D7` + occupation comparison); optional educator curriculum-only experience restored as a deliberate, separate mode rather than a hidden fallback. For the 3D World: real-time multiplayer presence (visible avatars, proximity chat/emoji), themed meetups and portfolio clinics, mentor/recruiter lounges, profile moderation and privacy controls, deeper avatar customization, mobile-specific controls, and additional seasonal sky variants.
+Fix/retire any remaining legacy test expectations and add regression tests for Deep Search/tag filters/workspace deletion; a conversational Career Coach console (the `POST /api/agent/ask` endpoint exists, the chat UI does not); scheduled Early Warning (F13); longitudinal historical trends (F12); multilingual support (BM, Mandarin); institutional LMS/catalogue integration (with permission); scanned/OCR curriculum support; assessment-verified skills; granular DeepSeek `prompt_cache_hit_tokens` telemetry in `/api/cost`; Explore Deep mode (`D7` + occupation comparison); optional educator curriculum-only experience restored as a deliberate, separate mode rather than a hidden fallback. For the 3D World: real-time multiplayer presence (visible avatars, proximity chat/emoji), themed meetups and portfolio clinics, mentor/recruiter lounges, profile moderation and privacy controls, deeper avatar customization, mobile-specific controls, and additional seasonal sky variants.
