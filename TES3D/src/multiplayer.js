@@ -151,7 +151,7 @@ function makeRig(THREE, model) {
 
 function poseBone(rig, name, pitch = 0, yaw = 0, roll = 0, damp = 16, dt = 1 / 60) {
   const bone = rig.bones[name];
-  const axes = rig.axes[name];
+  const axes = rig.axes.get(name);
   if (!bone || !axes) return;
   rig.off.set(0, 0, 0, 1);
   if (pitch) rig.off.multiply(rig.axisQ.setFromAxisAngle(axes.x, pitch));
@@ -312,9 +312,10 @@ export function createMultiplayer({
   onChat,
   onStatus,
 }) {
-  const name = (getLocalName?.() || 'Builder').slice(0, 24);
-  const color = colorFor(name);
-  const url = `${resolveSocketUrl()}?name=${encodeURIComponent(name)}&color=${encodeURIComponent(color)}`;
+  let displayName = (getLocalName?.() || 'Builder').slice(0, 24);
+  const color = colorFor(displayName);
+  const socketUrl = () =>
+    `${resolveSocketUrl()}?name=${encodeURIComponent(displayName)}&color=${encodeURIComponent(color)}`;
 
   // Shared geometry — one copy for every remote avatar placeholder.
   const geoBody = new THREE.CapsuleGeometry(0.3, 0.75, 4, 10);
@@ -409,6 +410,9 @@ export function createMultiplayer({
       group,
       ring,
       ringMat,
+      name: peer.name || 'Visitor',
+      color: peer.color || '#70dcff',
+      tag,
       tagMaterial: tag.material,
       tagTexture: tag.material.map,
       placeholder,
@@ -427,6 +431,19 @@ export function createMultiplayer({
     peers.set(peer.id, record);
     attachAvatar(record);
     emitStatus();
+  }
+
+  function renamePeer(peer, nextName) {
+    if (!nextName || peer.name === nextName) return;
+    peer.name = nextName;
+    const tag = makeNameTag(THREE, nextName, peer.color);
+    peer.group.remove(peer.tag);
+    peer.tagMaterial.dispose();
+    peer.tagTexture?.dispose();
+    peer.tag = tag;
+    peer.tagMaterial = tag.material;
+    peer.tagTexture = tag.material.map;
+    peer.group.add(tag);
   }
 
   function removePeer(id) {
@@ -491,6 +508,11 @@ export function createMultiplayer({
         }
         break;
       }
+      case 'rename': {
+        const peer = peers.get(msg.id);
+        if (peer) renamePeer(peer, msg.name);
+        break;
+      }
       case 'chat':
         onChat?.({ id: msg.id, name: msg.name, text: msg.text, color: msg.color });
         break;
@@ -506,7 +528,7 @@ export function createMultiplayer({
     if (disposed) return;
     let ws;
     try {
-      ws = new WebSocket(url);
+      ws = new WebSocket(socketUrl());
     } catch {
       scheduleRetry();
       return;
@@ -633,6 +655,16 @@ export function createMultiplayer({
       const peer = peers.get(id);
       return peer && peer.hasPose ? peer.group.position : null;
     },
+    playerName: () => displayName,
+    /** Rename this visitor; peers see the new name tag immediately. */
+    setName(nextName) {
+      const next = String(nextName ?? '').trim().slice(0, 24);
+      if (!next || next === displayName) return false;
+      displayName = next;
+      try { localStorage.setItem('plotos:name', next); } catch { /* private mode */ }
+      send({ t: 'rename', name: next });
+      return true;
+    },
     peerCount: () => peers.size,
     /** Rendered + authoritative target state, for tests and debugging. */
     peerState(id) {
@@ -641,6 +673,7 @@ export function createMultiplayer({
       return {
         x: p.group.position.x, y: p.group.position.y, z: p.group.position.z,
         tx: p.tx, ty: p.ty, tz: p.tz, ry: p.try_, model: !!p.avatar,
+        name: p.name, moving: performance.now() < p.movingUntil,
       };
     },
     isConnected: () => !!socket && socket.readyState === 1,

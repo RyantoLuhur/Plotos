@@ -2329,6 +2329,18 @@ Promise.all([
     onStatus: (state) => updateOnlineBadge(state),
   });
 
+  // Rename the character from the navbar (persisted in localStorage).
+  const nameButton = document.getElementById('btn-name');
+  const nameButtonText = document.getElementById('btn-name-text');
+  const syncNameButton = () => {
+    if (nameButtonText) nameButtonText.textContent = multiplayer?.playerName() || 'Builder';
+  };
+  syncNameButton();
+  nameButton?.addEventListener('click', () => {
+    const next = window.prompt('Nama karakter kamu', multiplayer?.playerName() || 'Builder');
+    if (next && multiplayer?.setName(next)) syncNameButton();
+  });
+
   if (new URLSearchParams(window.location.search).has('debug')) {
     window.__TES3D_VFX__ = fantasyVFX;
     window.__TES3D_SPA_VFX__ = spaVFX;

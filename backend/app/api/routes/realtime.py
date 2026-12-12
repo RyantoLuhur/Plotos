@@ -110,6 +110,12 @@ class WorldRoom:
             if player is not None:
                 player.update(x=x, y=y, z=z, ry=ry, motion=motion)
 
+    async def update_name(self, pid: str, name: str) -> None:
+        async with self._lock:
+            player = self.players.get(pid)
+            if player is not None:
+                player["name"] = name
+
     async def leave(self, pid: str) -> None:
         async with self._lock:
             self.players.pop(pid, None)
@@ -289,6 +295,12 @@ async def world_socket(ws: WebSocket) -> None:
                     },
                     exclude=pid,
                 )
+            elif kind == "rename":
+                next_name = str(msg.get("name") or "").strip()[:24]
+                if next_name:
+                    name = next_name
+                    await ROOM.update_name(pid, next_name)
+                    await broadcast({"t": "rename", "id": pid, "name": next_name}, exclude=pid)
             elif kind == "chat":
                 if not chat_limit.allow():
                     continue

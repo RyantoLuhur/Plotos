@@ -64,6 +64,9 @@ can chat; bubbles appear above the speaker.
 - Serving TES3D standalone (for example on port 8099)? Point it at the backend:
   `index.html?api=http://127.0.0.1:8000`. Add `?name=Your+Name` to choose a
   display name (otherwise one is generated and stored in `localStorage`).
+- Click the name button in the navbar (next to the online badge) to rename
+  your character. Peers see the new name tag immediately; the name is saved
+  in `localStorage`.
 - If the backend is unreachable the campus stays single-player: no errors, no
   badge, local chat and everything else keeps working.
 
