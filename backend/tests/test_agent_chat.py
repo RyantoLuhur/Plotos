@@ -270,6 +270,88 @@ def test_run_jobs_payload_keeps_coaching_for_the_ui(client):
     assert coaching["llm"] is False
 
 
+def test_curriculum_only_run_stays_consistent_across_job_gaps_and_evidence(client):
+    """A course-covered requirement must not be green on one page and red on another."""
+    from app.db.models import Course, CurriculumMapping
+    from app.services.coverage import COVERED
+
+    with SessionLocal() as db:
+        user = User(
+            name="Bala",
+            target_role="AI Engineer",
+            role_family="ai-ml",
+            current_year="Year 3",
+        )
+        db.add(user)
+        db.flush()
+        course = Course(
+            user_id=user.id, name="Python and TensorFlow Programming", year="Year 1"
+        )
+        db.add(course)
+        db.flush()
+        run = AnalysisRun(
+            user_id=user.id,
+            kind="full_assessment",
+            status="completed",
+            result={"roleLabel": "AI Engineer", "validPostings": 3},
+        )
+        db.add(run)
+        db.flush()
+        job = JobListing(
+            company="N2P Systems",
+            title="Senior Applied AI Engineer",
+            role_family="ai-ml",
+            run_id=run.id,
+            original_url="https://example.com/jobs/2",
+        )
+        db.add(job)
+        db.flush()
+        python_req = JobRequirement(
+            job_id=job.id, skill_name="Python", requirement_type="required"
+        )
+        docker_req = JobRequirement(
+            job_id=job.id, skill_name="Docker", requirement_type="required"
+        )
+        db.add_all([python_req, docker_req])
+        db.flush()
+        db.add(
+            CurriculumMapping(
+                course_id=course.id,
+                requirement_id=python_req.id,
+                coverage_status=COVERED,
+                confidence="Medium",
+                evidence_excerpt="Course explicitly covers Python programming.",
+            )
+        )
+        db.add(
+            JobMatch(
+                user_id=user.id,
+                job_id=job.id,
+                match_score=50,
+                matched=[],
+                unconfirmed=[],
+                missing=["Python", "Docker"],
+            )
+        )
+        db.commit()
+        run_id, job_id = run.id, job.id
+
+    ranked = client.get(f"/api/runs/{run_id}/jobs").json()["jobs"][0]
+    assert "Python" in ranked["matchedSkills"]
+
+    detail = client.get(f"/api/jobs/{job_id}").json()
+    rows = {row["skill"]: row for row in detail["requirementEvidence"]}
+    assert rows["Python"]["status"] == "matched"
+    assert rows["Python"]["evidenceType"] == "Curriculum"
+    assert "Python and TensorFlow Programming" in rows["Python"]["evidenceNote"]
+    assert rows["Docker"]["status"] == "missing"
+
+    gaps = client.get(f"/api/jobs/{job_id}/gaps").json()["gaps"]
+    gap_skills = {gap["skill"] for gap in gaps}
+    assert "Python" not in gap_skills
+    assert "Docker" in gap_skills
+
+
 def test_job_detail_exposes_requirement_evidence(client):
     ids = _seed()
     response = client.get(f"/api/jobs/{ids['job']}")

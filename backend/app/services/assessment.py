@@ -662,6 +662,11 @@ def requirement_evidence(
     if user is None:
         return []
 
+    # Curriculum-only users have no profile skills; the ranked-jobs card already
+    # treats course-covered requirements as matched, so the evidence drawer must
+    # use the same rule instead of reporting them as missing.
+    curriculum_only = bool(not user.skills and user.courses)
+
     skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
     matched = {skill_key(name) for name in (match.matched if match else [])}
     unconfirmed = {skill_key(name) for name in (match.unconfirmed if match else [])}
@@ -670,6 +675,28 @@ def requirement_evidence(
     rows: list[dict[str, Any]] = []
     for requirement in job.requirements:
         key = skill_key(requirement.skill_name)
+        covered = next(
+            (row for row in requirement.mappings if row.coverage_status == COVERED),
+            None,
+        )
+        if curriculum_only and covered is not None:
+            course = covered.course
+            rows.append(
+                {
+                    "skill": requirement.skill_name,
+                    "requirement_type": requirement.requirement_type or "required",
+                    "status": "matched",
+                    "user_level": None,
+                    "evidence_type": "Curriculum",
+                    "evidence_note": (
+                        f"{course.name} ({course.year}) covers this requirement."
+                        if course is not None
+                        else (covered.evidence_excerpt or "")
+                    ),
+                    "confidence": covered.confidence,
+                }
+            )
+            continue
         if key in matched:
             status = "matched"
         elif key in unconfirmed:
@@ -811,6 +838,21 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
         skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
         match = db.scalars(select(JobMatch).where(JobMatch.job_id == job_id)).first()
         matched = set(match.matched if match else [])
+        # Same rule as ranked_jobs(): for a user with courses but no parsed
+        # skills, a course-covered requirement is shown as matched, so it must
+        # not reappear as a "needs learning" gap. Read the persisted mapping
+        # rows (not a freshly classified guess) so both views agree.
+        curriculum_only = bool(not user.skills and user.courses)
+        covered_skill_keys = (
+            {
+                skill_key(requirement.skill_name)
+                for requirement in job.requirements
+                for mapping in requirement.mappings
+                if mapping.coverage_status == COVERED
+            }
+            if curriculum_only
+            else set()
+        )
 
         gap_skill_keys = {
             skill_key(req.skill_name)
@@ -900,6 +942,8 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
                 )
             else:
                 coverage = None
+            if skill_key(skill) in covered_skill_keys:
+                continue
             if user_skill and user_skill.confidence == "Low":
                 gap_type = "prove"
             elif coverage and coverage.status == SCHEDULED:
