@@ -14,13 +14,13 @@ import json
 import os
 import re
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse, urlunparse
 
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.services import cost
+from app.services import cost, telemetry
 from app.services.search import is_search_result_page
 from app.services.skills import canonical_skill
 
@@ -40,11 +40,17 @@ def find_learning_links(
     limit: int = 5,
     free_only: bool = False,
     learning_styles: list[str] | None = None,
+    allow_live: bool = True,
+    on_cache: Callable[[bool], None] | None = None,
 ) -> list[dict[str, Any]]:
     """Return up to five relevant Tavily links for one roadmap node.
 
     Results are cached per query. The LLM never receives a URL that Python did
     not find and return. Without a Tavily key this returns an empty list.
+
+    ``allow_live=False`` is used by save-time validation: it may reuse a cached
+    result but must not open a new network call unless the caller retries with
+    live access.
     """
     limit = max(1, min(int(limit or 5), 5))
     settings = get_settings()
@@ -52,7 +58,8 @@ def find_learning_links(
     query = build_link_query(skill, level=level, topic=topic, learning_styles=styles)
     key = _link_cache_key(settings, query, limit, free_only=free_only)
 
-    cached = _read_link_cache(key, settings.link_cache_ttl_minutes)
+    with telemetry.span("links", "cache_read", cached_only=not allow_live):
+        cached = _read_link_cache(key, settings.link_cache_ttl_minutes)
     if cached and cached.get("links"):
         links = [
             _public(link, checked_date=str(link.get("lastChecked") or ""))
@@ -61,9 +68,19 @@ def find_learning_links(
         ]
         if free_only:
             links = [link for link in links if not _is_paid(link)]
+        if on_cache is not None:
+            on_cache(True)
         return links[:limit]
 
-    live = _live_links(settings, query, limit)
+    if not allow_live:
+        if on_cache is not None:
+            on_cache(False)
+        return []
+
+    if on_cache is not None:
+        on_cache(False)
+    with telemetry.span("links", "tavily_search"):
+        live = _live_links(settings, query, limit)
     if free_only and live:
         live = [link for link in live if not _is_paid(link)]
     ranked = _rank_links(live, skill, topic=topic, level=level) if live else []

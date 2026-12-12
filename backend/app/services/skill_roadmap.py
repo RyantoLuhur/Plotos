@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import json
 import re
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from typing import Any
 
 from sqlalchemy import select
@@ -32,6 +34,8 @@ from app.db.models import AnalysisRun, JobListing, LearningLink, Roadmap, Roadma
 from app.schemas.roadmaps import SkillRoadmapDraft, SkillRoadmapSave
 from app.services.links import find_learning_links, suggested_search
 from app.services.roadmap import NOT_STARTED, recalculate
+from app.services import telemetry
+from app.timing import timed
 from app.services.roadmap_validation import (
     RESOURCE_MISSING,
     _expected_step_count,
@@ -113,6 +117,27 @@ def _goal_capstone_ok(step: Any, goal: str | None) -> bool:
 
 
 def _coach_rationale(
+    *,
+    gap: dict[str, Any],
+    job: JobListing,
+    steps: list[dict[str, Any]],
+    learner_context: dict[str, Any] | None,
+    total_hours: float,
+    capacity: float | None,
+) -> str:
+    """Time the rationale call without changing its output."""
+    with timed("roadmap.coach_rationale", steps=len(steps), status="ok"):
+        return _coach_rationale_impl(
+            gap=gap,
+            job=job,
+            steps=steps,
+            learner_context=learner_context,
+            total_hours=total_hours,
+            capacity=capacity,
+        )
+
+
+def _coach_rationale_impl(
     *,
     gap: dict[str, Any],
     job: JobListing,
@@ -275,15 +300,32 @@ def _learning_links(
     limit: int = 5,
     free_only: bool = False,
     learning_styles: list[str] | None = None,
+    allow_live: bool = True,
 ) -> list[dict[str, Any]]:
-    return find_learning_links(
-        skill,
-        level=level,
-        topic=topic,
-        limit=limit,
-        free_only=free_only,
-        learning_styles=learning_styles,
-    )
+    cache_hit = False
+
+    def _mark_cache(hit: bool) -> None:
+        nonlocal cache_hit
+        cache_hit = hit
+
+    with timed(
+        "roadmap.learning_links",
+        scope="step" if topic else "skill",
+        status="ok",
+    ) as timer:
+        links = find_learning_links(
+            skill,
+            level=level,
+            topic=topic,
+            limit=limit,
+            free_only=free_only,
+            learning_styles=learning_styles,
+            allow_live=allow_live,
+            on_cache=_mark_cache,
+        )
+        timer.meta["cache_hit"] = cache_hit
+        timer.meta["links"] = len(links)
+        return links
 
 
 def _link_payload(link: dict[str, Any]) -> dict[str, Any]:
@@ -378,6 +420,7 @@ def _draft_from_output(
     hours_per_week: float | None = None,
     target_date: str | None = None,
     learner_context: dict[str, Any] | None = None,
+    progress=None,
 ) -> dict[str, Any]:
     allowed_by_url = {str(link.get("url")): link for link in allowed_links}
     free_only = bool((learner_context or {}).get("freeOnly", False))
@@ -389,8 +432,11 @@ def _draft_from_output(
         if skill_key(item["skill"]) != current_key and item.get("gap_id")
     }
     used_urls: set[str] = set()
-    steps: list[dict[str, Any]] = []
-    total = 0.0
+    step_links: dict[int, list[dict[str, Any]]] = {}
+    needs_topic: list[tuple[int, Any]] = []
+
+    # First pass: accept only URLs the search already provided and record which
+    # steps still need a topic-specific lookup (>=3 links is enough).
     for order, step in enumerate(output.steps, start=1):
         links: list[dict[str, Any]] = []
         seen_urls: set[str] = set()
@@ -406,17 +452,100 @@ def _draft_from_output(
             links.append(_link_payload(link))
             if len(links) == 5:
                 break
-        if len(links) < 5:
-            # Prefer unused topic-specific Tavily results first.
-            topic_links = _learning_links(
-                gap["skill"],
-                level=gap.get("target_level"),
-                topic=step.topic or step.title,
-                limit=5,
-                free_only=free_only,
-                learning_styles=styles,
+        step_links[order] = links
+        if len(links) < 3:
+            needs_topic.append((order, step))
+
+    # Every lookup is network-bound, so run them in parallel. The pools are
+    # never waited on when the request ends: a slow lookup must not hold it open.
+    def _fetch_topic(step: Any) -> list[dict[str, Any]]:
+        return _learning_links(
+            gap["skill"],
+            level=gap.get("target_level"),
+            topic=step.topic or step.title,
+            limit=5,
+            free_only=free_only,
+            learning_styles=styles,
+        )
+
+    topic_pool = (
+        ThreadPoolExecutor(max_workers=min(4, len(needs_topic))) if needs_topic else None
+    )
+    topic_futures: dict[int, Any] = {}
+    rationale_pool = ThreadPoolExecutor(max_workers=1)
+    topic_span = (
+        telemetry.span("roadmap", "topic_links", steps=len(needs_topic))
+        if needs_topic
+        else nullcontext()
+    )
+    try:
+        with topic_span:
+            if topic_pool is not None:
+                for order, step in needs_topic:  # only steps with fewer than 3 links
+                    topic_futures[order] = topic_pool.submit(_fetch_topic, step)
+
+        # The rationale needs only topics, tags, hours and capacity, so build the
+        # step skeletons now and let the coach call overlap the link lookups.
+        steps: list[dict[str, Any]] = []
+        total = 0.0
+        for order, step in enumerate(output.steps, start=1):
+            hours = round(float(step.est_hours), 1)
+            total += hours
+            linked = other_gaps.get(skill_key(step.title)) or other_gaps.get(
+                skill_key(step.topic)
             )
-            for link in topic_links:
+            steps.append(
+                {
+                    "title": step.title[:200],
+                    "gap_id": str(gap.get("gap_id") or ""),
+                    "prerequisite_gap_id": str(linked.get("gap_id") or "") if linked else "",
+                    "order_index": order,
+                    "tag": str(step.tag or "Learn"),
+                    "topic": step.topic,
+                    "exercise": step.exercise,
+                    "milestone": step.milestone,
+                    "advice": step.advice,
+                    "est_hours": hours,
+                    "est_duration": f"{hours:g} hours estimated",
+                    "estimate_source": LLM_SOURCE,
+                    "is_capstone": bool(step.is_capstone),
+                }
+            )
+        total = round(total, 1)
+        totals = recalculate(
+            [
+                {"status": NOT_STARTED, "estHours": step["est_hours"], "phase": step["title"]}
+                for step in steps
+            ],
+            hours_per_week,
+            target_date,
+        )
+        rationale_future = rationale_pool.submit(
+            _coach_rationale,
+            gap=gap,
+            job=job,
+            steps=[
+                {
+                    "tag": step["tag"],
+                    "topic": step["topic"],
+                    "est_hours": step["est_hours"],
+                    "is_capstone": step["is_capstone"],
+                }
+                for step in steps
+            ],
+            learner_context=learner_context,
+            total_hours=total,
+            capacity=totals.get("capacity"),
+        )
+
+        topic_results = {
+            order: future.result() for order, future in topic_futures.items()
+        }
+        for order, step in enumerate(output.steps, start=1):
+            row = steps[order - 1]
+            links = step_links.get(order, [])
+            seen_urls = {str(link.get("url") or "") for link in links}
+            for link in topic_results.get(order, []):
                 url = str(link.get("url") or "")
                 if not url or url in seen_urls or url in used_urls:
                     continue
@@ -437,50 +566,23 @@ def _draft_from_output(
                     links.append(_link_payload(link))
                     if len(links) == 3:
                         break
-        hours = round(float(step.est_hours), 1)
-        total += hours
-        linked = other_gaps.get(skill_key(step.title)) or other_gaps.get(
-            skill_key(step.topic)
-        )
-        steps.append(
-            {
-                "title": step.title[:200],
-                "gap_id": str(gap.get("gap_id") or ""),
-                "prerequisite_gap_id": str(linked.get("gap_id") or "") if linked else "",
-                "order_index": order,
-                "tag": str(step.tag or "Learn"),
-                "topic": step.topic,
-                "exercise": step.exercise,
-                "milestone": step.milestone,
-                "advice": step.advice,
-                "est_hours": hours,
-                "est_duration": f"{hours:g} hours estimated",
-                "estimate_source": LLM_SOURCE,
-                "links": links,
-                "resource_note": "" if links else RESOURCE_MISSING,
-                "suggested_search": "" if links else suggested_search(step.title),
-                "is_capstone": bool(step.is_capstone),
-            }
-        )
-    total = round(total, 1)
-    totals = recalculate(
-        [
-            {"status": NOT_STARTED, "estHours": step["est_hours"], "phase": step["title"]}
-            for step in steps
-        ],
-        hours_per_week,
-        target_date,
-    )
-    # Show the LLM's structured reasoning on every roadmap, not only when over
-    # budget; Python's fit note remains the fallback if the call fails.
-    fit_note = _coach_rationale(
-        gap=gap,
-        job=job,
-        steps=steps,
-        learner_context=learner_context,
-        total_hours=total,
-        capacity=totals.get("capacity"),
-    ) or totals["fitNote"]
+            row["links"] = links
+            row["resource_note"] = "" if links else RESOURCE_MISSING
+            row["suggested_search"] = "" if links else suggested_search(step.title)
+            if progress is not None:
+                progress("steps", order, len(output.steps))
+
+        # Show the LLM's structured reasoning on every roadmap, not only when over
+        # budget; Python's fit note remains the fallback if the call fails.
+        try:
+            fit_note = rationale_future.result() or ""
+        except Exception:  # noqa: BLE001 - the note is display-only
+            fit_note = ""
+        fit_note = fit_note or totals["fitNote"]
+    finally:
+        if topic_pool is not None:
+            topic_pool.shutdown(wait=False, cancel_futures=True)
+        rationale_pool.shutdown(wait=False, cancel_futures=True)
     draft = {
         "skill": canonical_skill(gap["skill"]),
         "gap_id": str(gap.get("gap_id") or ""),
@@ -582,18 +684,26 @@ def _llm_output(
     )[:12000]
     issues: list[str] = []
     for attempt in range(2):
-        output = run_structured_agent(
-            schema=SkillRoadmapOutput,
-            system_prompt=CAREER_COACH,
-            user_prompt=prompt,
-        )
-        if output is None:
-            issues.append(f"Coach attempt {attempt + 1} returned no usable roadmap.")
-            continue
-        problems = _validate_output(output, gap, learner_context)
-        if not problems:
-            return output, issues
-        issues.extend(problems)
+        with timed(
+            "roadmap.llm_output",
+            attempt=attempt + 1,
+            status="empty",
+        ) as llm_timer:
+            output = run_structured_agent(
+                schema=SkillRoadmapOutput,
+                system_prompt=CAREER_COACH,
+                user_prompt=prompt,
+            )
+            if output is None:
+                issues.append(f"Coach attempt {attempt + 1} returned no usable roadmap.")
+                continue
+            problems = _validate_output(output, gap, learner_context)
+            if not problems:
+                llm_timer.meta["status"] = "ok"
+                return output, issues
+            llm_timer.meta["status"] = "issues"
+            llm_timer.meta["issues"] = len(problems)
+            issues.extend(problems)
     return None, issues
 
 
@@ -622,6 +732,31 @@ def generate_draft(
     hours_per_week: float | None = None,
     target_date: str | None = None,
     learner_context: dict[str, Any] | None = None,
+    progress=None,
+) -> dict[str, Any] | None:
+    """Time the whole draft generation without changing its behaviour."""
+    with timed("roadmap.generate_total", status="error") as timer:
+        draft = _generate_draft_impl(
+            job_id,
+            skill_name,
+            hours_per_week=hours_per_week,
+            target_date=target_date,
+            learner_context=learner_context,
+            progress=progress,
+        )
+        timer.meta["status"] = "ok" if draft is not None else "missing"
+        if draft is not None:
+            timer.meta["steps"] = len(draft.get("steps") or [])
+        return draft
+
+
+def _generate_draft_impl(
+    job_id: str,
+    skill_name: str,
+    hours_per_week: float | None = None,
+    target_date: str | None = None,
+    learner_context: dict[str, Any] | None = None,
+    progress=None,
 ) -> dict[str, Any] | None:
     """Generate a draft without writing the database. LLM output only."""
     # Reject broad, non-actionable terms before the gap lookup: a generic skill
@@ -634,65 +769,82 @@ def generate_draft(
             "management'), or break it into concrete skills first."
         )
 
-    found = _gap_for_skill(job_id, skill_name)
-    if found is None:
-        return None
-    gap, analysis = found
+    with timed("roadmap.pre_llm_setup", status="ok") as setup_timer:
+        found = _gap_for_skill(job_id, skill_name)
+        if found is None:
+            return None
+        gap, analysis = found
 
-    context = _job_and_user(job_id)
-    if context is None:
-        return None
-    job, user = context
+        context = _job_and_user(job_id)
+        if context is None:
+            return None
+        job, user = context
 
-    learner_context = normalize_learner_context(
-        learner_context, hours_per_week=hours_per_week, target_date=target_date
-    )
-    free_only = bool((learner_context or {}).get("freeOnly", False))
-    styles = list((learner_context or {}).get("learningStyle") or [])
-    allowed_links = _learning_links(
-        gap["skill"],
-        level=gap.get("target_level"),
-        limit=5,
-        free_only=free_only,
-        learning_styles=styles,
-    )
-    output, llm_issues = _llm_output(
-        gap=gap,
-        job=job,
-        allowed_links=allowed_links,
-        hours_per_week=hours_per_week,
-        target_date=target_date,
-        learner_context=learner_context,
-    )
+        learner_context = normalize_learner_context(
+            learner_context, hours_per_week=hours_per_week, target_date=target_date
+        )
+        free_only = bool((learner_context or {}).get("freeOnly", False))
+        styles = list((learner_context or {}).get("learningStyle") or [])
+        setup_timer.meta["gaps"] = len(analysis.get("gaps") or [])
+    with timed("roadmap.learning_links_total", status="ok") as links_timer:
+        allowed_links = _learning_links(
+            gap["skill"],
+            level=gap.get("target_level"),
+            limit=5,
+            free_only=free_only,
+            learning_styles=styles,
+        )
+        links_timer.meta["links"] = len(allowed_links)
+    with telemetry.span("roadmap", "llm_roadmap"):
+        output, llm_issues = _llm_output(
+            gap=gap,
+            job=job,
+            allowed_links=allowed_links,
+            hours_per_week=hours_per_week,
+            target_date=target_date,
+            learner_context=learner_context,
+        )
     if output is None:
         raise RoadmapScopeError("Could not generate the roadmap: " + " ".join(llm_issues))
 
     model = get_settings().llm_model
 
-    with SessionLocal() as db:
-        existing = _existing_roadmap_id(db, user.id, job.id, gap["skill"])
+    with timed("roadmap.existing_lookup", status="ok"):
+        with SessionLocal() as db:
+            existing = _existing_roadmap_id(db, user.id, job.id, gap["skill"])
 
-    draft, used_urls = _draft_from_output(
-        output,
-        gap=gap,
-        job=job,
-        analysis=analysis,
-        allowed_links=allowed_links,
-        model=model,
-        existing_roadmap_id=existing,
-        hours_per_week=hours_per_week,
-        target_date=target_date,
-        learner_context=learner_context,
-    )
+    with timed(
+        "roadmap.draft_from_output",
+        status="ok",
+        steps=len(output.steps),
+    ) as draft_timer:
+        draft, used_urls = _draft_from_output(
+            output,
+            gap=gap,
+            job=job,
+            analysis=analysis,
+            allowed_links=allowed_links,
+            model=model,
+            existing_roadmap_id=existing,
+            hours_per_week=hours_per_week,
+            target_date=target_date,
+            learner_context=learner_context,
+            progress=progress,
+        )
+        draft_timer.meta["links_used"] = len(used_urls)
     allowed_urls = used_urls or {str(link.get("url") or "") for link in allowed_links}
-    report = validate_roadmap(
-        draft,
-        gap=gap,
-        job_title=job.title,
-        company=job.company,
-        allowed_urls=allowed_urls,
-        learner_context=learner_context,
-    )
+    with timed("roadmap.validation", status="ok") as validation_timer:
+        with telemetry.span("roadmap", "validate"):
+            report = validate_roadmap(
+                draft,
+                gap=gap,
+                job_title=job.title,
+                company=job.company,
+                allowed_urls=allowed_urls,
+                learner_context=learner_context,
+            )
+        validation_timer.meta["blocking"] = len(report["blocking"])
+        validation_timer.meta["warnings"] = len(report["warnings"])
     if report["blocking"]:
         raise RoadmapScopeError(
             "Coach output failed roadmap validation: " + " ".join(report["blocking"][:3])
@@ -784,6 +936,27 @@ def _saved_roadmap_plans(
     return plans
 
 
+def _plan_tokens(topics: list[str]) -> set[str]:
+    stop = {
+        "the", "and", "for", "with", "from", "your", "this", "that", "into",
+        "using", "learn", "build", "prove", "applied", "basic", "basics",
+        "introduction", "advanced", "intermediate", "beginner", "step",
+    }
+    tokens: set[str] = set()
+    for topic in topics:
+        for token in re.findall(r"[a-z0-9]+", str(topic).lower()):
+            if len(token) >= 3 and token not in stop:
+                tokens.add(token)
+    return tokens
+
+
+def _topic_overlap(left: list[str], right: list[str]) -> float:
+    a, b = _plan_tokens(left), _plan_tokens(right)
+    if not a or not b:
+        return 0.0
+    return len(a & b) / len(a | b)
+
+
 def _find_similar_saved_roadmap(
     db: Session,
     user: User,
@@ -791,9 +964,11 @@ def _find_similar_saved_roadmap(
     draft: SkillRoadmapDraft,
     exclude_id: str | None = None,
 ) -> dict[str, Any] | None:
-    """Ask the LLM whether a saved roadmap covers substantially the same course."""
-    if not llm_available():
-        return None
+    """Find a saved roadmap that covers substantially the same course.
+
+    A cheap deterministic comparison handles the obvious cases. The LLM is only
+    consulted when topic overlap is ambiguous, so most saves make no model call.
+    """
     candidates = _saved_roadmap_plans(db, user.id, exclude_id=exclude_id)
     if not candidates:
         return None
@@ -807,6 +982,23 @@ def _find_similar_saved_roadmap(
             if (step.topic or step.title)
         ][:10],
     }
+    scored = [
+        (
+            _topic_overlap(new_plan["topics"], list(item.get("topics") or [])),
+            item,
+        )
+        for item in candidates
+    ]
+    scored.sort(key=lambda pair: pair[0], reverse=True)
+    best_score, best = scored[0]
+    if best_score >= 0.65:
+        return {
+            **best,
+            "reason": "Same skill with substantially overlapping topics.",
+        }
+    if best_score < 0.2 or not llm_available():
+        return None
+
     prompt = json.dumps(
         {
             "newRoadmap": new_plan,
@@ -822,18 +1014,24 @@ def _find_similar_saved_roadmap(
         },
         default=str,
     )[:7000]
-    try:
-        output = run_structured_agent(
-            schema=SimilarRoadmapCheck,
-            system_prompt=(
-                CAREER_COACH
-                + "\nFor this task only compare roadmaps and fill the SimilarRoadmapCheck "
-                "fields. Do not generate a roadmap."
-            ),
-            user_prompt=prompt,
-        )
-    except Exception:
-        return None
+    with timed(
+        "roadmap.find_similar_saved_roadmap",
+        candidates=len(candidates),
+        status="error",
+    ) as similar_timer:
+        try:
+            output = run_structured_agent(
+                schema=SimilarRoadmapCheck,
+                system_prompt=(
+                    CAREER_COACH
+                    + "\nFor this task only compare roadmaps and fill the SimilarRoadmapCheck "
+                    "fields. Do not generate a roadmap."
+                ),
+                user_prompt=prompt,
+            )
+            similar_timer.meta["status"] = "ok"
+        except Exception:
+            return None
     if output is None or not output.similar:
         return None
     match = next(
@@ -879,32 +1077,65 @@ def save_draft(job_id: str, payload: SkillRoadmapSave) -> dict[str, Any] | None:
     if any(step.est_hours <= 0 for step in draft.steps):
         raise RoadmapScopeError("Every step needs a positive hour estimate.")
 
-    allowed_urls = {
-        str(link.get("url"))
-        for link in _learning_links(
-            gap["skill"],
-            level=gap.get("target_level"),
-            limit=5,
-            free_only=free_only,
-            learning_styles=styles,
-        )
-    }
-    for step in draft.steps:
-        allowed_urls.update(str(link.url) for link in step.links)
-    for step in draft.steps:
-        step_urls = {str(link.url) for link in step.links}
-        if step_urls and not step_urls <= allowed_urls:
-            allowed_urls.update(
+    # Validate against the allowed-link set without opening the network first.
+    # A cached miss may retry live, but an unverified URL is never accepted.
+    with telemetry.span("save", "link_validation"), timed(
+        "roadmap.save.link_validation",
+        steps=len(draft.steps),
+        status="ok",
+    ) as validation_timer:
+        allowed_urls = {
+            str(link.get("url"))
+            for link in _learning_links(
+                gap["skill"],
+                level=gap.get("target_level"),
+                limit=5,
+                free_only=free_only,
+                learning_styles=styles,
+                allow_live=False,
+            )
+        }
+        if not allowed_urls:
+            allowed_urls = {
                 str(link.get("url"))
                 for link in _learning_links(
                     gap["skill"],
                     level=gap.get("target_level"),
-                    topic=step.topic or step.title,
                     limit=5,
                     free_only=free_only,
                     learning_styles=styles,
                 )
-            )
+            }
+        for step in draft.steps:
+            step_urls = {str(link.url) for link in step.links}
+            if step_urls and not step_urls <= allowed_urls:
+                allowed_urls.update(
+                    str(link.get("url"))
+                    for link in _learning_links(
+                        gap["skill"],
+                        level=gap.get("target_level"),
+                        topic=step.topic or step.title,
+                        limit=5,
+                        free_only=free_only,
+                        learning_styles=styles,
+                        allow_live=False,
+                    )
+                )
+            if step_urls and not step_urls <= allowed_urls:
+                # Cache miss: one bounded live lookup, then drop whatever still
+                # cannot be verified. Never persist a URL Python did not return.
+                allowed_urls.update(
+                    str(link.get("url"))
+                    for link in _learning_links(
+                        gap["skill"],
+                        level=gap.get("target_level"),
+                        topic=step.topic or step.title,
+                        limit=5,
+                        free_only=free_only,
+                        learning_styles=styles,
+                    )
+                )
+        validation_timer.meta["allowed_urls"] = len(allowed_urls)
     report = validate_roadmap(
         draft.model_dump(),
         gap=gap,
@@ -1062,12 +1293,14 @@ def save_draft(job_id: str, payload: SkillRoadmapSave) -> dict[str, Any] | None:
                         checked=bool(link.get("checked", True)),
                     )
                 )
-        try:
-            db.commit()
-        except IntegrityError as exc:
-            db.rollback()
-            existing_id = _existing_roadmap_id(db, user.id, job.id, gap["skill"])
-            if existing_id:
-                raise RoadmapConflict(existing_id) from exc
-            raise
+        with timed("roadmap.save.db_write", tasks=len(tasks), status="ok") as db_timer:
+            try:
+                db.commit()
+            except IntegrityError as exc:
+                db_timer.meta["status"] = "conflict"
+                db.rollback()
+                existing_id = _existing_roadmap_id(db, user.id, job.id, gap["skill"])
+                if existing_id:
+                    raise RoadmapConflict(existing_id) from exc
+                raise
         return {"roadmap_id": roadmap.id, "version": roadmap.version, "saved": True}

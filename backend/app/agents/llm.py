@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import json
 import logging
-from typing import Any, Sequence, TypeVar
+import threading
+from typing import Any, Callable, Sequence, TypeVar
 
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import (
@@ -18,7 +19,7 @@ from langchain_core.messages import (
     ToolMessage,
 )
 from langchain_core.tools import BaseTool
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
 from app.services import cost
@@ -26,6 +27,43 @@ from app.services import cost
 T = TypeVar("T", bound=BaseModel)
 logger = logging.getLogger(__name__)
 DEEPSEEK_DEFAULT_BASE_URL = "https://api.deepseek.com"
+
+# Diagnostics for the most recent structured call in this thread. Extraction
+# runs in worker threads, so a thread-local keeps each chunk's metadata apart.
+_CALL_META = threading.local()
+
+
+def pop_call_meta() -> dict[str, Any]:
+    """Return and clear the last call's diagnostics (counts and status only)."""
+    meta = dict(getattr(_CALL_META, "value", {}) or {})
+    _CALL_META.value = {}
+    return meta
+
+
+def _set_call_meta(meta: dict[str, Any]) -> None:
+    _CALL_META.value = dict(meta)
+
+
+def update_call_meta(**meta: Any) -> None:
+    """Merge extra diagnostics into the current call without losing earlier keys."""
+    current = dict(getattr(_CALL_META, "value", {}) or {})
+    current.update(meta)
+    _CALL_META.value = current
+
+
+def _validation_error_path(exc: ValidationError) -> str:
+    """First failing field path and rule, with no input or response text."""
+    try:
+        errors = exc.errors()
+    except Exception:  # noqa: BLE001 - diagnostics must never mask the error
+        return ""
+    if not errors:
+        return ""
+    first = errors[0] if isinstance(errors[0], dict) else {}
+    location = ".".join(str(part) for part in (first.get("loc") or ()))
+    rule = str(first.get("type") or "")
+    return f"{location}:{rule}" if location else rule
+
 
 
 def is_deepseek_provider(provider: str) -> bool:
@@ -127,8 +165,12 @@ def call_openai_compat_json(
     temperature: float = 0.0,
     timeout_seconds: float | None = None,
     max_output_tokens: int | None = None,
+    parse: Callable[[str], T] | None = None,
 ) -> T:
     """Invoke DeepSeek or OpenAI Chat Completions in JSON mode and validate with Pydantic.
+
+    ``parse`` lets a caller replace whole-response validation with its own parser
+    (used by requirement extraction to validate each item independently).
 
     Keeping the system prompt + JSON schema stable at the front of the message
     maximizes DeepSeek's automatic KV-cache hit savings ($0.003/1M off-peak).
@@ -179,19 +221,50 @@ def call_openai_compat_json(
     if is_deepseek_provider(provider):
         req_kwargs["extra_body"] = _deepseek_extra_body(task=task)
 
-    response = client.chat.completions.create(**req_kwargs)
+    meta: dict[str, Any] = {
+        "finish_reason": "",
+        "output_tokens": 0,
+        "max_tokens": int(max_output_tokens or 0),
+        "input_chars": len(user_content),
+        "model": chosen_model,
+        "provider": provider,
+    }
+    _set_call_meta(meta)
+    try:
+        response = client.chat.completions.create(**req_kwargs)
+    except Exception:
+        update_call_meta(finish_reason="request_error", structural_failure=True)
+        raise
     usage = getattr(response, "usage", None)
     cost.record_model(
         input_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
         output_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
     )
     content = ""
-    if getattr(response, "choices", None):
-        content = str(getattr(response.choices[0].message, "content", "") or "")
+    choice = response.choices[0] if getattr(response, "choices", None) else None
+    if choice is not None:
+        content = str(getattr(choice.message, "content", "") or "")
+    update_call_meta(
+        finish_reason=str(getattr(choice, "finish_reason", "") or ""),
+        output_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
+    )
     cleaned = _strip_json_fences(content)
     if not cleaned:
+        update_call_meta(error_type="EmptyResponse", error_path="", structural_failure=True)
         raise ValueError("Model returned an empty JSON response.")
-    return schema.model_validate_json(cleaned)
+    try:
+        return (parse or schema.model_validate_json)(cleaned)
+    except ValidationError as exc:
+        update_call_meta(
+            error_type=type(exc).__name__,
+            error_path=_validation_error_path(exc),
+            error_count=len(exc.errors()),
+            structural_failure=True,
+        )
+        raise
+    except Exception as exc:  # noqa: BLE001 - schema/parse errors vary
+        update_call_meta(error_type=type(exc).__name__, error_path="")
+        raise
 
 
 def _to_json(value: Any) -> str:

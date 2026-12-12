@@ -8,8 +8,10 @@ from app.schemas.roadmaps import (
     SkillRoadmapGenerate,
     SkillRoadmapSave,
 )
+from app.schemas.runs import RunRead
 from app.schemas.users import TargetJobRequest
-from app.services import assessment, skill_roadmap
+from app.services import assessment, roadmap_run, skill_roadmap, telemetry
+from app.timing import timed
 
 router = APIRouter(tags=["jobs"])
 
@@ -54,8 +56,43 @@ def job_gaps(job_id: str) -> GapsResponse:
 @router.post("/jobs/{job_id}/roadmap", response_model=SkillRoadmapDraft)
 def generate_skill_roadmap(job_id: str, payload: SkillRoadmapGenerate) -> SkillRoadmapDraft:
     """Generate a draft for ONE selected gap. Nothing is written to the database."""
+    with timed("roadmap.request_total", status="error") as request_timer:
+        try:
+            with telemetry.collect("roadmap_generate"):
+                draft = skill_roadmap.generate_draft(
+                    job_id,
+                    payload.skill_name,
+                    hours_per_week=payload.hours_per_week,
+                    target_date=payload.target_date,
+                    learner_context=(
+                        payload.learner_context.model_dump(by_alias=True)
+                        if payload.learner_context is not None
+                        else None
+                    ),
+                )
+        except skill_roadmap.RoadmapScopeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            ) from exc
+        if draft is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Job or actionable gap not found for that skill",
+            )
+        request_timer.meta["status"] = "ok"
+        request_timer.meta["steps"] = len(draft.get("steps") or [])
+        return SkillRoadmapDraft(**draft)
+
+
+@router.post(
+    "/jobs/{job_id}/roadmap/start",
+    response_model=RunRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+async def start_skill_roadmap_job(job_id: str, payload: SkillRoadmapGenerate) -> RunRead:
+    """Start roadmap generation as a background run with live SSE progress."""
     try:
-        draft = skill_roadmap.generate_draft(
+        run = roadmap_run.start_roadmap_run(
             job_id,
             payload.skill_name,
             hours_per_week=payload.hours_per_week,
@@ -66,16 +103,11 @@ def generate_skill_roadmap(job_id: str, payload: SkillRoadmapGenerate) -> SkillR
                 else None
             ),
         )
-    except skill_roadmap.RoadmapScopeError as exc:
+    except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)
+            status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)
         ) from exc
-    if draft is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Job or actionable gap not found for that skill",
-        )
-    return SkillRoadmapDraft(**draft)
+    return RunRead.model_validate(run)
 
 
 @router.get("/jobs/{job_id}/roadmap", response_model=RoadmapRead | None)
@@ -95,7 +127,8 @@ def get_saved_skill_roadmap(job_id: str, skill: str = Query(..., min_length=1)) 
 def save_skill_roadmap(job_id: str, payload: SkillRoadmapSave) -> RoadmapCreated:
     """Save the user-approved draft; replacement requires replace=true."""
     try:
-        created = skill_roadmap.save_draft(job_id, payload)
+        with telemetry.collect("roadmap_save"):
+            created = skill_roadmap.save_draft(job_id, payload)
     except skill_roadmap.RoadmapConflict as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

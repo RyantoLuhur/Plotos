@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
@@ -28,8 +29,9 @@ from urllib.robotparser import RobotFileParser
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.services import cost
+from app.services import cost, telemetry
 from app.services.skills import canonical_skill, skills_in_text
+from app.timing import timed
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "demo_postings.json"
 LAST_RUN_FILE = get_settings().runtime_data_dir / "last_search_run.json"
@@ -93,6 +95,9 @@ class DiscoveryResult:
     location: str = ""
     is_static_fixture: bool = False
     telemetry: dict[str, Any] = field(default_factory=dict)
+    # True when a soft deadline stopped work before every posting was enriched.
+    partial: bool = False
+    partial_reason: str = ""
     # Public search identity shared across users (canonical role/location/mode).
     search_key: str = ""
     canonical: dict[str, Any] = field(default_factory=dict)
@@ -453,6 +458,18 @@ def load_last_run(role_family: str) -> dict[str, Any] | None:
     return None
 
 
+def _compact_last_run_postings(postings: list[dict[str, Any]], limit: int = 30) -> list[dict[str, Any]]:
+    """Keep the saved-run fallback small enough to write inside a request."""
+    compact: list[dict[str, Any]] = []
+    for posting in postings[:limit]:
+        item = dict(posting)
+        description = str(item.get("description") or "")
+        if len(description) > 1200:
+            item["description"] = description[:1200]
+        compact.append(item)
+    return compact
+
+
 def save_last_run(
     role_family: str,
     *,
@@ -462,22 +479,28 @@ def save_last_run(
     location: str = "",
 ) -> None:
     """Overwrite the one saved run for this role; it is a cache, not a dataset."""
-    payload: dict[str, Any] = {"runs": {}}
-    if LAST_RUN_FILE.exists():
+    with timed("search.save_last_run", postings=len(postings)) as timer:
+        payload: dict[str, Any] = {"runs": {}}
+        if LAST_RUN_FILE.exists():
+            try:
+                existing = json.loads(LAST_RUN_FILE.read_text(encoding="utf-8"))
+                if isinstance(existing, dict) and isinstance(existing.get("runs"), dict):
+                    payload = {"runs": existing["runs"]}
+            except (OSError, ValueError):
+                pass
+        saved_run = {
+            "searchedAt": searched_at,
+            "provider": provider,
+            "location": location,
+            "postings": _compact_last_run_postings(postings),
+        }
+        payload["runs"][role_family] = saved_run
+        payload["savedAt"] = datetime.now(timezone.utc).isoformat()
+        _atomic_write(LAST_RUN_FILE, payload)
         try:
-            existing = json.loads(LAST_RUN_FILE.read_text(encoding="utf-8"))
-            if isinstance(existing, dict) and isinstance(existing.get("runs"), dict):
-                payload = {"runs": existing["runs"]}
-        except (OSError, ValueError):
-            pass
-    payload["runs"][role_family] = {
-        "searchedAt": searched_at,
-        "provider": provider,
-        "location": location,
-        "postings": postings,
-    }
-    payload["savedAt"] = datetime.now(timezone.utc).isoformat()
-    _atomic_write(LAST_RUN_FILE, payload)
+            timer.meta["bytes"] = LAST_RUN_FILE.stat().st_size
+        except OSError:
+            timer.meta["bytes"] = 0
 
 
 def _seeded_date(postings: list[dict[str, Any]], fallback: str) -> str:
@@ -972,12 +995,19 @@ async def _live_discovery(
         try:
             from app.services.llm_relevance import filter_by_relevance
 
-            candidates = await asyncio.to_thread(
-                filter_by_relevance,
-                candidates,
-                str(query_label or role_family),
-                str(location or ""),
-            )
+            with timed(
+                "search.relevance_total",
+                candidates=len(candidates),
+                status="error",
+            ) as relevance_timer:
+                candidates = await asyncio.to_thread(
+                    filter_by_relevance,
+                    candidates,
+                    str(query_label or role_family),
+                    str(location or ""),
+                )
+                relevance_timer.meta["status"] = "ok"
+                relevance_timer.meta["kept"] = len(candidates)
         except Exception:
             logger.exception("LLM relevance check failed; keeping all candidates")
 
@@ -988,7 +1018,13 @@ async def _live_discovery(
         try:
             from app.services.llm_requirements import extract_requirements
 
-            mapped = await asyncio.to_thread(extract_requirements, candidates)
+            with timed(
+                "search.extraction_total",
+                postings=len(candidates),
+                status="error",
+            ) as extraction_timer:
+                mapped = await asyncio.to_thread(extract_requirements, candidates)
+                extraction_timer.meta["status"] = "ok"
             for posting in candidates:
                 requirements = mapped.get(str(posting.get("originalUrl")), [])
                 if requirements:
@@ -1431,6 +1467,32 @@ async def discover_postings(
     user_id: str | None = None,
     is_demo: bool = False,
 ) -> DiscoveryResult:
+    """Time the whole market-intelligence/search node without changing it."""
+    with timed(
+        "search.node.market_intelligence",
+        search_mode=search_mode,
+        is_demo=is_demo,
+        has_label=bool(query_label),
+    ):
+        return await _discover_postings_inner(
+            role_family,
+            location,
+            query_label,
+            search_mode=search_mode,
+            user_id=user_id,
+            is_demo=is_demo,
+        )
+
+
+async def _discover_postings_inner(
+    role_family: str,
+    location: str | None = None,
+    query_label: str | None = None,
+    *,
+    search_mode: str = "standard",
+    user_id: str | None = None,
+    is_demo: bool = False,
+) -> DiscoveryResult:
     """Discover postings for ``role_family`` using SerpApi Deep Search -> Tavily -> stale cache.
 
     ``query_label`` (for example a free-text target role) only changes the
@@ -1439,6 +1501,8 @@ async def discover_postings(
     settings = get_settings()
     role_family = canonical_role_family(role_family, query_label)
     today = date.today()
+    soft_deadline = float(settings.search_soft_deadline_seconds or 0)
+    deadline = time.monotonic() + soft_deadline if soft_deadline > 0 else None
     location = (location or settings.search_location or "").strip() or "worldwide"
     label = (query_label or role_family).strip() or role_family
     from app.services.query_normalize import canonicalize_search, search_fingerprint
@@ -1477,16 +1541,24 @@ async def discover_postings(
         from app.services.deep_search import read_stale_serpapi_cache, run_deep_search
 
         try:
-            deep = await asyncio.to_thread(
-                run_deep_search,
-                search_role,
-                search_location,
+            with telemetry.span("search", "deep_search"), timed(
+                "search.serpapi_total",
                 search_mode=search_mode,
-                user_id=user_id,
-                is_demo=is_demo,
-                settings=settings,
-                today=today,
-            )
+                status="error",
+            ) as serpapi_timer:
+                deep = await asyncio.to_thread(
+                    run_deep_search,
+                    search_role,
+                    search_location,
+                    search_mode=search_mode,
+                    user_id=user_id,
+                    is_demo=is_demo,
+                    settings=settings,
+                    today=today,
+                    deadline=deadline,
+                )
+                serpapi_timer.meta["status"] = "ok"
+                serpapi_timer.meta["postings"] = len(deep.postings or [])
             postings = list(deep.postings)
             provider = deep.provider
             deep_telemetry = dict(deep.telemetry or {})
@@ -1496,7 +1568,15 @@ async def discover_postings(
                 try:
                     from app.services.llm_requirements import extract_requirements
 
-                    mapped = await asyncio.to_thread(extract_requirements, postings)
+                    with telemetry.span("search", "extract_requirements", postings=len(postings)), timed(
+                        "search.extraction_total",
+                        postings=len(postings),
+                        status="error",
+                    ) as extraction_timer:
+                        mapped = await asyncio.to_thread(
+                            extract_requirements, postings, deadline=deadline
+                        )
+                        extraction_timer.meta["status"] = "ok"
                     for posting in postings:
                         extracted = mapped.get(str(posting.get("originalUrl") or ""))
                         if extracted:
@@ -1507,13 +1587,18 @@ async def discover_postings(
             from app.tools import validate_job_posting
 
             valid = [posting for posting in postings if validate_job_posting(posting)["valid"]]
-            save_last_run(
-                role_family,
-                provider=provider,
-                searched_at=deep.searched_at or today.isoformat(),
-                postings=postings,
-                location=location,
-            )
+            with telemetry.span("search", "save_last_run", postings=len(postings)):
+                save_last_run(
+                    role_family,
+                    provider=provider,
+                    searched_at=deep.searched_at or today.isoformat(),
+                    postings=postings,
+                    location=location,
+                )
+            partial = bool(getattr(deep, "partial", False))
+            partial_reason = str(getattr(deep, "partial_reason", "") or "")
+            if partial:
+                telemetry.mark_partial(partial_reason or "search soft deadline reached")
             return DiscoveryResult(
                 postings=postings,
                 provider=provider,
@@ -1523,6 +1608,8 @@ async def discover_postings(
                 cached=deep.cached,
                 location=deep.location or location,
                 telemetry=deep_telemetry,
+                partial=partial,
+                partial_reason=partial_reason,
                 canonical=canonical_payload,
                 search_key=search_key,
                 warnings=list(deep.warnings)

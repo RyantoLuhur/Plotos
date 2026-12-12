@@ -7,31 +7,41 @@ all scoring decisions deterministic.
 
 from __future__ import annotations
 
+import json
 import logging
+import threading
+import time
 from typing import Any
 
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 from app.core.config import get_settings
-from app.services import cost
+from app.services import cost, telemetry
 from app.services.gemini_pdf import (
     GeminiBudgetExceeded,
     GeminiNotConfigured,
     GeminiPdfError,
 )
 from app.services.skills import canonical_skill
+from app.timing import timed
 
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "req-v2"
 ALLOWED_KINDS = {"skill", "tool", "credential", "license", "experience", "language", "soft_skill"}
+# A one-letter canonical name is only kept when it is a real language/tool.
+ALLOWED_SINGLE_CHAR_CANONICAL = {"R", "C"}
+
+
+class RequirementParseError(ValueError):
+    """The whole response is unusable; individual item errors never raise this."""
 
 
 class RequirementItem(BaseModel):
     text_original: str = Field(min_length=2, max_length=300)
-    canonical_name: str = Field(min_length=2, max_length=120)
+    canonical_name: str = Field(min_length=1, max_length=120)
     kind: str = "skill"
     importance: str = "required"
     level_hint: str | None = None
@@ -45,6 +55,67 @@ class PostingRequirements(BaseModel):
 
 class RequirementBatch(BaseModel):
     postings: list[PostingRequirements] = Field(default_factory=list)
+
+
+def _parse_requirement_batch(raw: str) -> RequirementBatch:
+    """Validate one requirement at a time so a single bad item cannot reject a chunk.
+
+    Structural problems (invalid JSON, missing postings list) raise
+    ``RequirementParseError`` so the caller may split once. Bad items are
+    simply dropped and counted.
+    """
+    from app.agents.llm import update_call_meta
+
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        update_call_meta(structural_failure=True, error_type="RequirementParseError")
+        raise RequirementParseError("Requirement response was not valid JSON") from exc
+
+    if isinstance(data, dict) and isinstance(data.get("postings"), list):
+        raw_postings = data["postings"]
+    else:
+        update_call_meta(structural_failure=True, error_type="RequirementParseError")
+        raise RequirementParseError("Requirement response has no postings list")
+
+    dropped = 0
+    kept = 0
+    postings: list[PostingRequirements] = []
+    for raw_posting in raw_postings:
+        if not isinstance(raw_posting, dict):
+            dropped += 1
+            continue
+        raw_requirements = raw_posting.get("requirements")
+        if not isinstance(raw_requirements, list):
+            raw_requirements = []
+        requirements: list[RequirementItem] = []
+        for raw_item in raw_requirements:
+            if not isinstance(raw_item, dict):
+                dropped += 1
+                continue
+            item = dict(raw_item)
+            canonical = " ".join(str(item.get("canonical_name") or "").split())
+            if not canonical:
+                dropped += 1
+                continue
+            if len(canonical) == 1:
+                canonical = canonical.upper()
+                if canonical not in ALLOWED_SINGLE_CHAR_CANONICAL:
+                    dropped += 1
+                    continue
+            item["canonical_name"] = canonical
+            item["text_original"] = str(item.get("text_original") or "").strip()
+            try:
+                requirements.append(RequirementItem.model_validate(item))
+            except ValidationError:
+                dropped += 1
+        postings.append(
+            PostingRequirements(url=str(raw_posting.get("url") or "").strip(), requirements=requirements)
+        )
+        kept += len(requirements)
+
+    update_call_meta(dropped_items=dropped, kept_items=kept)
+    return RequirementBatch(postings=postings)
 
 
 class TermMapping(BaseModel):
@@ -133,6 +204,7 @@ def _generate(schema: type[BaseModel], prompt: str, content: str) -> BaseModel:
                     float(settings.llm_timeout_seconds),
                 ),
                 max_output_tokens=int(settings.llm_extraction_max_tokens),
+                parse=_parse_requirement_batch if schema is RequirementBatch else None,
             )
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -181,6 +253,12 @@ def _generate(schema: type[BaseModel], prompt: str, content: str) -> BaseModel:
 
 
 def normalize_skill_terms(terms: list[str]) -> dict[str, str]:
+    """Time skill-term normalisation without changing its behaviour."""
+    with timed("llm.normalize_skill_terms", terms=len(terms)):
+        return _normalize_skill_terms_impl(terms)
+
+
+def _normalize_skill_terms_impl(terms: list[str]) -> dict[str, str]:
     """Cache-backed canonicalisation shared by CV skills and job requirements."""
     unique = sorted({str(term).strip() for term in terms if str(term).strip()})
     if not unique:
@@ -212,6 +290,7 @@ def normalize_skill_terms(terms: list[str]) -> dict[str, str]:
         return result
 
     normalized: dict[str, str] = {}
+    llm_ok = False
     try:
         batch = _generate(TermBatch, _TERM_PROMPT, "\n".join(unresolved))
         for item in batch.mappings:
@@ -219,20 +298,24 @@ def normalize_skill_terms(terms: list[str]) -> dict[str, str]:
                 normalized[item.term] = item.canonical_name.strip()
         if set(normalized) != set(unresolved):
             raise ValueError("LLM term output did not cover every input term exactly once")
+        llm_ok = True
     except Exception:
         logger.warning("Term normalisation LLM failed; using deterministic fallback")
         normalized = {term: canonical_skill(term) for term in unresolved}
 
-    with SessionLocal() as db:
-        for term, canonical in normalized.items():
-            db.add(SkillAlias(
-                term=term,
-                canonical_name=canonical,
-                prompt_version=PROMPT_VERSION,
-                model=model,
-                confidence="high" if set(normalized) == set(unresolved) else "low",
-            ))
-        db.commit()
+    # Only persist LLM-confirmed mappings. A deterministic fallback must be
+    # retried next run instead of being frozen as if the model had agreed.
+    if llm_ok:
+        with SessionLocal() as db:
+            for term, canonical in normalized.items():
+                db.add(SkillAlias(
+                    term=term,
+                    canonical_name=canonical,
+                    prompt_version=PROMPT_VERSION,
+                    model=model,
+                    confidence="high",
+                ))
+            db.commit()
     result.update(normalized)
     return result
 
@@ -272,7 +355,117 @@ def _posting_fingerprint(posting: dict[str, Any], text: str, model: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+def _run_requirement_chunk(
+    chunk: list[dict[str, str]],
+    *,
+    split_retry: bool = False,
+    split_depth: int = 0,
+    stats: dict[str, int] | None = None,
+    lock: threading.Lock | None = None,
+) -> RequirementBatch:
+    """Extract one chunk. Item-level errors are dropped; only structural failure splits once."""
+    stats = stats if stats is not None else {}
+    lock = lock or threading.Lock()
+
+    def bump(key: str, amount: int = 1) -> None:
+        if amount:
+            with lock:
+                stats[key] = stats.get(key, 0) + amount
+
+    input_chars = sum(
+        len(item.get("url", "")) + len(item.get("title", "")) + len(item.get("text", ""))
+        for item in chunk
+    )
+
+    with timed(
+        "llm.extract_chunk",
+        size=len(chunk),
+        split_retry=split_retry,
+        split_depth=split_depth,
+        status="error",
+    ) as chunk_timer:
+        def _record_call_meta() -> dict[str, Any]:
+            from app.agents.llm import pop_call_meta
+
+            diagnostics = pop_call_meta()
+            chunk_timer.meta["postings"] = len(chunk)
+            chunk_timer.meta["input_chars"] = input_chars
+            for key in (
+                "finish_reason",
+                "output_tokens",
+                "max_tokens",
+                "dropped_items",
+                "kept_items",
+            ):
+                if key in diagnostics:
+                    chunk_timer.meta[key] = diagnostics[key]
+            return diagnostics
+
+        try:
+            batch = _generate(
+                RequirementBatch,
+                _PROMPT,
+                "\n\n".join(
+                    f"URL: {item['url']}\nTITLE: {item['title']}\nTEXT: {item['text']}"
+                    for item in chunk
+                ),
+            )
+            diagnostics = _record_call_meta()
+            chunk_timer.meta["status"] = "ok"
+            bump("kept_items", int(diagnostics.get("kept_items", 0) or 0))
+            bump("dropped_items", int(diagnostics.get("dropped_items", 0) or 0))
+            return batch
+        except Exception as exc:  # noqa: BLE001 - isolate a bad batch
+            diagnostics = _record_call_meta()
+            structural = bool(diagnostics.get("structural_failure"))
+            chunk_timer.meta["error"] = type(exc).__name__
+            chunk_timer.meta["error_type"] = (
+                diagnostics.get("error_type") or type(exc).__name__
+            )
+            chunk_timer.meta["error_path"] = diagnostics.get("error_path") or ""
+            chunk_timer.meta["structural_failure"] = structural
+            if "error_count" in diagnostics:
+                chunk_timer.meta["error_count"] = diagnostics["error_count"]
+            bump("failed_chunks")
+            if structural and split_depth == 0 and len(chunk) > 1:
+                # Exactly one split. A failed half is returned empty, never split again.
+                chunk_timer.meta["did_split"] = True
+                bump("split_retries")
+                midpoint = len(chunk) // 2
+                logger.info(
+                    "Requirement batch of %d failed (%s); retrying once as %d + %d",
+                    len(chunk),
+                    type(exc).__name__,
+                    midpoint,
+                    len(chunk) - midpoint,
+                )
+                left = _run_requirement_chunk(
+                    chunk[:midpoint],
+                    split_retry=True,
+                    split_depth=1,
+                    stats=stats,
+                    lock=lock,
+                )
+                right = _run_requirement_chunk(
+                    chunk[midpoint:],
+                    split_retry=True,
+                    split_depth=1,
+                    stats=stats,
+                    lock=lock,
+                )
+                return RequirementBatch(postings=[*left.postings, *right.postings])
+            if len(chunk) == 1:
+                logger.warning(
+                    "Requirement extraction failed for %s: %s",
+                    chunk[0].get("url", "")[:120],
+                    type(exc).__name__,
+                )
+            return RequirementBatch()
+
+
+def extract_requirements(
+    postings: list[dict[str, Any]], *, deadline: float | None = None
+) -> dict[str, list[dict[str, Any]]]:
     """Return {url: [requirement dicts]} for all API postings (up to 60) with 7-day DB cache."""
     if not postings:
         return {}
@@ -347,48 +540,64 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
         return cached_results
 
     chunks = [uncached_payload[i:i + 4] for i in range(0, len(uncached_payload), 4)]
-
-    def _run_chunk(chunk: list[dict[str, str]]) -> RequirementBatch:
-        try:
-            return _generate(
-                RequirementBatch,
-                _PROMPT,
-                "\n\n".join(
-                    f"URL: {item['url']}\nTITLE: {item['title']}\nTEXT: {item['text']}"
-                    for item in chunk
-                ),
-            )
-        except Exception as exc:  # noqa: BLE001 - isolate a bad batch
-            if len(chunk) <= 1:
-                logger.warning(
-                    "Requirement extraction failed for %s: %s",
-                    chunk[0].get("url", "")[:120],
-                    type(exc).__name__,
-                )
-                return RequirementBatch()
-            # A timeout or truncated JSON usually affects the whole batch.
-            # Retry in halves so healthy postings still get rich requirements.
-            midpoint = len(chunk) // 2
-            logger.info(
-                "Requirement batch of %d failed (%s); retrying as %d + %d",
-                len(chunk),
-                type(exc).__name__,
-                midpoint,
-                len(chunk) - midpoint,
-            )
-            left = _run_chunk(chunk[:midpoint])
-            right = _run_chunk(chunk[midpoint:])
-            return RequirementBatch(postings=[*left.postings, *right.postings])
+    stats = {
+        "chunks": len(chunks),
+        "split_retries": 0,
+        "failed_chunks": 0,
+        "dropped_items": 0,
+        "kept_items": 0,
+    }
+    stats_lock = threading.Lock()
 
     batches: list[RequirementBatch] = []
     if len(chunks) == 1:
-        batches.append(_run_chunk(chunks[0]))
+        if deadline is None or time.monotonic() < deadline:
+            batches.append(
+                _run_requirement_chunk(chunks[0], stats=stats, lock=stats_lock)
+            )
+        else:
+            telemetry.mark_partial(
+                "Requirement extraction skipped after the search time budget elapsed."
+            )
     else:
         from concurrent.futures import ThreadPoolExecutor
 
-        with ThreadPoolExecutor(max_workers=min(4, len(chunks))) as pool:
-            for chunk_batch in pool.map(_run_chunk, chunks):
-                batches.append(chunk_batch)
+        pool = ThreadPoolExecutor(max_workers=min(4, len(chunks)))
+        futures = []
+        completed_chunks = 0
+        try:
+            for chunk in chunks:
+                if deadline is not None and time.monotonic() >= deadline:
+                    break
+                futures.append(
+                    pool.submit(
+                        _run_requirement_chunk,
+                        chunk,
+                        stats=stats,
+                        lock=stats_lock,
+                    )
+                )
+            for future in futures:
+                remaining = None
+                if deadline is not None:
+                    remaining = max(0.0, deadline - time.monotonic())
+                try:
+                    batches.append(
+                        future.result(timeout=remaining)
+                        if remaining is not None
+                        else future.result()
+                    )
+                    completed_chunks += 1
+                except Exception:  # noqa: BLE001 - isolate slow batch
+                    future.cancel()
+            if completed_chunks < len(chunks):
+                telemetry.mark_partial(
+                    f"Requirement extraction stopped at {completed_chunks}/{len(chunks)} "
+                    "batches after the search time budget elapsed."
+                )
+        finally:
+            # Never block the caller on a thread still waiting on the network.
+            pool.shutdown(wait=False, cancel_futures=True)
 
     texts = {item["url"]: item["text"] for item in uncached_payload}
     raw_by_url: dict[str, list[RequirementItem]] = {}
@@ -413,6 +622,18 @@ def extract_requirements(postings: list[dict[str, Any]]) -> dict[str, list[dict[
                 requirement.level_hint = level if level in {"beginner", "intermediate", "advanced"} else None
                 cleaned.append(requirement)
             raw_by_url[url] = cleaned[:20]
+
+    with timed(
+        "llm.extraction_summary",
+        postings=len(raw_by_url),
+        requirements=sum(len(items) for items in raw_by_url.values()),
+        chunks=stats["chunks"],
+        split_retries=stats["split_retries"],
+        failed_chunks=stats["failed_chunks"],
+        dropped_items=stats["dropped_items"],
+        kept_items=stats["kept_items"],
+    ):
+        pass
 
     all_terms = [
         requirement.canonical_name

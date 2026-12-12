@@ -184,6 +184,7 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         ).strip() or "worldwide"
         from app.services.search import canonical_role_family, discover_postings  # local import avoids a cycle
         from app.services.query_normalize import profile_fingerprint
+        from app.services import telemetry as telemetry_service
 
         role_family = canonical_role_family(role_family, user.target_role)
 
@@ -191,15 +192,16 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         import asyncio
 
         search_mode = str((run.result or {}).get("searchMode") or "standard").strip().lower()
-        discovery = asyncio.run(
-            discover_postings(
-                role_family,
-                search_location,
-                query_label=(user.target_role or "").strip() or None,
-                search_mode=search_mode,
-                user_id=user.id,
+        with telemetry_service.collect("search") as search_telemetry:
+            discovery = asyncio.run(
+                discover_postings(
+                    role_family,
+                    search_location,
+                    query_label=(user.target_role or "").strip() or None,
+                    search_mode=search_mode,
+                    user_id=user.id,
+                )
             )
-        )
 
         previous_urls: set[str] = set()
         if run.kind == "reassess":
@@ -361,6 +363,11 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         ]
 
         warnings = list(discovery.warnings)
+        if discovery.partial:
+            warnings.append(
+                discovery.partial_reason
+                or "Search reached its time budget; some postings were only partially enriched."
+            )
         sample = check_sample_size(len(valid))
         if sample["isLow"]:
             warnings.append(sample["warning"])
@@ -415,6 +422,9 @@ def run_assessment(run_id: str) -> dict[str, Any]:
             },
             "newPostings": new_postings,
             "searchTelemetry": discovery.telemetry or {},
+            "telemetry": {"search": search_telemetry.to_dict()},
+            "searchPartial": discovery.partial,
+            "searchPartialReason": discovery.partial_reason,
             "searchMode": search_mode,
             # Public search identity (canonical role/location/mode) plus a hash of
             # the personal profile. Together they let a repeat search reuse a

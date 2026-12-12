@@ -382,3 +382,122 @@ def test_capstone_must_be_last_step(client, monkeypatch):
     )
     response = _generate(client, job, skill)
     assert response.status_code == 422, response.text
+
+
+def _verified_links(count: int) -> list[dict]:
+    return [
+        {
+            "title": f"Verified {index}",
+            "url": f"https://verified.test/{index}",
+            "provider": "Example",
+            "level": "Beginner",
+            "cost": "free",
+            "kind": "article",
+            "source": "Tavily",
+            "duration": "",
+            "lastChecked": "2026-12-12",
+            "checked": True,
+        }
+        for index in range(1, count + 1)
+    ]
+
+
+def _draft_step(title, topic, *, hours=2.0, urls=(), capstone=False):
+    return SkillRoadmapStepOutput(
+        title=title,
+        tag="Prove" if capstone else "Learn",
+        topic=topic,
+        exercise="Exercise",
+        milestone="Milestone",
+        advice="Advice.",
+        est_hours=hours,
+        links=[SkillRoadmapLinkCandidate(url=url) for url in urls],
+        is_capstone=capstone,
+    )
+
+
+def _draft(output, allowed_links, monkeypatch, *, hours_per_week=None, target_date=None):
+    from app.db.models import JobListing
+
+    job = JobListing(id="job-1", title="AI Engineer", company="Acme")
+    return skill_roadmap._draft_from_output(
+        output,
+        gap={"skill": "Python", "target_level": "Beginner"},
+        job=job,
+        analysis={"gaps": []},
+        allowed_links=allowed_links,
+        model=None,
+        existing_roadmap_id=None,
+        hours_per_week=hours_per_week,
+        target_date=target_date,
+    )
+
+
+def test_topic_lookup_is_skipped_when_a_step_already_has_three_links(monkeypatch):
+    allowed = _verified_links(3)
+    output = SkillRoadmapOutput(
+        skill="Python",
+        overview="Overview.",
+        steps=[
+            _draft_step("Step 1", "Topic 1", urls=[link["url"] for link in allowed]),
+            _draft_step("Step 2", "Topic 2", capstone=True),
+        ],
+    )
+    calls: list[str | None] = []
+    monkeypatch.setattr(skill_roadmap, "llm_available", lambda: False)
+
+    def fake_links(skill, **kwargs):
+        calls.append(kwargs.get("topic"))
+        return _verified_links(5)
+
+    monkeypatch.setattr(skill_roadmap, "find_learning_links", fake_links)
+    draft, used_urls = _draft(output, allowed, monkeypatch)
+
+    assert calls == ["Topic 2"]  # step 1 already has 3 verified links
+    assert len(draft["steps"][0]["links"]) == 3
+    assert used_urls <= {link["url"] for link in allowed} | {
+        link["url"] for link in _verified_links(5)
+    }
+
+
+def test_rationale_runs_concurrently_and_failure_keeps_python_fit_note(monkeypatch):
+    monkeypatch.setattr(skill_roadmap, "llm_available", lambda: True)
+    monkeypatch.setattr(skill_roadmap, "find_learning_links", lambda *a, **k: [])
+    monkeypatch.setattr(
+        skill_roadmap,
+        "_coach_rationale",
+        lambda **kwargs: (_ for _ in ()).throw(RuntimeError("coach down")),
+    )
+    output = SkillRoadmapOutput(
+        skill="Python",
+        overview="Overview.",
+        steps=[
+            _draft_step("Step 1", "Topic 1", hours=3.0),
+            _draft_step("Step 2", "Topic 2", hours=4.0, capstone=True),
+        ],
+    )
+    draft, _used = _draft(
+        output, [], monkeypatch, hours_per_week=10.0, target_date="2030-01-01"
+    )
+
+    assert len(draft["steps"]) == 2
+    assert draft["total_hours"] == 7.0
+    assert draft["fit_note"].startswith("Fits the target date")  # Python fallback
+
+
+def test_topic_links_never_add_unverified_urls(monkeypatch):
+    monkeypatch.setattr(skill_roadmap, "llm_available", lambda: False)
+    monkeypatch.setattr(skill_roadmap, "find_learning_links", lambda *a, **k: [])
+    output = SkillRoadmapOutput(
+        skill="Python",
+        overview="Overview.",
+        steps=[
+            _draft_step("Step 1", "Topic 1", urls=["https://invented.test/1"]),
+            _draft_step("Step 2", "Topic 2", capstone=True),
+        ],
+    )
+    draft, used_urls = _draft(output, [], monkeypatch)
+
+    assert all(not step["links"] for step in draft["steps"])
+    assert used_urls == set()
+

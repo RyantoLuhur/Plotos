@@ -19,7 +19,8 @@ from sqlalchemy import func, select
 from app.core.config import Settings, get_settings
 from app.db.base import SessionLocal
 from app.db.models import SerpApiCache, SerpApiCreditLedger, utcnow
-from app.services import cost
+from app.services import cost, telemetry
+from app.timing import timed
 from app.services.serpapi_engines import (
     FetchedPosting,
     dedupe_fetched_postings,
@@ -52,6 +53,8 @@ class DeepSearchResult:
     location: str = ""
     warnings: list[str] = field(default_factory=list)
     telemetry: dict[str, Any] = field(default_factory=dict)
+    partial: bool = False
+    partial_reason: str = ""
 
 
 # --------------------------------------------------------------------------- #
@@ -622,7 +625,14 @@ def _fetch_google_jobs(
         if next_page_token:
             params["next_page_token"] = next_page_token
         try:
-            data = _call_serpapi_raw("google_jobs", params, settings=settings, user_id=user_id)
+            with timed(
+                "serpapi.google_jobs.page",
+                page=page_idx + 1,
+                attempt="primary",
+                status="error",
+            ) as page_timer:
+                data = _call_serpapi_raw("google_jobs", params, settings=settings, user_id=user_id)
+                page_timer.meta["status"] = "ok"
             credits_spent += 1
         except httpx.HTTPStatusError as exc:
             # 400 fallback for unsupported `location` format on page 0.
@@ -631,7 +641,14 @@ def _fetch_google_jobs(
                     k: v for k, v in base_params.items() if k not in {"location", "hl"}
                 }
                 fallback_params["q"] = f"{query} {location}".strip()
-                data = _call_serpapi_raw("google_jobs", fallback_params, settings=settings, user_id=user_id)
+                with timed(
+                    "serpapi.google_jobs.page",
+                    page=page_idx + 1,
+                    attempt="fallback_400",
+                    status="error",
+                ) as page_timer:
+                    data = _call_serpapi_raw("google_jobs", fallback_params, settings=settings, user_id=user_id)
+                    page_timer.meta["status"] = "ok"
                 credits_spent += 1
                 base_params = fallback_params
             else:
@@ -647,14 +664,28 @@ def _fetch_google_jobs(
             if "location" in base_params or "hl" in base_params:
                 fallback_params = {k: v for k, v in base_params.items() if k not in {"location", "hl"}}
                 fallback_params["q"] = f"{query} {location}".strip()
-                data = _call_serpapi_raw("google_jobs", fallback_params, settings=settings, user_id=user_id)
+                with timed(
+                    "serpapi.google_jobs.page",
+                    page=page_idx + 1,
+                    attempt="fallback_location",
+                    status="error",
+                ) as page_timer:
+                    data = _call_serpapi_raw("google_jobs", fallback_params, settings=settings, user_id=user_id)
+                    page_timer.meta["status"] = "ok"
                 credits_spent += 1
                 base_params = fallback_params
                 page_jobs = data.get("jobs_results") or []
                 err = str(data.get("error") or "").lower()
             if (err or not page_jobs) and "gl" in base_params:
                 global_params = {k: v for k, v in base_params.items() if k != "gl"}
-                data = _call_serpapi_raw("google_jobs", global_params, settings=settings, user_id=user_id)
+                with timed(
+                    "serpapi.google_jobs.page",
+                    page=page_idx + 1,
+                    attempt="fallback_global",
+                    status="error",
+                ) as page_timer:
+                    data = _call_serpapi_raw("google_jobs", global_params, settings=settings, user_id=user_id)
+                    page_timer.meta["status"] = "ok"
                 credits_spent += 1
                 base_params = global_params
                 page_jobs = data.get("jobs_results") or []
@@ -826,25 +857,34 @@ def run_deep_search(
     is_demo: bool = False,
     settings: Settings | None = None,
     today: date | None = None,
+    deadline: float | None = None,
 ) -> DeepSearchResult:
     """Execute Plotos Deep Search across SerpApi engines with cache, budget & circuit guards."""
     settings = settings or get_settings()
     today_date = today or date.today()
     retrieved_at = utcnow().isoformat()
+    deadline_hit = False
+    deadline_reason = ""
+
+    def _remaining() -> float | None:
+        if deadline is None:
+            return None
+        return max(0.0, deadline - time.monotonic())
     mode = "freelance" if search_mode == "freelance" and settings.serpapi_freelance_enabled else "standard"
     clean_query = " ".join((query or "").split()).strip()
     clean_loc = (location or settings.search_location or "worldwide").strip() or "worldwide"
     freelance_suggested = mode == "standard" and "freelance" in clean_query.lower()
 
     cache_key = build_cache_key("deep_bundle", clean_query, clean_loc, search_mode=mode)
-    cached = read_serpapi_cache(cache_key)
+    with telemetry.span("search", "deep_cache_read"):
+        cached = read_serpapi_cache(cache_key)
     if cached is not None:
         cached_postings = _upgrade_cached_postings(list(cached.get("postings") or []))
         cached_older = _upgrade_cached_postings(list(cached.get("olderPostings") or []))
-        telemetry = dict(cached.get("telemetry") or {})
-        telemetry["cacheHit"] = True
-        telemetry["creditsUsed"] = 0
-        telemetry["freelanceSuggested"] = freelance_suggested
+        cached_telemetry = dict(cached.get("telemetry") or {})
+        cached_telemetry["cacheHit"] = True
+        cached_telemetry["creditsUsed"] = 0
+        cached_telemetry["freelanceSuggested"] = freelance_suggested
         _record_ledger_entry(
             engine="deep_summary",
             user_id=user_id,
@@ -861,7 +901,7 @@ def run_deep_search(
             warnings=[
                 f"Search results reused from global cache (retrieved {cached.get('retrievedAt') or today_date.isoformat()}, 0 SerpApi credits used)."
             ],
-            telemetry=telemetry,
+            telemetry=cached_telemetry,
         )
 
     # Check monthly budget & per-user daily cache-miss limit before spending SerpApi credits.
@@ -917,59 +957,107 @@ def run_deep_search(
         run_google = "google_jobs" in configured or tier == "google_only"
 
         tasks: dict[str, Any] = {}
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            if run_google:
-                engines_called.append("google_jobs")
-                tasks["google_jobs"] = pool.submit(
-                    _fetch_google_jobs,
-                    clean_query,
-                    clean_loc,
-                    max_pages=google_pages,
-                    settings=settings,
-                    today=today_date,
-                    retrieved_at=retrieved_at,
-                    user_id=user_id,
-                    gl=query_plan.gl,
-                )
-            if run_glassdoor:
-                engines_called.append("glassdoor_jobs")
-                tasks["glassdoor_jobs"] = pool.submit(
-                    _fetch_glassdoor_jobs,
-                    clean_query,
-                    clean_loc,
-                    settings=settings,
-                    today=today_date,
-                    retrieved_at=retrieved_at,
-                    user_id=user_id,
-                )
-            if run_indeed:
-                engines_called.append("indeed_jobs")
-                tasks["indeed_jobs"] = pool.submit(
-                    _fetch_indeed_jobs,
-                    clean_query,
-                    clean_loc,
-                    settings=settings,
-                    today=today_date,
-                    retrieved_at=retrieved_at,
-                    user_id=user_id,
-                )
+        pool = ThreadPoolExecutor(max_workers=4)
+        if run_google:
+            engines_called.append("google_jobs")
+            tasks["google_jobs"] = pool.submit(
+                _fetch_google_jobs,
+                clean_query,
+                clean_loc,
+                max_pages=google_pages,
+                settings=settings,
+                today=today_date,
+                retrieved_at=retrieved_at,
+                user_id=user_id,
+                gl=query_plan.gl,
+            )
+        if run_glassdoor:
+            engines_called.append("glassdoor_jobs")
+            tasks["glassdoor_jobs"] = pool.submit(
+                _fetch_glassdoor_jobs,
+                clean_query,
+                clean_loc,
+                settings=settings,
+                today=today_date,
+                retrieved_at=retrieved_at,
+                user_id=user_id,
+            )
+        if run_indeed:
+            engines_called.append("indeed_jobs")
+            tasks["indeed_jobs"] = pool.submit(
+                _fetch_indeed_jobs,
+                clean_query,
+                clean_loc,
+                settings=settings,
+                today=today_date,
+                retrieved_at=retrieved_at,
+                user_id=user_id,
+            )
 
-            for engine_name, fut in tasks.items():
-                try:
-                    items, spent = fut.result(timeout=float(settings.serpapi_engine_timeout_s or 10.0) * 2.5)
-                    fetched.extend(items)
-                    credits_used += spent
-                except Exception as exc:  # noqa: BLE001 - partial results allowed
-                    logger.warning("SerpApi engine %s failed in Deep Search: %s", engine_name, exc)
-                    warnings.append(f"{engine_name} unavailable ({exc}); continuing with partial results.")
+        for engine_name, fut in tasks.items():
+            remaining = _remaining()
+            if remaining is not None and remaining <= 0:
+                fut.cancel()
+                deadline_hit = True
+                deadline_reason = "Search time budget elapsed before every engine returned."
+                telemetry.record(
+                    "search", f"engine_{engine_name}_skipped", 0.0, reason="deadline"
+                )
+                continue
+            try:
+                budget = (
+                    float(settings.serpapi_engine_timeout_s or 10.0) * 2.5
+                    if remaining is None
+                    else min(float(settings.serpapi_engine_timeout_s or 10.0) * 2.5, remaining)
+                )
+                with telemetry.span("search", f"engine_{engine_name}"), timed(
+                    f"serpapi.{engine_name}",
+                    engine=engine_name,
+                    status="error",
+                ) as engine_timer:
+                    items, spent = fut.result(timeout=budget)
+                    engine_timer.meta["status"] = "ok"
+                    engine_timer.meta["items"] = len(items)
+                    engine_timer.meta["credits"] = spent
+                telemetry.record(
+                    "search",
+                    f"engine_{engine_name}_items",
+                    0.0,
+                    items=len(items),
+                    credits=spent,
+                )
+                fetched.extend(items)
+                credits_used += spent
+            except Exception as exc:  # noqa: BLE001 - partial results allowed
+                if isinstance(exc, TimeoutError) and _remaining() == 0:
+                    deadline_hit = True
+                    deadline_reason = "Search time budget elapsed while an engine was still running."
+                telemetry.record(
+                    "search",
+                    f"engine_{engine_name}_error",
+                    0.0,
+                    error=type(exc).__name__,
+                )
+                logger.warning("SerpApi engine %s failed in Deep Search: %s", engine_name, exc)
+                warnings.append(f"{engine_name} unavailable ({exc}); continuing with partial results.")
+        # Do not block on an engine that is still waiting on the network.
+        pool.shutdown(wait=False, cancel_futures=True)
 
     raw_counts = _evidence_counts(fetched)
-    fresh, older = filter_postings(
-        fetched, clean_query, today_date, fresh_days=int(settings.serpapi_fresh_days or 30)
-    )
-    unique_fresh, dupes_removed = dedupe_fetched_postings(fresh)
-    unique_older, older_dupes = dedupe_fetched_postings(older)
-    dupes_removed += older_dupes
+    with timed(
+        "search.relevance_total",
+        raw=len(fetched),
+        status="ok",
+    ) as relevance_timer:
+        fresh, older = filter_postings(
+            fetched, clean_query, today_date, fresh_days=int(settings.serpapi_fresh_days or 30)
+        )
+        unique_fresh, dupes_removed = dedupe_fetched_postings(fresh)
+        unique_older, older_dupes = dedupe_fetched_postings(older)
+        dupes_removed += older_dupes
+        relevance_timer.meta["fresh"] = len(unique_fresh)
+        relevance_timer.meta["older"] = len(unique_older)
+        relevance_timer.meta["duplicates"] = dupes_removed
 
     # Step 5: Title variants & location expansion when < deep_target (only in full Deep Search).
     deep_target = int(settings.serpapi_deep_target or 25)
@@ -978,6 +1066,7 @@ def run_deep_search(
         and tier == "full"
         and len(unique_fresh) < deep_target
         and (get_monthly_credits_used() + 1) < int(settings.serpapi_monthly_budget or 250)
+        and (_remaining() is None or (_remaining() or 0) > 5)
     ):
         extra_queries: list[tuple[str, str]] = []
         for variant in query_plan.title_variants:
@@ -986,29 +1075,52 @@ def run_deep_search(
             extra_queries.append((clean_query, expanded_loc))
 
         if extra_queries:
-            extra_fetched: list[FetchedPosting] = []
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                futs = [
-                    pool.submit(
-                        _fetch_google_jobs,
-                        q_text,
-                        q_loc,
-                        max_pages=1,
-                        settings=settings,
-                        today=today_date,
-                        retrieved_at=retrieved_at,
-                        user_id=user_id,
-                        gl=query_plan.gl,
-                    )
-                    for q_text, q_loc in extra_queries[:4]
-                ]
-                for fut in futs:
-                    try:
-                        items, spent = fut.result(timeout=float(settings.serpapi_engine_timeout_s or 10.0) + 5.0)
-                        extra_fetched.extend(items)
-                        credits_used += spent
-                    except Exception as exc:  # noqa: BLE001
-                        logger.info("Deep Search expansion query skipped: %s", exc)
+            with timed(
+                "search.expansion_wave",
+                queries=len(extra_queries[:4]),
+                status="ok",
+            ) as wave_timer:
+                extra_fetched: list[FetchedPosting] = []
+                pool = ThreadPoolExecutor(max_workers=4)
+                futs = []
+                try:
+                    for q_text, q_loc in extra_queries[:4]:
+                        if _remaining() is not None and (_remaining() or 0) <= 0:
+                            deadline_hit = True
+                            break
+                        futs.append(
+                            pool.submit(
+                                _fetch_google_jobs,
+                                q_text,
+                                q_loc,
+                                max_pages=1,
+                                settings=settings,
+                                today=today_date,
+                                retrieved_at=retrieved_at,
+                                user_id=user_id,
+                                gl=query_plan.gl,
+                            )
+                        )
+                    for fut in futs:
+                        remaining = _remaining()
+                        if remaining is not None and remaining <= 0:
+                            fut.cancel()
+                            deadline_hit = True
+                            continue
+                        budget = (
+                            float(settings.serpapi_engine_timeout_s or 10.0) + 5.0
+                            if remaining is None
+                            else min(float(settings.serpapi_engine_timeout_s or 10.0) + 5.0, remaining)
+                        )
+                        try:
+                            items, spent = fut.result(timeout=budget)
+                            extra_fetched.extend(items)
+                            credits_used += spent
+                        except Exception as exc:  # noqa: BLE001
+                            logger.info("Deep Search expansion query skipped: %s", exc)
+                finally:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                wave_timer.meta["items"] = len(extra_fetched)
 
             if extra_fetched:
                 ex_counts = _evidence_counts(extra_fetched)
@@ -1039,7 +1151,7 @@ def run_deep_search(
         )
 
     latency_ms = int((time.monotonic() - t_start) * 1000)
-    telemetry = {
+    telemetry_payload = {
         "enginesCalled": engines_called,
         "creditsUsed": credits_used,
         "latencyMs": latency_ms,
@@ -1052,6 +1164,8 @@ def run_deep_search(
         "cacheHit": False,
         "searchMode": mode,
         "freelanceSuggested": freelance_suggested,
+        "partial": deadline_hit,
+        "partialReason": deadline_reason,
         "queryPlan": {
             "gl": query_plan.gl,
             "isUs": query_plan.is_us,
@@ -1095,7 +1209,7 @@ def run_deep_search(
         "provider": provider_label,
         "postings": posting_dicts,
         "olderPostings": older_dicts,
-        "telemetry": telemetry,
+        "telemetry": telemetry_payload,
     }
     write_serpapi_cache(
         cache_key,
@@ -1119,5 +1233,7 @@ def run_deep_search(
         cached=False,
         location=clean_loc,
         warnings=warnings,
-        telemetry=telemetry,
+        telemetry=telemetry_payload,
+        partial=deadline_hit,
+        partial_reason=deadline_reason,
     )

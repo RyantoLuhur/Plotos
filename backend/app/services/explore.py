@@ -240,6 +240,9 @@ def read_dimension_cache(
         return None
     try:
         envelope = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
         expires_at = _parse_utc_iso(str(envelope["expires_at"]))
         if datetime.now(timezone.utc) >= expires_at:
             return None

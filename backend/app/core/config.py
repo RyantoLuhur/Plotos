@@ -83,6 +83,10 @@ class Settings(BaseSettings):
     search_max_results: int = 30
     search_fetch_timeout_seconds: float = 8.0
     search_user_agent: str = "Plotos/0.1 (competition MVP; contact: team@plotos.local)"
+    # Soft budget for the whole job-search node. When it elapses, work stops
+    # starting and whatever was collected is returned, flagged as partial.
+    # 0 disables the budget (tests and offline fixtures).
+    search_soft_deadline_seconds: float = 35.0
 
     # LangGraph agents. "none" keeps the pipeline fully deterministic (offline
     # demo). Set provider to deepseek, google_genai, or openai and supply a key
@@ -100,7 +104,8 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 20.0
     # Batch extraction returns many structured items per call, so it needs a
     # longer read timeout and an explicit output cap to avoid truncated JSON.
-    llm_extraction_timeout_seconds: float = 60.0
+    # Kept below the node's soft deadline so one slow batch cannot dominate.
+    llm_extraction_timeout_seconds: float = 28.0
     llm_extraction_max_tokens: int = 8000
     llm_max_retries: int = 1
     llm_max_tool_rounds: int = 3

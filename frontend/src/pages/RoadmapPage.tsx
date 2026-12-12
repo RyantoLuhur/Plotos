@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, type ApiError } from "../api/client";
+import { api, streamSse, type ApiError } from "../api/client";
 import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/CapstoneReviewModal";
 import { DuolingoSkillTree } from "../components/DuolingoSkillTree";
 import { RoadmapIntakeSheet } from "../components/RoadmapIntakeSheet";
@@ -376,6 +376,7 @@ export function RoadmapPage({
   const [savedBackup, setSavedBackup] = useState<SkillRoadmapState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [genPhase, setGenPhase] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -444,6 +445,64 @@ export function RoadmapPage({
         body.learnerContext = context;
         if (context.hoursPerWeek != null) body.hoursPerWeek = context.hoursPerWeek;
         if (context.targetDate) body.targetDate = context.targetDate;
+      }
+      // Preferred path: start a background run and stream real phases. The
+      // blocking endpoint stays as a fallback for older deployments.
+      try {
+        const run = await api<{ id: string }>(
+          `/jobs/${encodeURIComponent(activeJobId)}/roadmap/start`,
+          { method: "POST", body: JSON.stringify(body) },
+        );
+        if (run?.id) {
+          setGenPhase("Menyiapkan roadmap…");
+          return await new Promise<Record<string, unknown>>((resolve, reject) => {
+            let stop: (() => void) | null = null;
+            const fail = (reason: Error) => {
+              stop?.();
+              setGenPhase("");
+              reject(reason);
+            };
+            stop = streamSse(
+              `/runs/${encodeURIComponent(run.id)}/events`,
+              (event) => {
+                try {
+                  const payload = JSON.parse(event.data) as { message?: string };
+                  if (payload?.message) setGenPhase(payload.message);
+                } catch {
+                  // Ignore malformed frames; progress text is cosmetic.
+                }
+              },
+              () => {
+                stop?.();
+                void (async () => {
+                  try {
+                    const detail = await api<{
+                      status?: string;
+                      error?: string;
+                      result?: { draft?: Record<string, unknown> };
+                    }>(`/runs/${encodeURIComponent(run.id)}`);
+                    const draft = detail?.result?.draft;
+                    if (draft) {
+                      resolve(draft);
+                    } else {
+                      reject(new Error(detail?.error || "Roadmap generation finished without a draft."));
+                    }
+                  } catch (reason) {
+                    reject(reason as Error);
+                  } finally {
+                    setGenPhase("");
+                  }
+                })();
+              },
+              fail,
+            );
+          });
+        }
+      } catch (reason) {
+        const apiErr = reason as ApiError;
+        setGenPhase("");
+        // 404/405 means this backend does not expose the background route.
+        if (apiErr.status !== 404 && apiErr.status !== 405) throw reason;
       }
       return api<Record<string, unknown>>(
         `/jobs/${encodeURIComponent(activeJobId)}/roadmap`,
@@ -1029,7 +1088,7 @@ export function RoadmapPage({
               title={
                 reassessBusy
                   ? "Reassessing your skill progress…"
-                  : `Generating your focused roadmap for ${skillName}…`
+                  : genPhase || `Generating your focused roadmap for ${skillName}…`
               }
               subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
               variant="two-col"

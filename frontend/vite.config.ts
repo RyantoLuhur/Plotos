@@ -32,6 +32,19 @@ function spaRouteHtmlFallback(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), spaRouteHtmlFallback()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/three")) return "three";
+          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) {
+            return "react-vendor";
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   optimizeDeps: {
     // The 3D campus lives under public/campus and resolves three through its own
     // import map. Keep the dependency scanner on the React app entry only.

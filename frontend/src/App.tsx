@@ -1,13 +1,22 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { LandingPage } from "./pages/LandingPage";
 import { ConfirmPage } from "./pages/ConfirmPage";
 import { GapsPage } from "./pages/GapsPage";
 import { IntakePage } from "./pages/IntakePage";
 import { RankedJobsPage } from "./pages/RankedJobsPage";
-import { RoadmapPage } from "./pages/RoadmapPage";
-import { ExplorePage } from "./pages/ExplorePage";
-import { WorldPage } from "./pages/WorldPage";
-import { ShareWallPage } from "./pages/ShareWallPage";
+
+const RoadmapPage = lazy(() =>
+  import("./pages/RoadmapPage").then((m) => ({ default: m.RoadmapPage })),
+);
+const ExplorePage = lazy(() =>
+  import("./pages/ExplorePage").then((m) => ({ default: m.ExplorePage })),
+);
+const WorldPage = lazy(() =>
+  import("./pages/WorldPage").then((m) => ({ default: m.WorldPage })),
+);
+const ShareWallPage = lazy(() =>
+  import("./pages/ShareWallPage").then((m) => ({ default: m.ShareWallPage })),
+);
 import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./api/client";
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
 import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
@@ -31,6 +40,12 @@ import {
 } from "./types/assessment";
 
 type RouteView = "landing" | "world" | "explore" | "sharewall" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
+
+const RouteFallback = () => (
+  <div className="min-h-screen flex items-center justify-center text-sm" style={{ backgroundColor: "var(--color-warm-fog)", color: "var(--color-graphite)" }}>
+    Loading…
+  </div>
+);
 const LIVE_SESSION_KEY = "plotos:liveAssessment";
 const LIVE_MODE_KEY = "plotos:liveMode";
 
@@ -1018,24 +1033,34 @@ export function App() {
   };
 
   if (route.view === "world") {
-    return <WorldPage onExit={navigateHome} onEnterPortal={handlePortalEnter} />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <WorldPage onExit={navigateHome} onEnterPortal={handlePortalEnter} />
+      </Suspense>
+    );
   }
 
   if (route.view === "sharewall") {
-    return <ShareWallPage onBackHome={navigateHome} />;
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <ShareWallPage onBackHome={navigateHome} />
+      </Suspense>
+    );
   }
 
   if (route.view === "explore") {
     return (
-      <ExplorePage
-        onBackHome={navigateHome}
-        onFindPostings={() => {
-          navigateToUpload();
-        }}
-        onCompareProfile={() => {
-          navigateToUpload();
-        }}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <ExplorePage
+          onBackHome={navigateHome}
+          onFindPostings={() => {
+            navigateToUpload();
+          }}
+          onCompareProfile={() => {
+            navigateToUpload();
+          }}
+        />
+      </Suspense>
     );
   }
 
@@ -1049,19 +1074,21 @@ export function App() {
       gapJob ??
       null;
     return (
-      <RoadmapPage
-        jobId={roadmapJobId || activeJob?.id || ""}
-        skillName={roadmapSkill}
-        liveMode={liveMode}
-        jobTitleHint={activeJob?.title}
-        companyHint={activeJob?.company}
-        jobs={roadmapJobs}
-        onNavigateStep={navigateStep}
-        onBackToGaps={() => navigateStep(4)}
-        onBackHome={navigateHome}
-        onReassess={liveMode ? () => void runReassess() : undefined}
-        reassessBusy={reassessBusy}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <RoadmapPage
+          jobId={roadmapJobId || activeJob?.id || ""}
+          skillName={roadmapSkill}
+          liveMode={liveMode}
+          jobTitleHint={activeJob?.title}
+          companyHint={activeJob?.company}
+          jobs={roadmapJobs}
+          onNavigateStep={navigateStep}
+          onBackToGaps={() => navigateStep(4)}
+          onBackHome={navigateHome}
+          onReassess={liveMode ? () => void runReassess() : undefined}
+          reassessBusy={reassessBusy}
+        />
+      </Suspense>
     );
   }
 
