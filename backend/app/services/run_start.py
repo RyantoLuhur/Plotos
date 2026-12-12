@@ -3,15 +3,94 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime, timezone, timedelta
 
 from fastapi import HTTPException, status
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.events import registry
-from app.db.models import AnalysisRun, User
+from app.db.models import AnalysisRun, JobListing, User
 
 _RUN_TASKS: set[asyncio.Task[None]] = set()
+
+
+def _as_aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _find_reusable_run(
+    db: Session, user: User, *, search_mode: str
+) -> AnalysisRun | None:
+    """Return a recent completed run for the same search and unchanged profile.
+
+    Postings are public and cached globally, but matches, gaps and coaching are
+    personal, so reuse is scoped to one user and a profile fingerprint. Reassess
+    runs never reuse because the user explicitly asked for a fresh assessment.
+    """
+    settings = get_settings()
+    ttl = int(settings.run_reuse_ttl_minutes or 0)
+    if ttl <= 0:
+        return None
+
+    from app.services.query_normalize import (
+        canonicalize_search,
+        profile_fingerprint,
+        search_fingerprint,
+    )
+
+    role = (user.target_role or "").strip() or (user.role_family or "ai-ml")
+    location = (
+        user.location_preference or settings.search_location or "worldwide"
+    ).strip() or "worldwide"
+    canonical = canonicalize_search(
+        role, location, search_mode=search_mode, allow_llm=False
+    )
+    search_key = search_fingerprint(canonical, search_mode)
+    profile_key = profile_fingerprint(user)
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=ttl)
+
+    candidates = (
+        db.query(AnalysisRun)
+        .filter(
+            AnalysisRun.user_id == user.id,
+            AnalysisRun.kind == "full_assessment",
+            AnalysisRun.status == "completed",
+        )
+        .order_by(AnalysisRun.created_at.desc())
+        .limit(5)
+        .all()
+    )
+    for run in candidates:
+        result = dict(run.result or {})
+        if result.get("searchKey") != search_key:
+            continue
+        if result.get("profileFingerprint") != profile_key:
+            continue
+        if str(result.get("searchMode") or "standard").strip().lower() != search_mode:
+            continue
+        completed_at = _as_aware(run.completed_at) or _as_aware(run.created_at)
+        if completed_at is None or completed_at < cutoff:
+            continue
+        job_count = db.scalar(
+            select(func.count(JobListing.id)).where(JobListing.run_id == run.id)
+        )
+        if not job_count:
+            # A later run may have pruned these listings.
+            continue
+        run.result = {
+            **result,
+            "reused": True,
+            "reusedAt": datetime.now(timezone.utc).isoformat(),
+            "searchCanonical": canonical.model_dump(by_alias=True),
+        }
+        db.commit()
+        return run
+    return None
 
 
 def start_run(
@@ -55,6 +134,11 @@ def start_run(
     )
     if active is not None:
         return active
+
+    if kind == "full_assessment":
+        reusable = _find_reusable_run(db, user, search_mode=search_mode)
+        if reusable is not None:
+            return reusable
 
     # Loading the pipeline also imports LangGraph and optional LLM integrations.
     # Defer that cost until an assessment is requested, before persisting a run

@@ -183,6 +183,7 @@ def run_assessment(run_id: str) -> dict[str, Any]:
             user.location_preference or settings.search_location or "worldwide"
         ).strip() or "worldwide"
         from app.services.search import canonical_role_family, discover_postings  # local import avoids a cycle
+        from app.services.query_normalize import profile_fingerprint
 
         role_family = canonical_role_family(role_family, user.target_role)
 
@@ -415,6 +416,12 @@ def run_assessment(run_id: str) -> dict[str, Any]:
             "newPostings": new_postings,
             "searchTelemetry": discovery.telemetry or {},
             "searchMode": search_mode,
+            # Public search identity (canonical role/location/mode) plus a hash of
+            # the personal profile. Together they let a repeat search reuse a
+            # completed run without ever mixing two users' matches.
+            "searchKey": discovery.search_key,
+            "searchCanonical": discovery.canonical,
+            "profileFingerprint": profile_fingerprint(user),
         }
 
         run.result = result

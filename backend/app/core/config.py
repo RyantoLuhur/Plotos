@@ -76,6 +76,10 @@ class Settings(BaseSettings):
     # static Malaysia fixture as live search results. Tests/offline demos enable it.
     allow_demo_fixture: bool = False
     search_cache_ttl_minutes: int = 360
+    # Reuse a completed full assessment for the same canonical search and an
+    # unchanged profile. 0 disables run-level reuse (searches still hit the
+    # cross-user posting cache). Reassess runs are never reused.
+    run_reuse_ttl_minutes: int = 30
     search_max_results: int = 30
     search_fetch_timeout_seconds: float = 8.0
     search_user_agent: str = "Plotos/0.1 (competition MVP; contact: team@plotos.local)"

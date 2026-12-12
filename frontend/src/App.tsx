@@ -797,6 +797,8 @@ export function App() {
       setBackendSearchNotice(`Static sample data (offline snapshot, dated ${searchedAt || "N/A"}) shown for ${searchLocation}. Not a current or verified live listing.`);
     } else if (provider.startsWith("Saved run")) {
       setBackendSearchNotice(`Showing a saved search from ${searchedAt} for ${searchLocation}. It was not rechecked during this run, so postings are marked unverifiable.`);
+    } else if (meta.reused) {
+      setBackendSearchNotice(`Reused a recent assessment for ${searchLocation}: same normalized search and unchanged profile, so no new search credits were spent.`);
     } else {
       setBackendSearchNotice("");
     }

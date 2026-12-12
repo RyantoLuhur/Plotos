@@ -93,6 +93,9 @@ class DiscoveryResult:
     location: str = ""
     is_static_fixture: bool = False
     telemetry: dict[str, Any] = field(default_factory=dict)
+    # Public search identity shared across users (canonical role/location/mode).
+    search_key: str = ""
+    canonical: dict[str, Any] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- #
@@ -1342,6 +1345,9 @@ def _fallback(
     today: str,
     location: str | None = None,
     query_label: str | None = None,
+    *,
+    canonical: dict[str, Any] | None = None,
+    search_key: str = "",
 ) -> DiscoveryResult:
     settings = get_settings()
     location = (location or settings.search_location or "").strip() or "worldwide"
@@ -1408,6 +1414,8 @@ def _fallback(
         searched_at=searched_at,
         query=query_for(query_label or role_family, location),
         location=location,
+        canonical=canonical or {},
+        search_key=search_key,
         warnings=[
             f"{reason} {label} This is a cache of one run, not a collected dataset."
         ],
@@ -1433,7 +1441,14 @@ async def discover_postings(
     today = date.today()
     location = (location or settings.search_location or "").strip() or "worldwide"
     label = (query_label or role_family).strip() or role_family
-    query = query_for(label, location)
+    from app.services.query_normalize import canonicalize_search, search_fingerprint
+
+    canonical = canonicalize_search(label, location, search_mode=search_mode)
+    search_role = canonical.role or label
+    search_location = canonical.location or location
+    search_key = search_fingerprint(canonical, search_mode)
+    canonical_payload = canonical.model_dump(by_alias=True)
+    query = query_for(search_role, search_location)
 
     use_serpapi = bool(settings.serpapi_api_key)
     use_deep = use_serpapi and (
@@ -1446,6 +1461,8 @@ async def discover_postings(
             today.isoformat(),
             location,
             query_label=label,
+            canonical=canonical_payload,
+            search_key=search_key,
         )
 
     # 1) Deep Search orchestrator (handles its own global DB cache, credit guard & 4 engines)
@@ -1462,8 +1479,8 @@ async def discover_postings(
         try:
             deep = await asyncio.to_thread(
                 run_deep_search,
-                label,
-                location,
+                search_role,
+                search_location,
                 search_mode=search_mode,
                 user_id=user_id,
                 is_demo=is_demo,
@@ -1506,6 +1523,8 @@ async def discover_postings(
                 cached=deep.cached,
                 location=deep.location or location,
                 telemetry=deep_telemetry,
+                canonical=canonical_payload,
+                search_key=search_key,
                 warnings=list(deep.warnings)
                 or [
                     f"Deep Search run on {deep.searched_at or today.isoformat()} for {location}; "
@@ -1516,7 +1535,7 @@ async def discover_postings(
             serpapi_error = exc
             logger.info("SerpApi Deep Search fallback triggered (%s)", exc)
 
-    key = _query_key(settings, label, location)
+    key = _query_key(settings, search_role, search_location)
     if not use_deep:
         cached = read_cache(key, settings.search_cache_ttl_minutes)
         if cached and cached.get("postings"):
@@ -1531,6 +1550,8 @@ async def discover_postings(
                 query=query,
                 cached=True,
                 location=str(cached.get("location") or location),
+                canonical=canonical_payload,
+                search_key=search_key,
                 warnings=[
                     f"Search results reused from the per-query cache; original search run on "
                     f"{cached.get('searchedAt') or 'an earlier date'}."
@@ -1540,7 +1561,7 @@ async def discover_postings(
     try:
         if use_serpapi and not use_deep:
             try:
-                postings = await _serpapi_google_jobs(settings, role_family, today, location, label)
+                postings = await _serpapi_google_jobs(settings, role_family, today, search_location, search_role)
             except Exception as exc:  # noqa: BLE001
                 serpapi_error = exc
                 if not settings.search_api_key:
@@ -1556,13 +1577,13 @@ async def discover_postings(
             try:
                 from app.services.llm_query_planner import plan_queries
 
-                plan = await asyncio.to_thread(plan_queries, label, location)
+                plan = await asyncio.to_thread(plan_queries, search_role, search_location)
                 queries = plan.queries
                 if plan.role_family:
                     role_family = canonical_role_family(plan.role_family)
             except Exception:
                 logger.info("Query planner unavailable; using deterministic query", exc_info=True)
-            postings = await _live_discovery(settings, role_family, today, location, label, queries)
+            postings = await _live_discovery(settings, role_family, today, search_location, search_role, queries)
             for item in postings:
                 item.setdefault("sourceEngine", settings.search_provider)
                 item.setdefault("evidenceLevel", "partial")
@@ -1603,6 +1624,8 @@ async def discover_postings(
             query=query,
             location=location,
             telemetry={"enginesCalled": [settings.search_provider], "fallbackUsed": True},
+            canonical=canonical_payload,
+            search_key=search_key,
             warnings=[
                 f"Live search run on {today.isoformat()} for {location}; {len(valid)} of "
                 f"{len(postings)} opened posting(s) are verified active. "
@@ -1613,7 +1636,7 @@ async def discover_postings(
         if use_deep:
             from app.services.deep_search import read_stale_serpapi_cache
 
-            stale = read_stale_serpapi_cache(label, location, search_mode=search_mode, max_age_days=7)
+            stale = read_stale_serpapi_cache(search_role, search_location, search_mode=search_mode, max_age_days=7)
             if stale and stale.get("postings"):
                 retrieved_date = str(stale.get("retrievedAt") or today.isoformat())
                 return DiscoveryResult(
@@ -1625,6 +1648,8 @@ async def discover_postings(
                     cached=True,
                     location=location,
                     telemetry={**dict(stale.get("telemetry") or {}), "stale": True, "cacheHit": True},
+                    canonical=canonical_payload,
+                    search_key=search_key,
                     warnings=[
                         f"Live search failed ({exc}). Showing cached results retrieved {retrieved_date} (within 7-day window)."
                     ],
@@ -1635,6 +1660,8 @@ async def discover_postings(
             today.isoformat(),
             location,
             query_label=label,
+            canonical=canonical_payload,
+            search_key=search_key,
         )
 
 
