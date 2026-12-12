@@ -128,13 +128,39 @@ function readBindPose(THREE, model) {
 }
 
 // Cache each bone's rest rotation and the world axes expressed in its own
-// rest space, exactly like the local procedural rig in main.js.
-function makeRig(THREE, model) {
+// rest space, exactly like the local procedural rig in main.js. The local rig
+// is passed in when available: a few bones (notably the arms) export inverse
+// bind matrices that disagree with their node rest pose, so deriving the rest
+// pose from the IBM alone leaves remote arms stuck. Reusing main.js's captured
+// rest quaternions/axes keeps every remote bone in parity with the local one.
+function makeRig(THREE, model, sourceRig) {
   const bones = Object.create(null);
   model.traverse((child) => {
     if (child.isBone) bones[child.name] = child;
   });
-  const { rest, axes } = readBindPose(THREE, model);
+
+  let rest;
+  let axes;
+  const sourceRest = sourceRig?.restQuat;
+  const sourceAxes = sourceRig?.axes;
+  if (sourceRest?.size && sourceAxes?.size) {
+    rest = new Map();
+    axes = new Map();
+    for (const name of Object.keys(bones)) {
+      const restQ = sourceRest.get(name);
+      const ax = sourceAxes.get(name);
+      if (restQ) rest.set(name, restQ.clone());
+      if (ax) {
+        axes.set(name, {
+          x: ax.x.clone(),
+          y: ax.y.clone(),
+          z: ax.z.clone(),
+        });
+      }
+    }
+  } else {
+    ({ rest, axes } = readBindPose(THREE, model));
+  }
 
   return {
     bones,
@@ -309,6 +335,7 @@ export function createMultiplayer({
   getLocalPose,
   getLocalName,
   getAvatarTemplate,
+  getAvatarRig,
   onChat,
   onStatus,
 }) {
@@ -353,7 +380,7 @@ export function createMultiplayer({
       child.frustumCulled = false;
     });
     peer.group.add(avatar);
-    peer.rig = makeRig(THREE, avatar);
+    peer.rig = makeRig(THREE, avatar, getAvatarRig?.());
     peer.baseY = template.position.y;
     peer.avatar = avatar;
 

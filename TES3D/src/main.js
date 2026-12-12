@@ -2319,6 +2319,10 @@ Promise.all([
     getLocalName: () => localPlayerName(),
     // Same character model as the local avatar; multiplayer clones it.
     getAvatarTemplate: () => charModel,
+    // Reuse the local rig's captured rest pose. Some arm bones export inverse
+    // bind matrices that disagree with their node rest pose, so remote clones
+    // derived from the IBM would leave the arms frozen.
+    getAvatarRig: () => charRig,
     onChat: (msg) => {
       // Only show remote chat once we know where the speaker is. Falling back
       // to the local avatar would put someone else's words over our head.
