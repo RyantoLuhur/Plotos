@@ -946,6 +946,11 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
                 continue
             if user_skill and user_skill.confidence == "Low":
                 gap_type = "prove"
+            elif coverage and coverage.status == COVERED:
+                # The curriculum already teaches it, so the gap is evidence, not
+                # learning. Keep the same amber "needs proof" language as the
+                # ranked-jobs card instead of a red "needs learning" badge.
+                gap_type = "prove"
             elif coverage and coverage.status == SCHEDULED:
                 gap_type = "scheduled"
             elif coverage and coverage.status == UNCLEAR:
