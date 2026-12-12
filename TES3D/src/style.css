@@ -919,6 +919,7 @@ input[type="range"] {
   position: fixed;
   left: 0;
   top: 0;
+  width: max-content;
   max-width: min(320px, 62vw);
   padding: 10px 16px;
   border-radius: 18px;

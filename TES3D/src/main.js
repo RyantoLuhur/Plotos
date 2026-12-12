@@ -3720,6 +3720,7 @@ const chatComposer = document.getElementById('chat-composer');
 const chatInput = document.getElementById('chat-input');
 const chatBubbles = [];
 const CHAT_BUBBLE_LIFE = 5000;
+const CHAT_VIEWPORT_MARGIN = 8;
 const chatHeadVec = new THREE.Vector3();
 
 function isTypingTarget(el) {
@@ -3794,12 +3795,35 @@ function placeChatBubble(bubble) {
     );
   }
   chatHeadVec.project(camera);
-  const x = rect.left + (chatHeadVec.x * 0.5 + 0.5) * rect.width;
-  const y = rect.top + (-chatHeadVec.y * 0.5 + 0.5) * rect.height;
+
+  // Bubbles live in screen space: hide them as soon as the head leaves the
+  // viewport (or moves behind the camera) instead of letting them collapse
+  // into a one-character-wide column at the edge of a small window.
+  const offscreen =
+    chatHeadVec.z > 1 ||
+    Math.abs(chatHeadVec.x) > 1.02 ||
+    Math.abs(chatHeadVec.y) > 1.02;
+  if (offscreen) {
+    bubble.el.style.visibility = 'hidden';
+    return;
+  }
+
+  const rawX = rect.left + (chatHeadVec.x * 0.5 + 0.5) * rect.width;
+  const rawY = rect.top + (-chatHeadVec.y * 0.5 + 0.5) * rect.height;
+
+  // Keep the whole bubble inside the visible frame, with a small margin.
+  const halfWidth = (bubble.el.offsetWidth || 0) / 2;
+  const height = bubble.el.offsetHeight || 0;
+  const minX = rect.left + halfWidth + CHAT_VIEWPORT_MARGIN;
+  const maxX = rect.right - halfWidth - CHAT_VIEWPORT_MARGIN;
+  const minY = rect.top + height + CHAT_VIEWPORT_MARGIN;
+  const maxY = rect.bottom - CHAT_VIEWPORT_MARGIN;
+  const x = maxX > minX ? Math.min(Math.max(rawX, minX), maxX) : rect.left + rect.width / 2;
+  const y = maxY > minY ? Math.min(Math.max(rawY, minY), maxY) : rect.top + height + CHAT_VIEWPORT_MARGIN;
+
   bubble.el.style.left = `${x}px`;
   bubble.el.style.top = `${y}px`;
-  // Hide when the head goes behind the camera.
-  bubble.el.style.visibility = chatHeadVec.z > 1 ? 'hidden' : 'visible';
+  bubble.el.style.visibility = 'visible';
 }
 
 function spawnChatBubble(text, opts = {}) {
