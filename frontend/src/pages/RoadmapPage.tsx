@@ -46,6 +46,13 @@ function tagColor(tag: string): string {
   }
 }
 
+// Run results are stored as an opaque dict, so older roadmap runs still carry
+// snake_case drafts. Read both shapes; the browser should never guess a level
+// or an hour count from a missing key.
+function pick(raw: Record<string, unknown>, camel: string, snake: string): unknown {
+  return raw[camel] ?? raw[snake];
+}
+
 function mapLink(raw: Record<string, unknown>, fallbackId: string): RoadmapLink {
   return {
     id: String(raw.id ?? fallbackId),
@@ -57,7 +64,9 @@ function mapLink(raw: Record<string, unknown>, fallbackId: string): RoadmapLink 
     kind: raw.kind ? String(raw.kind) : null,
     source: raw.source ? String(raw.source) : null,
     duration: raw.duration ? String(raw.duration) : null,
-    lastChecked: raw.lastChecked ? String(raw.lastChecked) : null,
+    lastChecked: pick(raw, "lastChecked", "last_checked")
+      ? String(pick(raw, "lastChecked", "last_checked"))
+      : null,
     checked: Boolean(raw.checked ?? true),
   };
 }
@@ -68,10 +77,11 @@ function mapDraftToState(raw: Record<string, unknown>): SkillRoadmapState {
     const links = ((step.links as Record<string, unknown>[] | undefined) ?? []).map((l, lIdx) =>
       mapLink(l, `draft-${idx}-${lIdx}`),
     );
+    const estHours = Number(pick(step, "estHours", "est_hours") ?? 0);
     return {
       id: `draft-${idx}`,
-      gapId: String(step.gapId ?? raw.gapId ?? ""),
-      prerequisiteGapId: String(step.prerequisiteGapId ?? ""),
+      gapId: String(pick(step, "gapId", "gap_id") ?? pick(raw, "gapId", "gap_id") ?? ""),
+      prerequisiteGapId: String(pick(step, "prerequisiteGapId", "prerequisite_gap_id") ?? ""),
       orderIndex: idx,
       phase: String(step.title ?? `Step ${idx + 1}`),
       tag: String(step.tag ?? "Learn"),
@@ -82,21 +92,27 @@ function mapDraftToState(raw: Record<string, unknown>): SkillRoadmapState {
       taskType: idx === 0 ? "prerequisite" : "target_skill",
       isPrerequisite: idx === 0,
       status: "not_started",
-      currentLevel: String(raw.currentLevel ?? "None"),
-      targetLevel: String(raw.targetLevel ?? "Beginner"),
+      currentLevel: String(pick(raw, "currentLevel", "current_level") ?? "None"),
+      targetLevel: String(pick(raw, "targetLevel", "target_level") ?? "Beginner"),
       priority: String(raw.priority ?? "Medium"),
       curriculumStatus: raw.coverage ? String(raw.coverage) : null,
       objective: String(step.tag ?? ""),
       advice: String(step.advice ?? step.exercise ?? ""),
-      estDuration: String(step.estDuration ?? `${Number(step.estHours ?? 0)} hours`),
-      estHours: Number(step.estHours ?? 0),
-      estimateSource: String(step.estimateSource ?? raw.estimateSource ?? "template_estimate"),
+      estDuration: String(
+        pick(step, "estDuration", "est_duration") ?? `${estHours} hours`,
+      ),
+      estHours,
+      estimateSource: String(
+        pick(step, "estimateSource", "estimate_source") ??
+          pick(raw, "estimateSource", "estimate_source") ??
+          "template_estimate",
+      ),
       evidenceLink: null,
       note: "",
       findMoreUsed: false,
-      resourceNote: String(step.resourceNote ?? ""),
-      suggestedSearch: String(step.suggestedSearch ?? ""),
-      isCapstone: Boolean(step.isCapstone),
+      resourceNote: String(pick(step, "resourceNote", "resource_note") ?? ""),
+      suggestedSearch: String(pick(step, "suggestedSearch", "suggested_search") ?? ""),
+      isCapstone: Boolean(pick(step, "isCapstone", "is_capstone")),
       links,
     };
   });
@@ -104,19 +120,19 @@ function mapDraftToState(raw: Record<string, unknown>): SkillRoadmapState {
   return {
     id: "draft",
     saved: false,
-    jobId: String(raw.jobId ?? ""),
-    jobTitle: String(raw.jobTitle ?? ""),
+    jobId: String(pick(raw, "jobId", "job_id") ?? ""),
+    jobTitle: String(pick(raw, "jobTitle", "job_title") ?? ""),
     company: String(raw.company ?? ""),
     skillName: String(raw.skill ?? ""),
-    currentLevel: String(raw.currentLevel ?? "None"),
-    targetLevel: String(raw.targetLevel ?? "Beginner"),
+    currentLevel: String(pick(raw, "currentLevel", "current_level") ?? "None"),
+    targetLevel: String(pick(raw, "targetLevel", "target_level") ?? "Beginner"),
     priority: String(raw.priority ?? "Medium"),
-    demandCitation: String(raw.demandCitation ?? ""),
+    demandCitation: String(pick(raw, "demandCitation", "demand_citation") ?? ""),
     coverage: raw.coverage ? String(raw.coverage) : null,
     summary: String(raw.overview ?? ""),
-    fitNote: String(raw.fitNote ?? ""),
-    totalHours: Number(raw.totalHours ?? steps.reduce((s, t) => s + t.estHours, 0)),
-    estimateSource: String(raw.estimateSource ?? "template_estimate"),
+    fitNote: String(pick(raw, "fitNote", "fit_note") ?? ""),
+    totalHours: Number(pick(raw, "totalHours", "total_hours") ?? steps.reduce((s, t) => s + t.estHours, 0)),
+    estimateSource: String(pick(raw, "estimateSource", "estimate_source") ?? "template_estimate"),
     source: String(raw.source ?? "template"),
     confidence: String(raw.confidence ?? "Medium"),
     warnings: Array.isArray(raw.warnings) ? raw.warnings.map(String) : [],

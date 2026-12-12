@@ -17,6 +17,7 @@ from sqlalchemy import select
 from app.core.events import registry
 from app.db.base import SessionLocal
 from app.db.models import AnalysisRun, JobListing, RunEvent, utcnow
+from app.schemas.roadmaps import SkillRoadmapDraft
 from app.services import telemetry
 from app.timing import timed
 
@@ -147,7 +148,11 @@ async def _run_roadmap_job(
                     base = dict(run.result or {}) if run else {}
                 result = {
                     **base,
-                    "draft": draft,
+                    # The run result is an opaque dict, so Pydantic will not
+                    # camelize it later. Serialize the draft through the same
+                    # schema the blocking endpoint returns, otherwise the UI
+                    # reads target_level/est_hours and falls back to defaults.
+                    "draft": SkillRoadmapDraft(**draft).model_dump(by_alias=True),
                     "telemetry": collector.to_dict(),
                 }
                 result_timer.meta["steps"] = len(draft.get("steps") or [])

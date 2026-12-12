@@ -81,6 +81,36 @@ def test_generation_is_one_skill_and_does_not_write(client, fake_roadmap_llm):
     assert second.json()["skill"].lower() != draft["skill"].lower()
 
 
+def test_roadmap_run_result_uses_camel_case(client, fake_roadmap_llm):
+    """The run result is an opaque dict, so it must be serialized explicitly.
+
+    The roadmap page reads ``result.draft`` directly; snake_case keys there
+    silently fall back to Beginner/0 hours.
+    """
+    import time
+
+    _user, job, gaps = _user_and_job(client, "Run Result Student")
+    skill = _actionable(gaps)[0]["skill"]
+    started = client.post(
+        f"/api/jobs/{job['id']}/roadmap/start", json={"skillName": skill}
+    )
+    assert started.status_code == 202, started.text
+    run_id = started.json()["id"]
+    detail = {}
+    for _ in range(100):
+        detail = client.get(f"/api/runs/{run_id}").json()
+        if detail["status"] in {"completed", "failed"}:
+            break
+        time.sleep(0.1)
+    assert detail["status"] == "completed", detail
+    draft = detail["result"]["draft"]
+    assert draft["targetLevel"] == next(
+        gap["targetLevel"] for gap in gaps if gap["skill"] == draft["skill"]
+    )
+    assert "target_level" not in draft and "total_hours" not in draft
+    assert all("estHours" in step and "isCapstone" in step for step in draft["steps"])
+
+
 def test_save_is_per_user_job_skill_and_replace_needs_confirmation(client, fake_roadmap_llm):
     _user, job, gaps = _user_and_job(client, "Save Student")
     selected = _actionable(gaps)
