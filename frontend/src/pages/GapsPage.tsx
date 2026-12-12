@@ -199,12 +199,16 @@ function LevelProgress({
 }) {
   const currentIdx = levelIndex(current);
   const targetIdx = Math.max(levelIndex(target), currentIdx + 1);
+  // "None" is not a level the user has reached; it means no confirmed level yet.
+  // Keep the first segment empty so the bar cannot look like progress.
+  const currentLabel =
+    currentIdx === 0 && current.trim().toLowerCase() === "none" ? "Not confirmed" : current;
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span style={{ color: "var(--color-graphite)" }}>
-          Current: <strong style={{ color: "var(--color-ink)" }}>{current}</strong>
+          Current: <strong style={{ color: "var(--color-ink)" }}>{currentLabel}</strong>
         </span>
         <span className="tabular-nums" style={{ color: "var(--color-pewter)" }}>
           Gap: {gapSize} {gapSize === 1 ? "level" : "levels"}
@@ -216,10 +220,10 @@ function LevelProgress({
       <div
         className="flex items-center gap-1"
         role="img"
-        aria-label={`Current level ${current}, target level ${target}`}
+        aria-label={`Current level ${currentLabel}, target level ${target}`}
       >
         {LEVELS.map((level, index) => {
-          const isCurrent = index <= currentIdx;
+          const isCurrent = currentIdx > 0 && index <= currentIdx;
           const isTarget = index > currentIdx && index <= targetIdx;
           return (
             <span
@@ -236,6 +240,11 @@ function LevelProgress({
           );
         })}
       </div>
+      {currentIdx === 0 && (
+        <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+          Gap measured from your confirmed level.
+        </p>
+      )}
     </div>
   );
 }
