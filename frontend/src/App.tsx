@@ -132,6 +132,16 @@ function resetAssessmentOnReload() {
   }
   if (navType !== "reload") return;
 
+  // A live run can be rehydrated from the API, so keep its session instead of
+  // throwing away 30+ verified postings (and the coaching summary) on refresh.
+  try {
+    if (sessionStorage.getItem("plotos:runId") && sessionStorage.getItem(LIVE_MODE_KEY) === "1") {
+      return;
+    }
+  } catch {
+    // Storage blocked: fall through to the clean-slate behaviour.
+  }
+
   try {
     sessionStorage.removeItem(LIVE_SESSION_KEY);
     sessionStorage.removeItem("plotos:lastStep");
@@ -211,6 +221,35 @@ export function App() {
   const [coaching, setCoaching] = useState<Coaching | null>(
     savedLiveSession.coaching ?? null,
   );
+
+  // Sessions created before coaching was persisted (or restored from an older
+  // tab) have no summary in memory. Re-hydrate it from the stored run so the
+  // card appears without forcing a brand-new assessment.
+  useEffect(() => {
+    if (!liveMode || coaching) return;
+    let runId = "";
+    try {
+      runId = sessionStorage.getItem("plotos:runId") ?? "";
+    } catch {
+      runId = "";
+    }
+    if (!runId) return;
+    let cancelled = false;
+    void api<{ result?: Record<string, unknown> }>(`/runs/${runId}/jobs`)
+      .then((payload) => {
+        if (cancelled) return;
+        const raw = payload.result?.coaching;
+        if (raw && typeof raw === "object") {
+          setCoaching(raw as unknown as Coaching);
+        }
+      })
+      .catch(() => {
+        // Older runs without coaching simply keep the card hidden.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode, coaching]);
 
   useEffect(() => {
     const onPopState = () => setRoute(readRouteFromUrl());
