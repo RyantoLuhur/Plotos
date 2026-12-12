@@ -405,7 +405,10 @@ def test_course_covered_unconfirmed_skill_is_a_proof_gap_not_learning(client):
         docker_req = JobRequirement(
             job_id=job.id, skill_name="Docker", requirement_type="required"
         )
-        db.add_all([python_req, docker_req])
+        java_req = JobRequirement(
+            job_id=job.id, skill_name="Java", requirement_type="required"
+        )
+        db.add_all([python_req, docker_req, java_req])
         db.flush()
         db.add(
             CurriculumMapping(
@@ -422,17 +425,18 @@ def test_course_covered_unconfirmed_skill_is_a_proof_gap_not_learning(client):
                 job_id=job.id,
                 match_score=12,
                 matched=[],
-                unconfirmed=["Python"],
+                unconfirmed=["Python", "Java"],
                 missing=["Docker"],
             )
         )
         db.commit()
-        job_id = job.id
+        run_id, job_id = run.id, job.id
 
     gaps = client.get(f"/api/jobs/{job_id}/gaps").json()["gaps"]
     rows = {gap["skill"]: gap for gap in gaps}
     assert rows["Python"]["gapType"] == "prove"
     assert rows["Python"]["coverage"] == COVERED
+    assert rows["Java"]["gapType"] == "prove"
     assert rows["Docker"]["gapType"] == "learn"
 
 

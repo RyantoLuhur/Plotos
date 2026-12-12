@@ -838,6 +838,7 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
         skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
         match = db.scalars(select(JobMatch).where(JobMatch.job_id == job_id)).first()
         matched = set(match.matched if match else [])
+        unconfirmed = set(match.unconfirmed if match else [])
         # Same rule as ranked_jobs(): for a user with courses but no parsed
         # skills, a course-covered requirement is shown as matched, so it must
         # not reappear as a "needs learning" gap. Read the persisted mapping
@@ -944,7 +945,10 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
                 coverage = None
             if skill_key(skill) in covered_skill_keys:
                 continue
-            if user_skill and user_skill.confidence == "Low":
+            if skill in unconfirmed:
+                # Same amber "needs proof" state the ranked-jobs card shows.
+                gap_type = "prove"
+            elif user_skill and user_skill.confidence == "Low":
                 gap_type = "prove"
             elif coverage and coverage.status == COVERED:
                 # The curriculum already teaches it, so the gap is evidence, not
