@@ -63,13 +63,7 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
             <span class="modal-webapp-dot"></span>
             <span class="modal-webapp-title">Plotos</span>
           </div>
-          <div class="modal-webapp-body">
-            <iframe
-              class="modal-webapp-frame"
-              title="Plotos website"
-              referrerpolicy="same-origin"
-            ></iframe>
-          </div>
+          <div class="modal-webapp-body"></div>
         </div>
       </div>
     </div>
@@ -78,7 +72,12 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   const stage = overlay.querySelector('.modal-stage');
   const canvas = overlay.querySelector('.modal-canvas');
-  const pageFrame = overlay.querySelector('.modal-webapp-frame');
+  const body = overlay.querySelector('.modal-webapp-body');
+
+  // One persistent iframe per building, created lazily on first open and never
+  // removed while another building is shown. Hidden frames keep running, so an
+  // Explore stream or a Hub intake survives switching buildings or closing.
+  const frames = new Map();
 
   // Each building opens its own Plotos page inside the frame. Standalone TES3D
   // leaves the frame blank rather than loading the 3D page again.
@@ -87,17 +86,66 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     return pageUrl || '/';
   }
 
+  // Hub resumes across its own steps (/confirm, /jobs, ...). Those belong to the
+  // same building session, so they share one frame and the map never grows past
+  // the four buildings. ponytail: canonical key, split per step only if Hub ever
+  // needs two parallel sessions.
+  const HUB_PATHS = ['/upload', '/live', '/confirm', '/jobs', '/gaps', '/roadmap'];
+  function frameKey(src) {
+    let path = '';
+    try {
+      path = new URL(src, window.location.href).pathname || '/';
+    } catch {
+      path = src;
+    }
+    return HUB_PATHS.includes(path) ? '/upload' : path;
+  }
+
   function onPageKeyDown(e) {
     if (e.key === 'Escape') close();
   }
 
-  pageFrame.addEventListener('load', () => {
+  // True while the frame has work in flight. Re-navigating it would abort the
+  // stream, so the drift fix below leaves it alone. Same-origin, so both the
+  // shared inbox and the page's own busy markers are readable.
+  function frameBusy(frame, key) {
+    if (!frame) return false;
     try {
-      pageFrame.contentWindow?.addEventListener('keydown', onPageKeyDown);
+      const portal = key === '/explore' ? 'explore' : key === '/upload' ? 'hub' : '';
+      if (portal) {
+        const stored = JSON.parse(sessionStorage.getItem('plotos:inbox:v1') ?? '[]');
+        if (
+          Array.isArray(stored) &&
+          stored.some((item) => item && item.portal === portal && item.status === 'running')
+        ) {
+          return true;
+        }
+      }
+      if (frame.contentWindow?.document?.querySelector('[aria-busy="true"]')) return true;
     } catch {
-      // Cross-origin page: the close button still works.
+      // Cross-origin or blocked: assume idle so the building can recover.
     }
-  });
+    return false;
+  }
+
+  function createFrame(key, src) {
+    const frame = document.createElement('iframe');
+    frame.className = 'modal-webapp-frame';
+    frame.title = 'Plotos website';
+    frame.setAttribute('referrerpolicy', 'same-origin');
+    frame.dataset.src = src;
+    frame.addEventListener('load', () => {
+      try {
+        frame.contentWindow?.addEventListener('keydown', onPageKeyDown);
+      } catch {
+        // Cross-origin page: the close button still works.
+      }
+    });
+    body.appendChild(frame);
+    frame.src = src;
+    frames.set(key, frame);
+    return frame;
+  }
 
   // --- Renderer / scene -------------------------------------------------
   const renderer = new THREE.WebGLRenderer({
@@ -457,16 +505,6 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     }
   }
 
-  // Where the embedded page currently is. Same-origin, so this is readable;
-  // fall back to '' if the host ever ends up cross-origin.
-  function currentPagePath() {
-    try {
-      return pageFrame.contentWindow?.location?.pathname || '';
-    } catch {
-      return '';
-    }
-  }
-
   function open(pageUrl) {
     const src = pageSrc(pageUrl);
 
@@ -477,19 +515,36 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
       targetPath = '';
     }
 
+    const key = frameKey(src);
+    let frame = frames.get(key);
+    const created = !frame;
+    if (!frame) frame = createFrame(key, src);
+
+    // Only the opened building is visible; the rest keep running hidden.
+    frames.forEach((candidate, frameId) =>
+      candidate.classList.toggle('is-active', frameId === key)
+    );
+
     // The embedded app has its own Back/Home links. If a visitor follows one,
     // the iframe stays on that page even after the modal closes. Re-navigate to
-    // the building's page instead of reusing the drifted frame, otherwise the
-    // next "Press T" would reopen the home page instead of this building.
-    const drifted = Boolean(targetPath) && currentPagePath() && currentPagePath() !== targetPath;
-    if (pageFrame.dataset.src !== src || drifted) {
-      pageFrame.dataset.src = src;
-      pageFrame.src = src;
+    // the building's page instead of reusing the drifted frame — but only when
+    // that frame is idle, otherwise a running stream would be torn down.
+    let currentPath = '';
+    try {
+      currentPath = frame.contentWindow?.location?.pathname || '';
+    } catch {
+      currentPath = '';
+    }
+    const drifted = Boolean(targetPath) && Boolean(currentPath) && currentPath !== targetPath;
+    if (!created && (frame.dataset.src !== src || drifted) && !frameBusy(frame, key)) {
+      frame.dataset.src = src;
+      frame.src = src;
     }
     setOpen(true);
   }
 
   function close() {
+    // Hide the overlay only; persistent iframes keep their state and streams.
     setOpen(false);
   }
 
@@ -601,6 +656,8 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
       dustMat.dispose();
       edgeGlowMat.dispose();
       pmrem.dispose();
+      frames.forEach((frame) => frame.remove());
+      frames.clear();
       overlay.remove();
     },
   };

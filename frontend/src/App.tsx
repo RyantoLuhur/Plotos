@@ -50,6 +50,9 @@ const RouteFallback = () => (
 );
 const LIVE_SESSION_KEY = "plotos:liveAssessment";
 const LIVE_MODE_KEY = "plotos:liveMode";
+// Only the Hub copy of the app owns the assessment keys. The Explore copy shares
+// sessionStorage but must never overwrite Hub's persisted state.
+const HUB_VIEWS: RouteView[] = ["upload", "confirm", "jobs", "gaps", "roadmap"];
 // The Explore run the visitor can reopen. The fantasy modal loads /explore in
 // its own document, so the resume pointer has to live in session storage to
 // survive leaving the page. A real reload still clears it.
@@ -168,6 +171,10 @@ function readRouteFromUrl(): { view: RouteView } {
  * visitor back to Step 1 instead of landing on an empty page.
  */
 function resetAssessmentOnReload() {
+  // Only the top document owns this session. A building loaded inside the
+  // fantasy modal is a separate document; running its navigation check there
+  // must never wipe the shared Hub/Explore state.
+  if (window.parent !== window) return;
   let navType = "navigate";
   try {
     const entries = performance.getEntriesByType("navigation") as PerformanceNavigationTiming[];
@@ -285,9 +292,12 @@ export function App() {
 
   // Mirror the Explore pointer into session storage so the /explore page loaded
   // inside the fantasy modal resumes the same run instead of starting fresh.
+  // Hub/other copies share storage but have no Explore state, so only the
+  // Explore copy may write (or clear) this key.
   useEffect(() => {
+    if (route.view !== "explore") return;
     writeExploreResume(exploreResume);
-  }, [exploreResume]);
+  }, [exploreResume, route.view]);
 
   // Sessions created before coaching was persisted (or restored from an older
   // tab) have no summary in memory. Re-hydrate it from the stored run so the
@@ -332,7 +342,7 @@ export function App() {
   }, [route]);
 
   useEffect(() => {
-    if (!liveMode) return;
+    if (!liveMode || !HUB_VIEWS.includes(route.view)) return;
     try {
       const safeFile = (file: IntakePayload["cvFile"] | null) => file ? {
         name: file.name, sizeBytes: file.sizeBytes, isSample: file.isSample, inspection: file.inspection,
@@ -352,7 +362,7 @@ export function App() {
     } catch {
       // Session persistence is best-effort; the current assessment remains usable.
     }
-  }, [liveMode, intakeData, skills, education, projects, experience, courses, selectedJobId, backendJobs, backendMarket, backendSearchNotice, cvName, roadmapJobId, roadmapSkill, reassessSummary, coaching]);
+  }, [liveMode, route.view, intakeData, skills, education, projects, experience, courses, selectedJobId, backendJobs, backendMarket, backendSearchNotice, cvName, roadmapJobId, roadmapSkill, reassessSummary, coaching]);
 
   const runTransition = (update: () => void) => {
     const doc = document as Document & {

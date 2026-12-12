@@ -74,9 +74,34 @@ function readStored(): InboxItem[] {
   }
 }
 
+// Merge one copy of the inbox into another. Several modal iframes share this
+// sessionStorage, so a plain overwrite would drop work started in another copy.
+// Finished states win over "running"; read is OR'd; createdAt takes the oldest.
+function mergeItems(base: InboxItem[], incoming: InboxItem[]): InboxItem[] {
+  const byId = new Map(base.map((item) => [item.id, item]));
+  for (const item of incoming) {
+    const existing = byId.get(item.id);
+    byId.set(
+      item.id,
+      existing
+        ? {
+            ...existing,
+            ...item,
+            createdAt: Math.min(existing.createdAt, item.createdAt),
+            status: existing.status === "running" ? item.status : existing.status,
+            read: existing.read || item.read,
+          }
+        : item,
+    );
+  }
+  return [...byId.values()]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, MAX_ITEMS);
+}
+
 function writeStored(items: InboxItem[]): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(mergeItems(readStored(), items)));
   } catch {
     // Session storage is best-effort; the in-memory list still works.
   }
@@ -138,27 +163,7 @@ export function useInbox() {
   // modal frame). Finished states win over a stale "running" copy.
   const merge = useCallback((incoming: InboxItem[]) => {
     if (!incoming.length) return;
-    setItems((prev) => {
-      const byId = new Map(prev.map((item) => [item.id, item]));
-      for (const item of incoming) {
-        const existing = byId.get(item.id);
-        byId.set(
-          item.id,
-          existing
-            ? {
-                ...existing,
-                ...item,
-                createdAt: Math.min(existing.createdAt, item.createdAt),
-                status: existing.status === "running" ? item.status : existing.status,
-                read: existing.read || item.read,
-              }
-            : item,
-        );
-      }
-      return [...byId.values()]
-        .sort((a, b) => b.createdAt - a.createdAt)
-        .slice(0, MAX_ITEMS);
-    });
+    setItems((prev) => mergeItems(prev, incoming));
   }, []);
 
   // Embedded copies (inside the campus modal) report upwards; the top window is
