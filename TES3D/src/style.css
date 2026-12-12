@@ -22,6 +22,14 @@
   --font-mono: "Commit Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layout tokens: one navbar height, one spacing scale. */
+  --navbar-h: 60px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
 }
 
 * {
@@ -47,13 +55,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Navbar */
+/* Navbar
+   Zones: brand | actions. Inside actions three groups with different rhythm:
+   quiet exit, live status, working tools. Gaps carry the grouping. */
 .navbar {
   position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 60px;
+  inset: 0 0 auto;
+  height: var(--navbar-h);
   z-index: 30;
   background: rgba(255, 255, 255, 0.84);
   backdrop-filter: blur(18px);
@@ -64,16 +72,18 @@ body {
   max-width: 1360px;
   height: 100%;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 0 var(--space-5);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-4);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 .brand-mark {
@@ -93,7 +103,16 @@ body {
 .nav-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.nav-status,
+.nav-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
 }
 
 /* Badges */
@@ -101,11 +120,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 9px;
+  height: 26px;
+  padding: 0 9px;
   font-size: 11px;
   font-weight: 600;
   border-radius: 6px;
   border: 1px solid transparent;
+  white-space: nowrap;
 }
 
 .badge-brand {
@@ -139,15 +160,17 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  height: 34px;
+  padding: 0 var(--space-3);
   text-decoration: none;
-  padding: 8px 14px;
+  white-space: nowrap;
   font-family: var(--font-inter);
   font-size: 13px;
   font-weight: 600;
   border-radius: 10px;
   cursor: pointer;
   transition: transform 160ms var(--ease-out), border-color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
+    background-color 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 
 .btn:hover {
@@ -176,9 +199,98 @@ input:focus-visible {
   background: var(--color-canvas);
 }
 
+/* Quiet exit link: present, never competing with the workspace tools. */
+.btn-ghost {
+  background: transparent;
+  color: var(--color-graphite);
+  border: 1px solid transparent;
+}
+
+.btn-ghost:hover {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-ink);
+}
+
 .btn-sm {
-  padding: 6px 10px;
+  height: 28px;
+  padding: 0 10px;
   font-size: 12px;
+}
+
+/* Navbar adaptation. Structure changes, controls stay reachable. */
+@media (max-width: 1180px) {
+  .navbar-inner {
+    padding: 0 var(--space-4);
+  }
+
+  .nav-actions {
+    gap: var(--space-3);
+  }
+
+  .btn {
+    padding: 0 10px;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Readiness state is decorative once the scene is loaded; online count is not. */
+  #status-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+  }
+
+  .wordmark {
+    font-size: 26px;
+  }
+
+  .badge-brand {
+    display: none;
+  }
+
+  .btn-label {
+    display: none;
+  }
+
+  #btn-name {
+    width: 34px;
+    padding: 0;
+  }
+
+  #btn-name-text {
+    display: none;
+  }
+
+  .nav-actions {
+    gap: var(--space-2);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nav-actions .btn,
+  .nav-status,
+  .nav-toolbar {
+    flex: 0 0 auto;
+  }
+
+  /* Fixed breaks the toolbar's scroll clip, so the menu stays whole. */
+  .teleport-list {
+    position: fixed;
+    top: calc(var(--navbar-h) + 6px);
+    left: var(--space-2);
+    right: var(--space-2);
+    min-width: 0;
+  }
 }
 
 /* Viewport */
@@ -186,7 +298,7 @@ input:focus-visible {
   position: relative;
   width: 100%;
   height: 100vh;
-  padding-top: 60px;
+  padding-top: var(--navbar-h);
 }
 
 #canvas-container {
@@ -202,7 +314,7 @@ input:focus-visible {
 /* Loading Overlay */
 .loading-overlay {
   position: absolute;
-  inset: 60px 0 0 0;
+  inset: var(--navbar-h) 0 0 0;
   display: flex;
   align-items: center;
   justify-content: center;

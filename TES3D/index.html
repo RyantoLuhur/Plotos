@@ -31,41 +31,48 @@
       </div>
 
       <div class="nav-actions">
-        <a class="btn btn-secondary" id="btn-home" href="/" target="_top">Main Page</a>
-        <span id="status-pill" class="badge badge-neutral">
-          <span class="dot"></span>
-          <span id="status-text">Loading GLB…</span>
-        </span>
-        <span id="mp-status" class="badge badge-neutral" hidden title="Visitors sharing the campus right now">
-          <span class="dot"></span>
-          <span id="mp-status-text">1 online</span>
-        </span>
-        <button id="btn-chat-log" class="btn btn-secondary chat-log-toggle" type="button" title="Lihat riwayat chat" aria-expanded="false" aria-controls="chat-panel" data-chat-toggle>
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z"/>
-            <path d="M8.5 11.6h7M8.5 14.2h4.5"/>
-          </svg>
-          <span>Chat</span>
-          <span id="chat-log-unread" class="chat-log-unread" data-chat-unread hidden>0</span>
-        </button>
-        <button id="btn-name" class="btn btn-secondary" type="button" title="Change your character name">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="8" r="3.2"/>
-            <path d="M5.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/>
-          </svg>
-          <span id="btn-name-text">Builder</span>
-        </button>
-        <div class="teleport-menu">
-          <button id="btn-teleport" class="btn btn-secondary" type="button" aria-haspopup="listbox" aria-expanded="false">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
-              <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
-              <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
-            </svg>
-            Teleport
-          </button>
-          <ul id="teleport-menu-list" class="teleport-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+        <a class="btn btn-ghost" id="btn-home" href="/" target="_top">Main Page</a>
+
+        <div class="nav-status">
+          <span id="status-pill" class="badge badge-neutral">
+            <span class="dot"></span>
+            <span id="status-text">Loading GLB…</span>
+          </span>
+          <span id="mp-status" class="badge badge-neutral" hidden title="Visitors sharing the campus right now">
+            <span class="dot"></span>
+            <span id="mp-status-text">1 online</span>
+          </span>
         </div>
+
+        <div class="nav-toolbar">
+          <button id="btn-chat-log" class="btn btn-secondary chat-log-toggle" type="button" title="Lihat riwayat chat" aria-expanded="false" aria-controls="chat-panel" data-chat-toggle>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z"/>
+              <path d="M8.5 11.6h7M8.5 14.2h4.5"/>
+            </svg>
+            <span class="btn-label">Chat</span>
+            <span id="chat-log-unread" class="chat-log-unread" data-chat-unread hidden>0</span>
+          </button>
+          <button id="btn-name" class="btn btn-secondary" type="button" title="Change your character name" aria-label="Change your character name">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.2"/>
+              <path d="M5.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/>
+            </svg>
+            <span id="btn-name-text">Builder</span>
+          </button>
+          <div class="teleport-menu">
+            <button id="btn-teleport" class="btn btn-secondary" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
+                <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+                <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
+              </svg>
+              Teleport
+            </button>
+            <ul id="teleport-menu-list" class="teleport-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+          </div>
+        </div>
+
         <button id="btn-reset-cam" class="btn btn-secondary" type="button">Reset View</button>
       </div>
     </div>
