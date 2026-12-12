@@ -16,6 +16,7 @@ import { createWorkspaceVFX } from './workspace-vfx.js';
 import { createShareWallVFX } from './share-wall-vfx.js';
 import { createTeleportMenu } from './teleport-menu.js';
 import { createMultiplayer } from './multiplayer.js';
+import { createChatLog } from './chat-log.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 import { createBackgroundMusic } from './audio.js';
@@ -1280,6 +1281,7 @@ let dreamDimension = null;
 let spawnDream = null;
 let teleportMenu = null;
 let multiplayer = null;
+let chatLog = null;
 let currentNightFactor = 0;
 
 function toToonMaterial(src) {
@@ -2324,8 +2326,10 @@ Promise.all([
     // derived from the IBM would leave the arms frozen.
     getAvatarRig: () => charRig,
     onChat: (msg) => {
-      // Only show remote chat once we know where the speaker is. Falling back
-      // to the local avatar would put someone else's words over our head.
+      // History keeps every message, even if the speaker has not sent a pose
+      // yet. The bubble needs a position, so it waits for one instead of
+      // hanging someone else's words over the local avatar.
+      chatLog?.add({ name: msg.name, text: msg.text, color: msg.color });
       const pos = multiplayer?.peerPosition(msg.id);
       if (!pos) return;
       spawnChatBubble(msg.text, { name: msg.name, anchor: () => pos });
@@ -3769,6 +3773,26 @@ function localPlayerName() {
   return name.trim().slice(0, 24) || 'Builder';
 }
 
+// Chat history column: the panel keeps every message, so a bubble that faded
+// is still readable there. Both the Enter composer and the panel input land
+// here, which keeps bubbles, history and the network in sync.
+chatLog = createChatLog({
+  getLocalName: () => localPlayerName(),
+  onSend: (text) => sendLocalChat(text),
+});
+
+if (new URLSearchParams(window.location.search).has('debug')) {
+  window.__TES3D_CHAT__ = chatLog;
+}
+
+function sendLocalChat(text) {
+  const message = String(text ?? '').trim().slice(0, 200);
+  if (!message) return;
+  spawnChatBubble(message);
+  chatLog?.add({ name: localPlayerName(), text: message, self: true, color: '#7055a8' });
+  multiplayer?.sendChat(message);
+}
+
 function updateOnlineBadge(state) {
   const el = document.getElementById('mp-status');
   if (!el) return;
@@ -3881,8 +3905,7 @@ window.addEventListener('keydown', (e) => {
       hideChatComposer();
       return;
     }
-    spawnChatBubble(text);
-    multiplayer?.sendChat(text);
+    sendLocalChat(text);
     hideChatComposer();
     return;
   }
@@ -3892,9 +3915,12 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && chatComposerOpen()) {
-    hideChatComposer();
+  if (e.key !== 'Escape') return;
+  if (chatLog?.isOpen()) {
+    chatLog.close();
+    return;
   }
+  if (chatComposerOpen()) hideChatComposer();
 });
 
 // Sky quality watchdog: if frames start dropping, quietly step the celestial
@@ -4002,6 +4028,10 @@ window.addEventListener('pagehide', () => {
   renderLoopActive = false;
   modalFrame.dispose();
   bgMusic.dispose();
+  if (chatLog) {
+    chatLog.dispose();
+    chatLog = null;
+  }
   if (fantasyVFX) {
     fantasyVFX.dispose();
     fantasyVFX = null;

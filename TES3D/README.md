@@ -19,6 +19,7 @@ TES3D/
 │  ├─ map.js             (removed) replaced by the teleport menu
 │  ├─ teleport-menu.js   Navbar teleport dropdown + fullscreen twin
 │  ├─ multiplayer.js     Shared world presence + chat over WebSocket
+│  ├─ chat-log.js        Chat history column (session transcript)
 │  ├─ octopus-npc.js     Floating octopus companion
 │  ├─ npc-dialog.js      Choice-based dialogue overlay (no LLM)
 │  ├─ npc-dialog-data.js Static branching dialogue content
@@ -64,6 +65,9 @@ can chat; bubbles appear above the speaker.
 - Serving TES3D standalone (for example on port 8099)? Point it at the backend:
   `index.html?api=http://127.0.0.1:8000`. Add `?name=Your+Name` to choose a
   display name (otherwise one is generated and stored in `localStorage`).
+- Click the **Chat** button (or the floating button on narrow screens) to open
+  the history column. It keeps every message for the session — including the
+  ones whose bubble already faded — with speaker, time and unread count.
 - Click the name button in the navbar (next to the online badge) to rename
   your character. Peers see the new name tag immediately; the name is saved
   in `localStorage`.
@@ -100,6 +104,6 @@ reaches the socket through the Vite `/api` proxy.
 - **Screens** — walk up to any holo screen; a **Press T** prompt appears and `T` opens it (no cursor click needed). Press `R` (or `Esc`) to quit the open screen.
 - **Buildings** — walk to a building entrance; the same **Press T** prompt enters its Plotos route (Academy, Explore, or Hub).
 - **NPC** — walk up to Otty the octopus; a **Press P** prompt appears and `P` opens the branching chat.
-- **Chat** — `Enter` opens the composer, `Enter` again sends.
+- **Chat** — `Enter` opens the composer, `Enter` again sends. The **Chat** navbar button opens the history column, which also has its own input; history lives for the session (nothing is stored on disk).
 - **Teleport** — the **Teleport** button in the navbar opens a list of destinations (Workspace, Explore Pavilion, Sky Spa, Plotos Hub, Spawn Plaza and the four bridges). Pick one and the avatar jumps straight there.
 - **Music** — "After the Storm" loops automatically in the background. Browsers require one click/keypress before audio can start (autoplay policy). A small volume button under the navbar mutes/unmutes it (the icon is crossed out when muted).
