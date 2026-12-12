@@ -2037,17 +2037,27 @@ Promise.all([
   // same brand mark as the site header.
   applyPlotosLogos({ workspaceRoot: academyRoot, hubRoot });
 
-  // Tag each main building so its whole silhouette is clickable. Hologram
-  // screens keep their own website modal, so they are excluded here.
+  // Tag each main building so its whole silhouette is clickable, from any
+  // distance. Walk surfaces (floors, decks, platforms, stairs) stay out: a
+  // click on them moves the avatar, never opens a page. Screens are tagged
+  // too so the facade stays clickable; `screenPortal` overrides where set.
+  const WALK_SURFACE = /floor|deck|slab|platform|plaza|stair|step|carpet|dais|island|base_|rim|terrain|path|rock/i;
+  const meshBox = new THREE.Box3();
+  const walkCeiling = DECK_Y + 0.55;
   portalBuildingRoots.academy = academyRoot;
   portalBuildingRoots.explore = exploreRoot;
   portalBuildingRoots.hub = hubRoot;
   portalBuildingRoots.sharewall = shareRoot;
   Object.entries(portalBuildingRoots).forEach(([key, root]) => {
+    root?.updateMatrixWorld(true);
     root?.traverse((child) => {
       if (!child.isMesh) return;
       const label = `${child.name || ''} ${child.material?.name || ''}`;
-      if (/holo|screen|display/i.test(label)) return;
+      if (WALK_SURFACE.test(label)) return;
+      // Generic GLB part names (the hub uses "marble", "gold", …) cannot tell
+      // floor from wall, so low geometry near the deck is walkable by height.
+      meshBox.setFromObject(child);
+      if (meshBox.max.y <= walkCeiling) return;
       child.userData.plotosPortal = key;
     });
   });
@@ -3391,29 +3401,43 @@ function pickWorldAt(event) {
     -((event.clientY - rect.top) / rect.height) * 2 + 1
   );
   worldPickRay.setFromCamera(worldPickNdc, camera);
-  const buildingHits = pavilionMeshes.length
-    ? worldPickRay.intersectObjects(pavilionMeshes, false)
-    : [];
-  const walkHits = walkPickMeshes.length
-    ? worldPickRay.intersectObjects(walkPickMeshes, false)
-    : [];
-  const building = buildingHits[0];
-  const walk = walkHits[0];
-  if (!building && !walk) return null;
-  // A bridge piece in front of a building wins: the click stays in the world.
-  if (walk && (!building || walk.distance < building.distance)) {
-    return { portal: null, point: walk.point };
-  }
-  let node = building.object;
-  let portal = null;
-  while (node) {
-    if (node.userData?.plotosPortal) {
-      portal = node.userData.plotosPortal;
-      break;
+
+  // One contest across buildings, bridges and hologram screens, so the
+  // nearest surface wins no matter how far the camera is. A screen keeps the
+  // building clickable from a distance (it covers most of the facade).
+  let nearest = null;
+  // Anything clicked at deck height is ground, whatever mesh owns it: this is
+  // the hard guarantee that a floor click walks instead of opening a page.
+  const groundCeiling = DECK_Y + 0.55;
+  const consider = (hit, kind, portal) => {
+    if (!hit || (nearest && hit.distance >= nearest.distance)) return;
+    if (kind !== 'screen' && hit.point.y <= groundCeiling) {
+      kind = 'walk';
+      portal = null;
     }
-    node = node.parent;
+    nearest = { distance: hit.distance, kind, portal, point: hit.point };
+  };
+  for (const hit of worldPickRay.intersectObjects(pavilionMeshes, false)) {
+    if (nearest && hit.distance >= nearest.distance) break;
+    let node = hit.object;
+    let portal = null;
+    let screen = null;
+    while (node) {
+      if (node.userData?.screenPortal) screen = node.userData.screenPortal;
+      if (node.userData?.plotosPortal) portal = node.userData.plotosPortal;
+      node = node.parent;
+    }
+    if (screen) consider(hit, 'screen', screen);
+    else if (portal) consider(hit, 'portal', portal);
+    else consider(hit, 'walk', null);
   }
-  return { portal, point: building.point };
+  for (const hit of walkPickMeshes.length
+    ? worldPickRay.intersectObjects(walkPickMeshes, false)
+    : []) {
+    consider(hit, 'walk', null);
+  }
+  if (!nearest) return null;
+  return nearest;
 }
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -3482,11 +3506,10 @@ renderer.domElement.addEventListener('click', (event) => {
     const moved = Math.hypot(event.clientX - portalPointerDown.x, event.clientY - portalPointerDown.y);
     if (moved > 8) return; // orbit drag, not a click
   }
-  // Screens now open with the proximity T prompt; buildings open portals.
-  if (pickModalScreen(event)) return;
+  // One pick decides: building or screen opens its page, ground/bridge walks.
   const pick = pickWorldAt(event);
   if (!pick) return;
-  if (pick.portal) {
+  if (pick.kind === 'portal' || pick.kind === 'screen') {
     requestPortal(pick.portal);
     return;
   }
@@ -3501,8 +3524,10 @@ renderer.domElement.addEventListener('click', (event) => {
 
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
-  // Screens use the T prompt; only building silhouettes get a pointer cursor.
-  renderer.domElement.style.cursor = pickWorldAt(event)?.portal ? 'pointer' : '';
+  // Buildings and screens get a pointer cursor, from any distance.
+  const pick = pickWorldAt(event);
+  renderer.domElement.style.cursor =
+    pick && (pick.kind === 'portal' || pick.kind === 'screen') ? 'pointer' : '';
 });
 
 // Host -> world bridge.
