@@ -2273,15 +2273,20 @@ Promise.all([
   }
 
   // Second Otty: the Hub concierge. It lives just inside the Plotos Hub so a
-  // visitor teleported by a message sees it as soon as they arrive.
+  // visitor teleported by a message sees it as soon as they arrive. The entrance
+  // has raised steps, so sample the actual floor instead of assuming DECK_Y or
+  // the toy sinks into the hub platform.
   if (hubOctopusNPC) {
     hubOctopusNPC.dispose();
     hubOctopusNPC = null;
   }
+  const hubNpcX = 1.9;
+  const hubNpcZ = HUB_CENTER_Z - 3.2;
+  const hubNpcFloorY = getGroundHeight(hubNpcX, hubNpcZ, DECK_Y);
   hubOctopusNPC = createOctopusNPC({
     scene,
-    anchor: new THREE.Vector3(1.9, 0, HUB_CENTER_Z - 3.2),
-    groundY: DECK_Y,
+    anchor: new THREE.Vector3(hubNpcX, 0, hubNpcZ),
+    groundY: hubNpcFloorY,
   });
   if (hubOctopusNPC.collisionBox) {
     pavilionMeshes.push(hubOctopusNPC.collisionBox);
