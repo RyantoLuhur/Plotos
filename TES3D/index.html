@@ -163,6 +163,13 @@
 
     <!-- Point of view: icon buttons at the top-right, aligned with the left icon row -->
     <div class="pov-dock" role="group" aria-label="Point of view">
+      <button id="btn-chat-pov" class="pov-btn chat-pov-toggle" type="button" aria-label="Chat history" aria-expanded="false" aria-controls="chat-panel" title="Riwayat chat" data-chat-toggle>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M8.5 11.6h7M8.5 14.2h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="chat-log-unread chat-log-unread--pov" data-chat-unread hidden>0</span>
+      </button>
       <button class="pov-btn mode-btn" data-mode="fps" type="button" aria-label="First person view" aria-pressed="false" title="First Person">
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />

@@ -1898,6 +1898,40 @@ input[type="range"] {
   display: none;
 }
 
+/* Fullscreen hides the navbar, so the point-of-view dock owns the chat entry.
+   It sits just left of the first-person icon. */
+.chat-pov-toggle {
+  position: relative;
+  display: none;
+}
+
+body.fullscreen-mode .chat-pov-toggle {
+  display: grid;
+}
+
+.chat-pov-toggle .chat-log-unread {
+  top: -3px;
+  right: -3px;
+  min-width: 16px;
+  height: 16px;
+  font-size: 9px;
+}
+
+.chat-pov-toggle.is-active,
+.chat-pov-toggle.has-unread {
+  background: rgba(112, 220, 255, 0.18);
+  border-color: rgba(112, 220, 255, 0.55);
+  color: #ffffff;
+}
+
+body.fullscreen-mode .chat-log-fab {
+  display: none;
+}
+
+body.fullscreen-mode .chat-panel {
+  top: 122px;
+}
+
 .chat-panel {
   position: fixed;
   top: 72px;
@@ -2168,6 +2202,12 @@ input[type="range"] {
   }
 }
 
+@media (max-width: 900px) {
+  body.fullscreen-mode .chat-panel {
+    top: 108px;
+  }
+}
+
 @media (max-width: 720px) {
   .chat-panel {
     top: 68px;
@@ -2175,6 +2215,10 @@ input[type="range"] {
     right: 12px;
     bottom: 84px;
     width: auto;
+  }
+
+  body.fullscreen-mode .chat-panel {
+    top: 104px;
   }
 }
 

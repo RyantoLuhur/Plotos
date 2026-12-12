@@ -65,8 +65,9 @@ can chat; bubbles appear above the speaker.
 - Serving TES3D standalone (for example on port 8099)? Point it at the backend:
   `index.html?api=http://127.0.0.1:8000`. Add `?name=Your+Name` to choose a
   display name (otherwise one is generated and stored in `localStorage`).
-- Click the **Chat** button (or the floating button on narrow screens) to open
-  the history column. It keeps every message for the session — including the
+- Click the **Chat** button (or the floating button on narrow screens; in
+  fullscreen it sits just left of the first-person view icon) to open the
+  history column. It keeps every message for the session — including the
   ones whose bubble already faded — with speaker, time and unread count.
 - Click the name button in the navbar (next to the online badge) to rename
   your character. Peers see the new name tag immediately; the name is saved
