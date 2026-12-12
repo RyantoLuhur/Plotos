@@ -199,6 +199,86 @@ Plotos is built for three main groups in a university community like Xiamen Univ
 \subsection{Why Does This Problem Matter?}
 When students do not know what employers actually want, they may pick the wrong electives, build portfolio projects that recruiters overlook, or waste weeks applying to unsuitable jobs. At the same time, industries like AI, green energy, and digital law change faster than printed university handbooks. Giving students and educators a fast, fact-checked way to compare courses against live job postings saves time and helps graduates prepare with confidence.
 
+\subsection{Student Survey: What the Problem Looks Like in Practice}
+To check the problem beyond desk research, we surveyed \textbf{15 students} from Year 1 to Year 4+ and one fresh graduate across different majors. The sample is small, so the results are \textbf{indicative rather than statistically representative}; they show which pains recur, not how common they are across the whole university.
+
+Respondents selected the challenges they face (multiple choices allowed), shown in Table~\ref{tab:survey_challenges}. The most common was uncertainty about whether their current skills are enough (10 of 15). Employer expectations, practical experience, and finding a suitable job were each selected by 7 of 15.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}Xr@{}}
+    \toprule
+    \textbf{Selected challenge (Question 5)} & \textbf{Respondents (of 15)} \\
+    \midrule
+    Not sure whether current skills are enough & 10 \\
+    Do not know what skills employers expect & 7 \\
+    Hard to gain practical experience & 7 \\
+    Hard to find suitable job openings & 7 \\
+    Do not know which skill to learn first & 4 \\
+    Unsure how university courses relate to job requirements & 4 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Challenges selected by survey respondents. Multiple selections were allowed.}
+  \label{tab:survey_challenges}
+\end{table}
+\end{singlespace}
+
+Self-rated clarity was also modest (Table~\ref{tab:survey_scores}). The lowest score was \textit{clarity about which skill to prioritise} at \textbf{2.7 out of 5}, followed by confidence in judging whether skills meet job requirements and clarity about which industry skills the curriculum covers, both at \textbf{2.9}. Readiness for an internship or first job averaged 3.2, and confidence in knowing employer expectations averaged 3.1.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}Xr@{}}
+    \toprule
+    \textbf{Self-assessment aspect (scale 1--5)} & \textbf{Average} \\
+    \midrule
+    Readiness for an internship or first job & 3.2 \\
+    Ease of knowing the skills employers expect & 3.1 \\
+    Confidence that current skills meet job requirements & 2.9 \\
+    Clarity about which skill to prioritise & \textbf{2.7} \\
+    Clarity about which industry skills the curriculum covers & 2.9 \\
+    Rating of how well courses prepare students for a career & 3.3 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Self-rated clarity and readiness. Lower is worse.}
+  \label{tab:survey_scores}
+\end{table}
+\end{singlespace}
+
+The waste from unclear priorities is visible: \textbf{13 of 15 respondents had spent time learning a skill that later turned out to be irrelevant} to their target job (2 often, 11 sometimes; 1 was unsure and 1 said never). On the curriculum side, 6 respondents had experienced a gap between what their courses covered and what employers expected, 7 were unsure, and 2 saw no gap. This uncertainty is exactly why Plotos shows course coverage and labels it honestly instead of assuming a course title proves mastery.
+
+Trust in AI career recommendations averaged \textbf{3.0 out of 5} (1 respondent gave 1, three gave 2, seven gave 3, three gave 4, and one gave 5). Asked what would increase their trust (Table~\ref{tab:survey_trust}), respondents most often chose clear provenance, an explanation of why a skill is recommended, and the ability to compare advice with their own profile, each at 11 of 15. This aligns with Plotos's evidence-first design: source links, sample size, retrieval dates, explicit reasoning, and a user-owned confirmed profile.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}Xr@{}}
+    \toprule
+    \textbf{Condition for trusting an AI recommendation (Question 14)} & \textbf{Respondents (of 15)} \\
+    \midrule
+    Clear evidence of where the recommendation comes from & 11 \\
+    An explanation of why a skill is recommended & 11 \\
+    Ability to compare the recommendation with my own profile & 11 \\
+    Links to the original job posting or a trusted source & 8 \\
+    Information that is recently updated & 8 \\
+    The number of job postings analysed & 6 \\
+    Human verification by a career advisor & 6 \\
+    \bottomrule
+  \end{tabularx}
+  \caption{What would make respondents trust an AI career recommendation.}
+  \label{tab:survey_trust}
+\end{table}
+\end{singlespace}
+
+In the open-ended question, respondents described their biggest concern as the reality of the job itself: \textit{``Knowing what to expect when I actually get on the job''}; \textit{``Workload and work environment''}; \textit{``Competitive candidates in the selection process''}; \textit{``intervirw''} [sic]; \textit{``The skills require and how to make ourselves appeal more interesting for the company''}; and \textit{``A highly competitive job market in Singapore, especially in the semiconductor industry''}. These answers point to the same needs the product addresses: realistic role expectations, prioritised skills, and evidence about a competitive market rather than generic encouragement.
+
 % ================================================================
 %  3. Proposed Solution and Innovation
 % ================================================================
