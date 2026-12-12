@@ -10,7 +10,7 @@
 export const MIRA_NPC = {
   name: 'Mira',
   title: 'Workspace Guide',
-  portrait: '✦',
+  portrait: '💎',
 };
 
 export const MIRA_DIALOG = {
@@ -43,7 +43,7 @@ export const MIRA_DIALOG = {
   },
 
   proof: {
-    text: 'Use the Submission Podium, right here next to me. Paste a public link (repo, notebook, write-up) and the reviewer checks that the evidence actually shows the skill instead of just claiming it.',
+    text: 'Use the Submission Podium by the entrance. Paste a public link (repo, notebook, write-up) and the reviewer checks that the evidence actually shows the skill instead of just claiming it.',
     choices: [
       { label: 'Mau submit capstone sekarang?', next: 'capstone_offer' },
       { label: 'Back', next: 'root' },

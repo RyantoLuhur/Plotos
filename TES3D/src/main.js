@@ -21,7 +21,6 @@ import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 import { DIALOG, NPC, HUB_DIALOG, HUB_NPC } from './npc-dialog-data.js';
 import { MIRA_DIALOG, MIRA_NPC } from './npc-mira-data.js';
-import { createMiraOrb } from './mira-orb.js';
 import { createBackgroundMusic } from './audio.js';
 import { applyPlotosLogos } from './plotos-logo.js';
 import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
@@ -1282,7 +1281,7 @@ let octopusNPC = null;
 let npcDialog = null;
 let hubOctopusNPC = null;
 let hubNpcDialog = null;
-let miraOrb = null;
+let miraFocus = null;
 let miraDialog = null;
 let inboxItems = [];
 let inboxReadySeen = 0;
@@ -2321,23 +2320,21 @@ Promise.all([
     },
   });
 
-  // Mira — Workspace guide orb. Hovers beside the Submission Podium and can
-  // jump straight to the capstone review screen in the embedded app.
-  if (miraOrb) {
-    miraOrb.dispose();
-    miraOrb = null;
+  // Mira — the Workspace guide lives in the central hologram crystal. Reuse
+  // that existing prop as her body: no extra mesh, and workspaceVFX already
+  // pulses it when the avatar walks close. Her anchor is the crystal centre.
+  if (miraFocus) {
+    scene.remove(miraFocus);
+    miraFocus = null;
   }
-  const miraAnchor = new THREE.Vector3(0, 0, ACADEMY_CENTER_Z + 1.4);
-  const podiumMesh =
-    academyRoot.getObjectByName('SubmissionPodium_marble') ||
-    academyRoot.getObjectByName('SubmissionPodium_gold');
-  if (podiumMesh) {
-    const podiumBox = new THREE.Box3().setFromObject(podiumMesh);
-    podiumBox.getCenter(miraAnchor);
-    miraAnchor.x += 1.6;
-    miraAnchor.z += 1.6;
+  miraFocus = new THREE.Object3D();
+  miraFocus.name = 'MiraFocus';
+  miraFocus.position.set(0, DECK_Y + 1.2, ACADEMY_CENTER_Z);
+  const miraCrystal = academyRoot.getObjectByName('Hologram_crystal');
+  if (miraCrystal) {
+    new THREE.Box3().setFromObject(miraCrystal).getCenter(miraFocus.position);
   }
-  miraOrb = createMiraOrb({ scene, anchor: miraAnchor, groundY: DECK_Y });
+  scene.add(miraFocus);
 
   if (miraDialog) {
     miraDialog.dispose();
@@ -2452,7 +2449,7 @@ Promise.all([
     window.__TES3D_SPA_VFX__ = spaVFX;
     window.__TES3D_OCTO__ = octopusNPC;
     window.__TES3D_HUB_OCTO__ = hubOctopusNPC;
-    window.__TES3D_MIRA__ = miraOrb;
+    window.__TES3D_MIRA__ = miraFocus;
     window.__TES3D_HUB_VFX__ = hubVFX;
     window.__TES3D_WORKSPACE_VFX__ = workspaceVFX;
     window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
@@ -3787,7 +3784,7 @@ function npcEntries() {
   const list = [];
   if (octopusNPC && npcDialog) list.push({ key: 'spawn', npc: octopusNPC, dialog: npcDialog });
   if (hubOctopusNPC && hubNpcDialog) list.push({ key: 'hub', npc: hubOctopusNPC, dialog: hubNpcDialog });
-  if (miraOrb && miraDialog) list.push({ key: 'workspace', npc: miraOrb, dialog: miraDialog });
+  if (miraFocus && miraDialog) list.push({ key: 'workspace', npc: { group: miraFocus }, dialog: miraDialog });
   return list;
 }
 
@@ -3897,7 +3894,7 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     dialog: () => npcDialog,
     hubDialog: () => hubNpcDialog,
     miraDialog: () => miraDialog,
-    mira: () => miraOrb,
+    mira: () => miraFocus,
   };
 }
 
@@ -4358,11 +4355,7 @@ function animate() {
   // Floating octopus companions (hover, tentacles, blink, personality).
   if (octopusNPC) octopusNPC.update(elapsed, dt);
   if (hubOctopusNPC) hubOctopusNPC.update(elapsed, dt);
-  if (miraOrb) {
-    miraOrb.update(elapsed, dt, {
-      active: nearNpc?.key === 'workspace' || !!miraDialog?.isOpen(),
-    });
-  }
+
 
   // Lightweight blue/cyan magic around the PLOTOS floating hub.
   if (hubVFX) hubVFX.update(elapsed, dt);
@@ -4421,9 +4414,9 @@ window.addEventListener('pagehide', () => {
     hubNpcDialog.dispose();
     hubNpcDialog = null;
   }
-  if (miraOrb) {
-    miraOrb.dispose();
-    miraOrb = null;
+  if (miraFocus) {
+    scene.remove(miraFocus);
+    miraFocus = null;
   }
   if (miraDialog) {
     miraDialog.dispose();
