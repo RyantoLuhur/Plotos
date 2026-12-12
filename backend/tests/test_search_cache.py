@@ -223,3 +223,73 @@ def test_completed_run_is_reused_only_for_same_search_and_profile(monkeypatch, c
         db.commit()
         db.expire_all()
         assert _find_reusable_run(db, user, search_mode="standard") is None
+
+
+def test_target_role_endpoint_returns_the_reused_run(client):
+    """A repeat search must not create a second run when nothing changed."""
+    from app.agents import llm
+
+    original_available = llm.llm_available
+    llm.llm_available = lambda: False
+    try:
+        with SessionLocal() as db:
+            user = User(
+                name="Endpoint Reuse User",
+                target_role="AI Engineer",
+                location_preference="Worldwide",
+                role_family="ai-ml",
+                profile_confirmed_at=utcnow(),
+            )
+            db.add(user)
+            db.flush()
+            db.add(
+                UserSkill(
+                    user_id=user.id,
+                    skill_name="Python",
+                    level="Intermediate",
+                    evidence_type="Project evidence",
+                    confidence="High",
+                    confirmed=True,
+                )
+            )
+            db.flush()
+            canon = qn.canonicalize_search("AI Engineer", "Worldwide")
+            run = AnalysisRun(
+                user_id=user.id,
+                kind="full_assessment",
+                status="completed",
+                completed_at=utcnow(),
+                result={
+                    "searchKey": qn.search_fingerprint(canon, "standard"),
+                    "profileFingerprint": qn.profile_fingerprint(user),
+                    "searchMode": "standard",
+                    "jobCount": 1,
+                },
+            )
+            db.add(run)
+            db.flush()
+            db.add(
+                JobListing(
+                    run_id=run.id,
+                    company="Acme",
+                    title="AI Engineer",
+                    role_family="ai-ml",
+                    original_url="https://example.com/jobs/endpoint-reuse",
+                )
+            )
+            db.commit()
+            user_id, run_id = user.id, run.id
+
+        response = client.post(
+            f"/api/users/{user_id}/target-role",
+            json={
+                "targetRole": "AI Engineer",
+                "locationPreference": "Worldwide",
+                "startAssessment": True,
+                "searchMode": "standard",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == run_id
+    finally:
+        llm.llm_available = original_available
