@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, IS_DUMMY_MODE, storeAccessToken, type ApiError } from "../api/client";
 import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/CapstoneReviewModal";
 import { JobDetailDrawer } from "../components/JobDetailDrawer";
@@ -128,6 +128,17 @@ export function AccountPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const capstoneDeepLink = useRef(false);
+
+  // Mira's "submit capstone" option opens /account?capstone=1 inside the world.
+  // Once the library is in, jump straight to the newest saved roadmap; the
+  // modal still requires the user to review and confirm.
+  useEffect(() => {
+    if (capstoneDeepLink.current || !library?.roadmaps.length) return;
+    if (new URLSearchParams(window.location.search).get("capstone") !== "1") return;
+    capstoneDeepLink.current = true;
+    setCapstoneTarget(library.roadmaps[0]);
+  }, [library]);
 
   useEffect(() => {
     if (!account) return;
