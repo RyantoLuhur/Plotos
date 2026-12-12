@@ -1206,6 +1206,9 @@ let artifactCube = null;
 let artifactCubeBaseY = 0;
 const originalMaterials = new Map();
 const pavilionMeshes = [];
+// Bridge pieces that are visual-only for collision but must still capture a
+// click as "walk here" (deck stone, cloud rails, trims, banners).
+const walkPickMeshes = [];
 const neonMaterials = [];
 const lampLights = [];
 let isNightMode = false;
@@ -2109,6 +2112,11 @@ Promise.all([
       bridge.position.set(SPAWN_CENTER_X, DECK_Y, (near + far) / 2);
     }
     prepareBuilding(bridge, { passThrough: /cloud/i });
+    bridge.traverse((child) => {
+      if (!child.isMesh) return;
+      child.userData.plotosWalk = true;
+      walkPickMeshes.push(child);
+    });
     pavilionRoot.add(bridge);
     addBridgeLamps(bridge, sB);
   }
@@ -2533,7 +2541,7 @@ function playTeleportFlash() {
 
 function showTeleportToast(name) {
   if (!teleportToast) return;
-  teleportToast.textContent = `Teleported to ${name}`;
+  teleportToast.textContent = name ? `Teleported to ${name}` : 'Teleported';
   teleportToast.classList.add('is-visible');
   clearTimeout(teleportToastTimer);
   teleportToastTimer = window.setTimeout(() => {
@@ -2596,14 +2604,7 @@ function teleportTo(key) {
   if (!spot || pavilionMeshes.length === 0) return;
 
   playTeleportFlash();
-
-  // Drop onto the real surface at the destination.
-  let groundY = getGroundHeight(spot.x, spot.z, DECK_Y + 1.0);
-  if (!(groundY > 1.0)) groundY = DECK_Y;
-  characterGroup.position.set(spot.x, groundY + 0.01, spot.z);
-  velocityY = 0;
-  isGrounded = true;
-
+  placeAvatar(spot.x, spot.z);
   frameCameraOnCharacter(spot);
   showTeleportToast(spot.name);
   // Re-entering the hub is a fresh arrival: replay the welcome, not the whole
@@ -3374,29 +3375,45 @@ window.addEventListener('keydown', (e) => {
   closePortal();
 });
 
-// Click (not drag) on a tagged building opens its portal.
-const portalPickRay = new THREE.Raycaster();
-const portalPickNdc = new THREE.Vector2();
+// Click (not drag) on a tagged building opens its portal; click on a bridge,
+// plaza or path teleports the avatar there instead. Picking the nearest mesh in
+// the whole pavilion stops a click that lands on a bridge from tunnelling
+// through and opening the building behind it.
+const worldPickRay = new THREE.Raycaster();
+const worldPickNdc = new THREE.Vector2();
 let portalPointerDown = null;
 
-function pickPortalAt(event) {
-  const roots = Object.values(portalBuildingRoots).filter(Boolean);
-  if (!roots.length) return null;
+function pickWorldAt(event) {
+  if (!pavilionMeshes.length && !walkPickMeshes.length) return null;
   const rect = renderer.domElement.getBoundingClientRect();
-  portalPickNdc.set(
+  worldPickNdc.set(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
     -((event.clientY - rect.top) / rect.height) * 2 + 1
   );
-  portalPickRay.setFromCamera(portalPickNdc, camera);
-  const hits = portalPickRay.intersectObjects(roots, true);
-  for (const hit of hits) {
-    let node = hit.object;
-    while (node) {
-      if (node.userData?.plotosPortal) return node.userData.plotosPortal;
-      node = node.parent;
-    }
+  worldPickRay.setFromCamera(worldPickNdc, camera);
+  const buildingHits = pavilionMeshes.length
+    ? worldPickRay.intersectObjects(pavilionMeshes, false)
+    : [];
+  const walkHits = walkPickMeshes.length
+    ? worldPickRay.intersectObjects(walkPickMeshes, false)
+    : [];
+  const building = buildingHits[0];
+  const walk = walkHits[0];
+  if (!building && !walk) return null;
+  // A bridge piece in front of a building wins: the click stays in the world.
+  if (walk && (!building || walk.distance < building.distance)) {
+    return { portal: null, point: walk.point };
   }
-  return null;
+  let node = building.object;
+  let portal = null;
+  while (node) {
+    if (node.userData?.plotosPortal) {
+      portal = node.userData.plotosPortal;
+      break;
+    }
+    node = node.parent;
+  }
+  return { portal, point: building.point };
 }
 
 renderer.domElement.addEventListener('pointerdown', (event) => {
@@ -3425,6 +3442,40 @@ function requestPortal(key) {
   openPortal(key);
 }
 
+// Click-to-teleport inside the world. Bridges and open ground move the avatar;
+// only a building silhouette opens its page.
+function nearestSpot(x, z) {
+  let best = null;
+  let bestDistance = Infinity;
+  for (const spot of Object.values(TELEPORT_SPOTS)) {
+    const distance = Math.hypot(x - spot.x, z - spot.z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = spot;
+    }
+  }
+  return bestDistance <= 6.5 ? best : null;
+}
+
+function placeAvatar(x, z) {
+  // Drop onto the real surface at the destination.
+  let groundY = getGroundHeight(x, z, DECK_Y + 1.0);
+  if (!(groundY > 1.0)) groundY = DECK_Y;
+  characterGroup.position.set(x, groundY + 0.01, z);
+  velocityY = 0;
+  isGrounded = true;
+}
+
+function teleportToPoint(x, z) {
+  if (!hasSupportAt(x, z)) return false;
+  playTeleportFlash();
+  placeAvatar(x, z);
+  const spot = nearestSpot(x, z);
+  frameCameraOnCharacter({ look: spot?.look });
+  showTeleportToast(spot?.name);
+  return true;
+}
+
 renderer.domElement.addEventListener('click', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
   if (portalPointerDown) {
@@ -3433,15 +3484,25 @@ renderer.domElement.addEventListener('click', (event) => {
   }
   // Screens now open with the proximity T prompt; buildings open portals.
   if (pickModalScreen(event)) return;
-  const key = pickPortalAt(event);
-  if (!key) return;
-  requestPortal(key);
+  const pick = pickWorldAt(event);
+  if (!pick) return;
+  if (pick.portal) {
+    requestPortal(pick.portal);
+    return;
+  }
+  const { x, z } = pick.point;
+  if (teleportToPoint(x, z)) return;
+  // Bridge rails and trims sit just outside the walk corridor: snap the landing
+  // point onto the bridge centre line so the click still moves the avatar.
+  const snappedX = Math.abs(x - SPAWN_CENTER_X) <= 1.8 ? SPAWN_CENTER_X : x;
+  const snappedZ = Math.abs(z - SPAWN_CENTER_Z) <= 1.8 ? SPAWN_CENTER_Z : z;
+  if (snappedX !== x || snappedZ !== z) teleportToPoint(snappedX, snappedZ);
 });
 
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (exploreMode === 'fps' || activePortal) return;
   // Screens use the T prompt; only building silhouettes get a pointer cursor.
-  renderer.domElement.style.cursor = pickPortalAt(event) ? 'pointer' : '';
+  renderer.domElement.style.cursor = pickWorldAt(event)?.portal ? 'pointer' : '';
 });
 
 // Host -> world bridge.
