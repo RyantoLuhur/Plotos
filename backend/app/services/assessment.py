@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -43,6 +43,7 @@ from app.services.roadmap import (
     build_tasks,
     recalculate,
 )
+from app.services.run_start import result_fetched_at
 from app.services.roadmap_validation import RESOURCE_MISSING
 from app.services.search import normalise_requirements
 from app.services.skills import canonical_skill, level_index, skill_key, target_level_for
@@ -167,6 +168,122 @@ def _prune_stale_jobs(db: Session, user_id: str, keep_run_id: str) -> int:
     return len(to_delete)
 
 
+_POSTING_COPY_FIELDS = (
+    "company",
+    "title",
+    "role_family",
+    "location",
+    "search_location",
+    "experience_level",
+    "description",
+    "original_url",
+    "source",
+    "date_found",
+    "posting_date",
+    "retrieval_status",
+    "from_saved_run",
+    "company_logo_url",
+)
+
+_REQUIREMENT_COPY_FIELDS = (
+    "skill_name",
+    "requirement_type",
+    "text_original",
+    "canonical_name",
+    "kind",
+    "level_hint",
+    "evidence_quote",
+)
+
+
+def find_reusable_postings(
+    db: Session,
+    search_key: str,
+    *,
+    role_family: str,
+    ttl_hours: int,
+    exclude_run_id: str,
+) -> AnalysisRun | None:
+    """Return a recent completed run whose public postings can be copied.
+
+    Any user's run qualifies: postings and requirements are public search data.
+    Personal rows (matches, gaps, roadmaps) are never copied. The role family is
+    checked too: it selects the fixture/fallback dataset, so two families can
+    share a canonical role and still need different postings.
+    """
+    if ttl_hours <= 0 or not search_key:
+        return None
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ttl_hours)
+    # ponytail: JSON scan inside the TTL window; add a search_key column + index
+    # when analysis_runs grows past a few thousand rows.
+    candidates = db.scalars(
+        select(AnalysisRun)
+        .where(
+            AnalysisRun.status == "completed",
+            AnalysisRun.kind == "full_assessment",
+            AnalysisRun.id != exclude_run_id,
+            AnalysisRun.completed_at.is_not(None),
+        )
+        .order_by(AnalysisRun.completed_at.desc())
+        .limit(200)
+    ).all()
+    for run in candidates:
+        result = run.result or {}
+        if result.get("searchKey") != search_key:
+            continue
+        if result.get("roleFamily") != role_family:
+            continue
+        fetched_at = result_fetched_at(result, run)
+        if fetched_at is None or fetched_at < cutoff:
+            continue
+        job_count = db.scalar(
+            select(func.count(JobListing.id)).where(JobListing.run_id == run.id)
+        )
+        if not job_count:
+            # Listings may have been pruned by the donor's own newer run.
+            continue
+        return run
+    return None
+
+
+def copy_run_listings(db: Session, source_run_id: str, target_run_id: str) -> int:
+    """Copy postings and requirements into ``target_run_id``.
+
+    ``JobMatch`` rows are deliberately not copied: a match depends on the user's
+    skills, so every run recomputes it.
+    """
+    source_jobs = db.scalars(
+        select(JobListing)
+        .where(JobListing.run_id == source_run_id)
+        .order_by(JobListing.id)
+    ).all()
+    copied = 0
+    for job in source_jobs:
+        details = job.details_json
+        if isinstance(details, dict):
+            details = {**details, "reusedFromRun": source_run_id}
+        clone = JobListing(
+            run_id=target_run_id,
+            details_json=details,
+            **{field: getattr(job, field) for field in _POSTING_COPY_FIELDS},
+        )
+        db.add(clone)
+        db.flush()
+        for requirement in job.requirements:
+            db.add(
+                JobRequirement(
+                    job_id=clone.id,
+                    **{
+                        field: getattr(requirement, field)
+                        for field in _REQUIREMENT_COPY_FIELDS
+                    },
+                )
+            )
+        copied += 1
+    db.commit()
+    return copied
+
+
 def run_assessment(run_id: str) -> dict[str, Any]:
     """Persist postings, requirements and matches for a run. Returns a summary."""
     with SessionLocal() as db:
@@ -182,8 +299,16 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         search_location = (
             user.location_preference or settings.search_location or "worldwide"
         ).strip() or "worldwide"
-        from app.services.search import canonical_role_family, discover_postings  # local import avoids a cycle
-        from app.services.query_normalize import profile_fingerprint
+        from app.services.search import (  # local import avoids a cycle
+            DiscoveryResult,
+            canonical_role_family,
+            discover_postings,
+        )
+        from app.services.query_normalize import (
+            canonicalize_search,
+            profile_fingerprint,
+            search_fingerprint,
+        )
         from app.services import telemetry as telemetry_service
 
         role_family = canonical_role_family(role_family, user.target_role)
@@ -192,16 +317,59 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         import asyncio
 
         search_mode = str((run.result or {}).get("searchMode") or "standard").strip().lower()
-        with telemetry_service.collect("search") as search_telemetry:
-            discovery = asyncio.run(
-                discover_postings(
-                    role_family,
-                    search_location,
-                    query_label=(user.target_role or "").strip() or None,
-                    search_mode=search_mode,
-                    user_id=user.id,
-                )
+
+        # Public postings and requirements are the same for every user with the
+        # same canonical search, so a recent run can donate them. Matches are
+        # still computed per user further down.
+        label = (user.target_role or "").strip() or role_family
+        canonical = canonicalize_search(label, search_location, search_mode=search_mode)
+        search_key = search_fingerprint(canonical, search_mode)
+        canonical_payload = canonical.model_dump(by_alias=True)
+        donor = None
+        # A reassess run exists to re-check the postings the user already saw, so
+        # it must search fresh instead of inheriting an older snapshot.
+        if run.kind != "reassess":
+            donor = find_reusable_postings(
+                db,
+                search_key,
+                role_family=role_family,
+                ttl_hours=int(settings.assessment_postings_reuse_hours or 0),
+                exclude_run_id=run.id,
             )
+        if donor is not None and copy_run_listings(db, donor.id, run.id) == 0:
+            donor = None
+
+        with telemetry_service.collect("search") as search_telemetry:
+            if donor is not None:
+                donor_result = donor.result or {}
+                discovery = DiscoveryResult(
+                    postings=[],
+                    provider=f"{donor_result.get('provider') or 'Search'} (reused)",
+                    by_fixture=False,
+                    searched_at=str(donor_result.get("searchedAt") or ""),
+                    warnings=[
+                        "Postings reused from a run searched on "
+                        f"{donor_result.get('searchedAt') or 'an earlier date'}; "
+                        "check posting dates before applying."
+                    ],
+                    query=str(donor_result.get("query") or label),
+                    cached=True,
+                    location=str(donor_result.get("searchLocation") or search_location),
+                    partial=bool(donor_result.get("searchPartial")),
+                    partial_reason=str(donor_result.get("searchPartialReason") or ""),
+                    search_key=search_key,
+                    canonical=canonical_payload,
+                )
+            else:
+                discovery = asyncio.run(
+                    discover_postings(
+                        role_family,
+                        search_location,
+                        query_label=(user.target_role or "").strip() or None,
+                        search_mode=search_mode,
+                        user_id=user.id,
+                    )
+                )
 
         previous_urls: set[str] = set()
         if run.kind == "reassess":
@@ -426,11 +594,20 @@ def run_assessment(run_id: str) -> dict[str, Any]:
             "searchPartial": discovery.partial,
             "searchPartialReason": discovery.partial_reason,
             "searchMode": search_mode,
+            # Freshness anchor for reuse: propagated from the donor so repeated
+            # reuse never slides the window forward.
+            "dataFetchedAt": (
+                result_fetched_at(donor.result or {}, donor) or utcnow()
+            ).isoformat()
+            if donor is not None
+            else utcnow().isoformat(),
+            "reusedPostings": donor is not None,
+            "reusedPostingsFrom": donor.id if donor is not None else None,
             # Public search identity (canonical role/location/mode) plus a hash of
             # the personal profile. Together they let a repeat search reuse a
             # completed run without ever mixing two users' matches.
-            "searchKey": discovery.search_key,
-            "searchCanonical": discovery.canonical,
+            "searchKey": discovery.search_key or search_key,
+            "searchCanonical": discovery.canonical or canonical_payload,
             "profileFingerprint": profile_fingerprint(user),
         }
 

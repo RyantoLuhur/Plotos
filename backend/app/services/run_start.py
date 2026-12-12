@@ -23,6 +23,21 @@ def _as_aware(value: datetime | None) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
 
 
+def result_fetched_at(result: dict, run: AnalysisRun) -> datetime | None:
+    """When the job data behind a run was actually fetched.
+
+    ``dataFetchedAt`` survives reuse, so the freshness window never slides when
+    a run is served repeatedly. Legacy runs fall back to completion time.
+    """
+    raw = result.get("dataFetchedAt")
+    if raw:
+        try:
+            return _as_aware(datetime.fromisoformat(str(raw)))
+        except ValueError:
+            pass
+    return _as_aware(run.completed_at) or _as_aware(run.created_at)
+
+
 def _find_reusable_run(
     db: Session, user: User, *, search_mode: str
 ) -> AnalysisRun | None:
@@ -48,7 +63,7 @@ def _find_reusable_run(
         user.location_preference or settings.search_location or "worldwide"
     ).strip() or "worldwide"
     canonical = canonicalize_search(
-        role, location, search_mode=search_mode, allow_llm=False
+        role, location, search_mode=search_mode, allow_llm=True
     )
     search_key = search_fingerprint(canonical, search_mode)
     profile_key = profile_fingerprint(user)
@@ -73,8 +88,8 @@ def _find_reusable_run(
             continue
         if str(result.get("searchMode") or "standard").strip().lower() != search_mode:
             continue
-        completed_at = _as_aware(run.completed_at) or _as_aware(run.created_at)
-        if completed_at is None or completed_at < cutoff:
+        fetched_at = result_fetched_at(result, run)
+        if fetched_at is None or fetched_at < cutoff:
             continue
         job_count = db.scalar(
             select(func.count(JobListing.id)).where(JobListing.run_id == run.id)

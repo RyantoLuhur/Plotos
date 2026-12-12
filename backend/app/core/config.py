@@ -82,7 +82,10 @@ class Settings(BaseSettings):
     # Reuse a completed full assessment for the same canonical search and an
     # unchanged profile. 0 disables run-level reuse (searches still hit the
     # cross-user posting cache). Reassess runs are never reused.
-    run_reuse_ttl_minutes: int = 30
+    run_reuse_ttl_minutes: int = 1440
+    # Reuse job listings (postings + requirements) from any completed run for
+    # the same canonical search. Matches are still recomputed per user.
+    assessment_postings_reuse_hours: int = 24
     search_max_results: int = 30
     search_fetch_timeout_seconds: float = 8.0
     search_user_agent: str = "Plotos/0.1 (competition MVP; contact: team@plotos.local)"
