@@ -15,6 +15,7 @@ import { createHubVFX } from './hub-vfx.js';
 import { createWorkspaceVFX } from './workspace-vfx.js';
 import { createShareWallVFX } from './share-wall-vfx.js';
 import { createTeleportMenu } from './teleport-menu.js';
+import { createMultiplayer } from './multiplayer.js';
 import { createModalFrame } from './modal.js';
 import { createNpcDialog } from './npc-dialog.js';
 import { createBackgroundMusic } from './audio.js';
@@ -1278,6 +1279,7 @@ let shareWallVFX = null;
 let dreamDimension = null;
 let spawnDream = null;
 let teleportMenu = null;
+let multiplayer = null;
 let currentNightFactor = 0;
 
 function toToonMaterial(src) {
@@ -2299,6 +2301,28 @@ Promise.all([
   });
   dreamDimension.setNight(currentNightFactor);
 
+  // Shared world: other visitors appear as toon avatars with name tags, and
+  // chat bubbles float above whoever is speaking. Fails soft if the backend
+  // is unreachable, so the campus stays single-player.
+  multiplayer = createMultiplayer({
+    scene,
+    THREE,
+    getLocalPose: () => ({
+      x: characterGroup.position.x,
+      y: characterGroup.position.y,
+      z: characterGroup.position.z,
+      ry: characterGroup.rotation.y,
+    }),
+    getLocalName: () => localPlayerName(),
+    // Same character model as the local avatar; multiplayer clones it.
+    getAvatarTemplate: () => charModel,
+    onChat: (msg) => {
+      const pos = multiplayer?.peerPosition(msg.id);
+      spawnChatBubble(msg.text, { name: msg.name, anchor: pos ? () => pos : null });
+    },
+    onStatus: (state) => updateOnlineBadge(state),
+  });
+
   if (new URLSearchParams(window.location.search).has('debug')) {
     window.__TES3D_VFX__ = fantasyVFX;
     window.__TES3D_SPA_VFX__ = spaVFX;
@@ -2308,6 +2332,7 @@ Promise.all([
     window.__TES3D_SHARE_WALL_VFX__ = shareWallVFX;
     window.__TES3D_DREAM__ = dreamDimension;
     window.__TES3D_SPAWN_DREAM__ = spawnDream;
+    window.__TES3D_MP__ = multiplayer;
   }
 
   loadingOverlay.classList.add('hidden');
@@ -3164,6 +3189,7 @@ if (new URLSearchParams(window.location.search).has('debug')) {
     get lampLights() { return lampLights; },
     get modalScreens() { return modalScreens; },
     get octopusNPC() { return octopusNPC; },
+    get multiplayer() { return multiplayer; },
   };
 }
 
@@ -3710,13 +3736,41 @@ function hideChatComposer() {
   }
 }
 
+function localPlayerName() {
+  const q = new URLSearchParams(window.location.search).get('name');
+  let name = q || localStorage.getItem('plotos:name');
+  if (!name) {
+    name = `Builder-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    try { localStorage.setItem('plotos:name', name); } catch { /* private mode */ }
+  }
+  return name.trim().slice(0, 24) || 'Builder';
+}
+
+function updateOnlineBadge(state) {
+  const el = document.getElementById('mp-status');
+  if (!el) return;
+  const text = el.querySelector('#mp-status-text');
+  const connected = !!state?.connected;
+  el.hidden = !connected;
+  el.classList.toggle('badge-positive', connected);
+  el.classList.toggle('badge-neutral', !connected);
+  if (text) text.textContent = `${(state?.count ?? 0) + 1} online`;
+  el.title = connected ? 'Visitors sharing the campus right now' : 'Shared world offline';
+}
+
 function placeChatBubble(bubble) {
   const rect = renderer.domElement.getBoundingClientRect();
-  chatHeadVec.set(
-    characterGroup.position.x,
-    characterGroup.position.y + CHARACTER_HEIGHT + 0.55,
-    characterGroup.position.z
-  );
+  const anchor = bubble.anchor ? bubble.anchor() : null;
+  if (anchor) {
+    // Remote visitor: float above their character's head.
+    chatHeadVec.set(anchor.x, anchor.y + 1.5, anchor.z);
+  } else {
+    chatHeadVec.set(
+      characterGroup.position.x,
+      characterGroup.position.y + CHARACTER_HEIGHT + 0.55,
+      characterGroup.position.z
+    );
+  }
   chatHeadVec.project(camera);
   const x = rect.left + (chatHeadVec.x * 0.5 + 0.5) * rect.width;
   const y = rect.top + (-chatHeadVec.y * 0.5 + 0.5) * rect.height;
@@ -3726,12 +3780,20 @@ function placeChatBubble(bubble) {
   bubble.el.style.visibility = chatHeadVec.z > 1 ? 'hidden' : 'visible';
 }
 
-function spawnChatBubble(text) {
+function spawnChatBubble(text, opts = {}) {
   const el = document.createElement('div');
   el.className = 'chat-bubble';
-  el.textContent = text;
+  if (opts.name) {
+    el.classList.add('chat-bubble--remote');
+    const who = document.createElement('span');
+    who.className = 'chat-bubble-name';
+    who.textContent = opts.name;
+    el.append(who, document.createTextNode(text));
+  } else {
+    el.textContent = text;
+  }
   chatBubbleLayer.appendChild(el);
-  const bubble = { el, born: performance.now(), leaving: false };
+  const bubble = { el, born: performance.now(), leaving: false, anchor: opts.anchor || null };
   chatBubbles.push(bubble);
   placeChatBubble(bubble);
   requestAnimationFrame(() => el.classList.add('is-visible'));
@@ -3774,6 +3836,7 @@ window.addEventListener('keydown', (e) => {
       return;
     }
     spawnChatBubble(text);
+    multiplayer?.sendChat(text);
     hideChatComposer();
     return;
   }
@@ -3877,6 +3940,9 @@ function animate() {
   // Spawn pavilion welcome: arrival wave + motes, fireflies, mist, floor glow.
   if (spawnDream) spawnDream.update(elapsed, dt);
 
+  // Remote visitors: throttled pose upload + smooth avatar interpolation.
+  if (multiplayer) multiplayer.update(dt);
+
   composer.render();
 }
 animate();
@@ -3929,6 +3995,10 @@ window.addEventListener('pagehide', () => {
   if (teleportMenu) {
     teleportMenu.dispose();
     teleportMenu = null;
+  }
+  if (multiplayer) {
+    multiplayer.dispose();
+    multiplayer = null;
   }
   if (teleportMenuFs) {
     teleportMenuFs.dispose();

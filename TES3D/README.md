@@ -16,7 +16,9 @@ TES3D/
 │  ├─ spa-vfx.js         Sky Spa water/steam VFX
 │  ├─ hub-vfx.js         PLOTOS floating hub VFX
 │  ├─ workspace-vfx.js   Workspace motes, rings, proximity + sparkle pools
-│  ├─ map.js             SVG campus minimap + full-screen map
+│  ├─ map.js             (removed) replaced by the teleport menu
+│  ├─ teleport-menu.js   Navbar teleport dropdown + fullscreen twin
+│  ├─ multiplayer.js     Shared world presence + chat over WebSocket
 │  ├─ octopus-npc.js     Floating octopus companion
 │  ├─ npc-dialog.js      Choice-based dialogue overlay (no LLM)
 │  ├─ npc-dialog-data.js Static branching dialogue content
@@ -43,6 +45,45 @@ python -m http.server 8080
 
 Assets are referenced relative to `index.html`, so keep `index.html` at the
 repository root.
+
+## Shared world (multiplayer)
+
+Visitors see each other walking around — the same celestial_girl character as
+the local player, with a name tag and an idle/walk cycle — and
+can chat; bubbles appear above the speaker.
+
+- The server endpoint is FastAPI's `GET /api/realtime/world`
+  (`backend/app/api/routes/realtime.py`). One in-process room, no database.
+- By default the campus connects to `/api/realtime/world` on its own origin, so
+  it works through the Vite dev proxy and the production `/api` rewrite.
+- Serving TES3D standalone (for example on port 8099)? Point it at the backend:
+  `index.html?api=http://127.0.0.1:8000`. Add `?name=Your+Name` to choose a
+  display name (otherwise one is generated and stored in `localStorage`).
+- If the backend is unreachable the campus stays single-player: no errors, no
+  badge, local chat and everything else keeps working.
+
+Start the backend from `backend/` with
+`./.venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`
+(the Vite proxy forwards `/api` to it).
+
+### Try it with two visitors
+
+With the backend running, start the web app:
+
+```bash
+cd frontend
+npm run dev          # predev copies TES3D -> public/campus
+```
+
+Open `http://localhost:5173/world` in two browsers (or one normal window plus
+one incognito window), and give each a name:
+
+- `http://localhost:5173/world?name=Alice`
+- `http://localhost:5173/world?name=Bob`
+
+Both should show an **N online** badge, each other's avatar and name tag,
+synced movement, and chat bubbles. Nothing else is required — the campus
+reaches the socket through the Vite `/api` proxy.
 
 ## Controls
 

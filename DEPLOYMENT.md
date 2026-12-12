@@ -102,3 +102,13 @@ Then check in the browser:
   the service is healthy.
 - **Data disappears after deploy:** `PLOTOS_DATABASE_URL` is still SQLite or
   points at ephemeral storage.
+
+## Multiplayer / realtime
+
+The 3D campus keeps one in-process room at `GET /api/realtime/world`
+(`backend/app/api/routes/realtime.py`), so it needs the single-worker backend
+described above. Vercel's rewrite to an external service is not used for
+WebSocket upgrades: set `VITE_API_URL` on the frontend, and `WorldPage` passes
+it into the campus iframe as `?api=...`, so the socket opens straight to the
+Render origin (`wss://<service-host>/api/realtime/world`). WebSockets are not
+subject to the CORS origin list; a new deployment needs no extra config.

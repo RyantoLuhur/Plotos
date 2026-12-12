@@ -18,7 +18,16 @@ interface WorldBridgeMessage {
   step?: number;
 }
 
-const WORLD_SRC = "/campus/index.html";
+// The campus talks to the backend from a same-origin path when VITE_API_URL is
+// unset (Vite proxy / Vercel rewrite). Point it at the API origin explicitly
+// when one is configured, so the multiplayer WebSocket also works in production.
+const API_ORIGIN = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+const worldParams = new URLSearchParams();
+if (API_ORIGIN) worldParams.set("api", API_ORIGIN);
+// ?name=Alice on /world gives this visitor a readable name in the shared room.
+const outerName = new URLSearchParams(window.location.search).get("name");
+if (outerName) worldParams.set("name", outerName);
+const WORLD_SRC = `/campus/index.html${worldParams.size ? `?${worldParams}` : ""}`;
 
 export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
   const [worldKey, setWorldKey] = useState(0);

@@ -949,6 +949,26 @@ input[type="range"] {
   filter: blur(0);
 }
 
+/* Visitor chat: cyan-tinted bubble with the speaker's name above the text. */
+.chat-bubble--remote {
+  background: linear-gradient(160deg, #ffffff, #e4f7ff);
+  box-shadow:
+    0 12px 30px rgba(20, 60, 100, 0.3),
+    0 0 0 1px rgba(112, 220, 255, 0.4),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.7);
+}
+
+.chat-bubble-name {
+  display: block;
+  margin-bottom: 2px;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #2f7fa8;
+}
+
 /* Little speech tail pointing down at the avatar. */
 .chat-bubble::after {
   content: '';
