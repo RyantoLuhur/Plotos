@@ -2420,6 +2420,27 @@ body.fullscreen-mode .chat-panel {
   pointer-events: auto;
 }
 
+/* Messages and the Otty dialogue share the frame. On desktop the inbox stays
+   pinned right and the visual-novel box moves to the left instead of stacking
+   underneath it. Narrow screens keep the stacked, modal-like dialogue. */
+@media (min-width: 900px) {
+  body:has(.messages-panel.is-open) .npc-dialog {
+    justify-content: flex-start;
+    padding-left: clamp(16px, 2.4vw, 36px);
+    padding-right: calc(360px + 48px);
+  }
+
+  body:has(.messages-panel.is-open) .npc-dialog-box {
+    width: 100%;
+    max-width: 760px;
+  }
+
+  /* Keep the inbox legible and clickable above the dialogue backdrop. */
+  body:has(.messages-panel.is-open) .messages-panel {
+    z-index: 76;
+  }
+}
+
 .messages-panel[hidden] {
   display: none;
 }
