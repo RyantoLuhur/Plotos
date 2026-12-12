@@ -376,6 +376,7 @@ export function RoadmapPage({
   const [savedBackup, setSavedBackup] = useState<SkillRoadmapState | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [confirmReplace, setConfirmReplace] = useState(false);
@@ -614,7 +615,7 @@ export function RoadmapPage({
       setError("This roadmap is already saved.");
       return;
     }
-    setBusy(true);
+    setSaving(true);
     setError("");
     setNotice("");
     try {
@@ -667,7 +668,7 @@ export function RoadmapPage({
         setError(apiErr.message);
       }
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   };
 
@@ -855,11 +856,11 @@ export function RoadmapPage({
               {roadmap && !roadmap.saved && (
                 <button
                   type="button"
-                  disabled={busy}
+                  disabled={busy || saving}
                   onClick={() => void saveDraft(false)}
                   className="btn-glass-primary rounded-[10px] px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  Save roadmap
+                  {saving ? "Saving…" : "Save roadmap"}
                 </button>
               )}
               {liveMode && onReassess && (
@@ -1046,7 +1047,7 @@ export function RoadmapPage({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || saving}
                       onClick={() => void saveDraft(true)}
                       className="btn-glass-primary rounded-[10px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
                     >
@@ -1087,7 +1088,7 @@ export function RoadmapPage({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || saving}
                       onClick={() =>
                         void saveDraft(false, {
                           replaceRoadmapId: similarConflict.roadmap.roadmapId,
@@ -1100,7 +1101,7 @@ export function RoadmapPage({
                     </button>
                     <button
                       type="button"
-                      disabled={busy}
+                      disabled={busy || saving}
                       onClick={() => void saveDraft(false, { allowSimilar: true })}
                       className="rounded-[10px] border px-3.5 py-1.5 text-xs font-medium cursor-pointer disabled:opacity-50"
                       style={{
@@ -1150,7 +1151,7 @@ export function RoadmapPage({
                       <div className="flex items-center gap-1.5 pr-2.5 border-r" style={{ borderColor: "var(--color-fog)" }}>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={busy || saving}
                           onClick={() => void regenerateDraft()}
                           title="Generate a new draft roadmap"
                           className="rounded-[10px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors"
@@ -1160,7 +1161,7 @@ export function RoadmapPage({
                         </button>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={busy || saving}
                           onClick={changeIntakeAnswers}
                           title="Reopen the intake with your last answers"
                           className="rounded-[10px] px-2 py-1.5 text-xs font-medium cursor-pointer hover:underline underline-offset-2"
@@ -1170,7 +1171,7 @@ export function RoadmapPage({
                         </button>
                         <button
                           type="button"
-                          disabled={busy}
+                          disabled={busy || saving}
                           onClick={discardDraft}
                           title="Discard draft and return to Gaps"
                           className="rounded-[10px] border px-3 py-1.5 text-xs font-medium cursor-pointer transition-colors"
@@ -1260,7 +1261,7 @@ export function RoadmapPage({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || saving}
                         onClick={() => void regenerateDraft()}
                         className="rounded-[10px] border px-3.5 py-2 text-xs font-semibold cursor-pointer"
                         style={{ backgroundColor: "var(--color-warm-fog)", borderColor: "var(--color-mist)", color: "var(--color-ink)" }}
@@ -1269,7 +1270,7 @@ export function RoadmapPage({
                       </button>
                       <button
                         type="button"
-                        disabled={busy}
+                        disabled={busy || saving}
                         onClick={changeIntakeAnswers}
                         title="Reopen the intake with your last answers"
                         className="px-1 py-2 text-xs font-medium cursor-pointer hover:underline underline-offset-2"
