@@ -4,6 +4,42 @@ export const IS_DUMMY_MODE = import.meta.env.VITE_ENABLE_LIVE_API === "false";
 
 export type ApiError = Error & { status?: number; detail?: unknown };
 
+export const SLOW_START_EVENT = "plotos:slow-start";
+export const AWAKE_EVENT = "plotos:awake";
+const SLOW_START_MS = 5000;
+let bootTimer: number | undefined;
+let awake = false;
+
+function watchBoot(): void {
+  if (awake || bootTimer !== undefined) return;
+  bootTimer = window.setTimeout(() => {
+    bootTimer = undefined;
+    window.dispatchEvent(new Event(SLOW_START_EVENT));
+  }, SLOW_START_MS);
+}
+
+function markAwake(): void {
+  if (awake) return;
+  awake = true;
+  if (bootTimer !== undefined) {
+    window.clearTimeout(bootTimer);
+    bootTimer = undefined;
+  }
+  window.dispatchEvent(new Event(AWAKE_EVENT));
+}
+
+/** Start the server while the user is still reading, so the first real request is warm. */
+export async function prewarmServer(): Promise<void> {
+  if (IS_DUMMY_MODE) return;
+  watchBoot();
+  try {
+    await fetch(`${API_BASE}/api/health`);
+    markAwake();
+  } catch {
+    // A failed ping leaves the slow-start banner in charge of the message.
+  }
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (IS_DUMMY_MODE) {
     throw new Error("Dummy website mode is active: live API calls are disabled.");
@@ -17,6 +53,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set("Content-Type", "application/json");
   }
   let response: Response;
+  watchBoot();
   try {
     response = await fetch(`${API_BASE}/api${path}`, { ...init, headers });
   } catch (cause) {
@@ -26,6 +63,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     error.cause = cause;
     throw error;
   }
+  markAwake();
 
   const body = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (!response.ok) {
