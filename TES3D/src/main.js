@@ -2317,8 +2317,11 @@ Promise.all([
     // Same character model as the local avatar; multiplayer clones it.
     getAvatarTemplate: () => charModel,
     onChat: (msg) => {
+      // Only show remote chat once we know where the speaker is. Falling back
+      // to the local avatar would put someone else's words over our head.
       const pos = multiplayer?.peerPosition(msg.id);
-      spawnChatBubble(msg.text, { name: msg.name, anchor: pos ? () => pos : null });
+      if (!pos) return;
+      spawnChatBubble(msg.text, { name: msg.name, anchor: () => pos });
     },
     onStatus: (state) => updateOnlineBadge(state),
   });

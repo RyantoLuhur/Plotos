@@ -105,10 +105,26 @@ Then check in the browser:
 
 ## Multiplayer / realtime
 
-The 3D campus keeps one in-process room at `GET /api/realtime/world`
-(`backend/app/api/routes/realtime.py`), so it needs the single-worker backend
-described above. Vercel's rewrite to an external service is not used for
-WebSocket upgrades: set `VITE_API_URL` on the frontend, and `WorldPage` passes
-it into the campus iframe as `?api=...`, so the socket opens straight to the
-Render origin (`wss://<service-host>/api/realtime/world`). WebSockets are not
-subject to the CORS origin list; a new deployment needs no extra config.
+The 3D campus keeps one in-process WebSocket room at `WS
+/api/realtime/world` (`backend/app/api/routes/realtime.py`), so it needs the
+single-worker backend described above. The socket is not an HTTP GET, and
+Vercel's `/api` rewrite cannot carry WebSocket upgrades.
+
+- Set `VITE_API_URL=https://<your-render-service>.onrender.com` on Vercel.
+- `WorldPage` forwards it into the campus iframe as `?api=...`, so the socket
+  opens directly to `wss://<service-host>/api/realtime/world`.
+- Redeploy the frontend after changing it; Vite inlines the value at build
+  time.
+- The backend validates the WebSocket `Origin` header against
+  `PLOTOS_CORS_ORIGINS` (plus the Vercel regex), so no separate allowlist is
+  needed.
+- Keep one instance and one worker. A second process would have its own room
+  and visitors would not see each other.
+
+Before entering `/world`, the visitor sets a display name in a modal. It is
+stored in `localStorage["plotos:name"]` and passed to the world as `?name=`.
+Links like `/world?name=Aisyah` skip the prompt.
+
+The room is capped at 32 visitors. Pose updates are rate-limited per socket
+(10 Hz while walking, 2 Hz idle from the client) and chat at roughly two
+messages per second.

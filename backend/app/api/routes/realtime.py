@@ -17,17 +17,45 @@ import json
 import logging
 import math
 import re
+import time
 import uuid
 from typing import Any
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+
+from app.core.config import get_settings
 
 router = APIRouter(tags=["realtime"])
 logger = logging.getLogger(__name__)
 
 _COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _MAX_TEXT = 200
+_MAX_NAME = 24
+_MAX_PLAYERS = 32
 _POSE_LIMIT = 500.0
+_SEND_TIMEOUT = 2.0
+_MAX_MESSAGE = 2400
+
+
+class RateLimiter:
+    """Small token bucket so one browser cannot flood the whole room."""
+
+    def __init__(self, rate: float, burst: float) -> None:
+        self.rate = rate
+        self.burst = burst
+        self._tokens = burst
+        self._updated = time.monotonic()
+
+    def allow(self) -> bool:
+        now = time.monotonic()
+        self._tokens = min(self.burst, self._tokens + (now - self._updated) * self.rate)
+        self._updated = now
+        if self._tokens < 1.0:
+            return False
+        self._tokens -= 1.0
+        return True
 
 
 class WorldRoom:
@@ -35,9 +63,14 @@ class WorldRoom:
         self.players: dict[str, dict[str, Any]] = {}
         self._lock = asyncio.Lock()
 
-    async def join(self, ws: WebSocket, name: str, color: str) -> dict[str, Any]:
+    def is_full(self) -> bool:
+        return len(self.players) >= _MAX_PLAYERS
+
+    async def join(self, ws: WebSocket, name: str, color: str) -> dict[str, Any] | None:
         pid = uuid.uuid4().hex[:10]
         async with self._lock:
+            if len(self.players) >= _MAX_PLAYERS:
+                return None
             peers = [self._public(p) for p in self.players.values()]
             self.players[pid] = {
                 "id": pid,
@@ -45,10 +78,12 @@ class WorldRoom:
                 "send_lock": asyncio.Lock(),
                 "name": name,
                 "color": color,
-                "x": 0.0,
-                "y": 0.0,
-                "z": 0.0,
-                "ry": 0.0,
+                # Position stays unknown until the visitor sends a real pose,
+                # so new avatars do not pop in at the pavilion centre.
+                "x": None,
+                "y": None,
+                "z": None,
+                "ry": None,
             }
         return {"id": pid, "peers": peers}
 
@@ -56,7 +91,9 @@ class WorldRoom:
     def _public(player: dict[str, Any]) -> dict[str, Any]:
         return {k: player[k] for k in ("id", "name", "color", "x", "y", "z", "ry")}
 
-    async def update_pose(self, pid: str, x: float, y: float, z: float, ry: float) -> None:
+    async def update_pose(
+        self, pid: str, x: float, y: float, z: float, ry: float
+    ) -> None:
         async with self._lock:
             player = self.players.get(pid)
             if player is not None:
@@ -66,7 +103,9 @@ class WorldRoom:
         async with self._lock:
             self.players.pop(pid, None)
 
-    async def targets(self, exclude: str | None = None) -> list[tuple[str, WebSocket, asyncio.Lock]]:
+    async def targets(
+        self, exclude: str | None = None
+    ) -> list[tuple[str, WebSocket, asyncio.Lock]]:
         async with self._lock:
             return [
                 (pid, p["ws"], p["send_lock"])
@@ -78,52 +117,140 @@ class WorldRoom:
 ROOM = WorldRoom()
 
 
+async def _send(
+    ws: WebSocket, send_lock: asyncio.Lock, payload: str
+) -> None:
+    async with send_lock:
+        await asyncio.wait_for(ws.send_text(payload), timeout=_SEND_TIMEOUT)
+
+
 async def broadcast(message: dict[str, Any], exclude: str | None = None) -> None:
+    """Fan out in parallel so one slow socket cannot stall the whole room."""
     payload = json.dumps(message)
-    for pid, ws, send_lock in await ROOM.targets(exclude):
-        try:
-            async with send_lock:
-                await ws.send_text(payload)
-        except Exception:  # noqa: BLE001 - a dead socket must not break the fan-out
-            await ROOM.leave(pid)
+    targets = await ROOM.targets(exclude)
+    if not targets:
+        return
+    results = await asyncio.gather(
+        *(_send(ws, send_lock, payload) for _, ws, send_lock in targets),
+        return_exceptions=True,
+    )
+    dead = [
+        pid
+        for (pid, _, _), result in zip(targets, results)
+        if isinstance(result, Exception)
+    ]
+    if not dead:
+        return
+    for pid in dead:
+        await ROOM.leave(pid)
+    # Tell the survivors those avatars are gone instead of leaving them frozen.
+    for pid in dead:
+        await broadcast({"t": "leave", "id": pid})
 
 
 def _clamp(value: float, bound: float = _POSE_LIMIT) -> float:
     return max(-bound, min(bound, value))
 
 
+def _clean_name(raw: str | None) -> str:
+    cleaned = _CONTROL_RE.sub("", raw or "").strip()[:_MAX_NAME]
+    return cleaned or "Builder"
+
+
+def _clean_text(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return ""
+    return _CONTROL_RE.sub(" ", raw).strip()[:_MAX_TEXT]
+
+
+def _origin_allowed(ws: WebSocket) -> bool:
+    """Validate the browser Origin header.
+
+    WebSocket upgrades bypass CORS middleware. Allow configured origins (plus
+    the deployment's Vercel regex), same-host pages, and non-browser clients
+    that send no Origin at all.
+    """
+    origin = ws.headers.get("origin")
+    if not origin:
+        return True
+
+    settings = get_settings()
+    if origin in settings.cors_origin_list:
+        return True
+    if settings.cors_origin_regex and re.match(settings.cors_origin_regex, origin):
+        return True
+
+    try:
+        parsed = urlparse(origin)
+    except ValueError:
+        return False
+
+    host = ws.headers.get("host")
+    if host and parsed.netloc == host:
+        return True
+    # Standalone TES3D on a local port talking to a local backend.
+    if parsed.hostname in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    return False
+
+
 @router.websocket("/realtime/world")
 async def world_socket(ws: WebSocket) -> None:
+    if not _origin_allowed(ws):
+        await ws.close(code=1008)
+        return
+
     await ws.accept()
 
-    name = (ws.query_params.get("name") or "Builder").strip()[:24] or "Builder"
+    name = _clean_name(ws.query_params.get("name"))
     color = ws.query_params.get("color") or "#70dcff"
     if not _COLOR_RE.match(color):
         color = "#70dcff"
 
     joined = await ROOM.join(ws, name, color)
+    if joined is None:
+        await ws.send_text(json.dumps({"t": "full"}))
+        await ws.close(code=1013)
+        return
     pid = joined["id"]
-    await ws.send_text(json.dumps({"t": "welcome", "id": pid, "peers": joined["peers"]}))
+    await ws.send_text(
+        json.dumps({"t": "welcome", "id": pid, "peers": joined["peers"]})
+    )
     await broadcast(
         {
             "t": "join",
-            "peer": {"id": pid, "name": name, "color": color, "x": 0.0, "y": 0.0, "z": 0.0, "ry": 0.0},
+            "peer": {
+                "id": pid,
+                "name": name,
+                "color": color,
+                "x": None,
+                "y": None,
+                "z": None,
+                "ry": None,
+            },
         },
         exclude=pid,
     )
 
+    pose_limit = RateLimiter(rate=20.0, burst=30.0)
+    chat_limit = RateLimiter(rate=2.0, burst=4.0)
+
     try:
         while True:
             raw = await ws.receive_text()
-            if len(raw) > 2048:
+            if len(raw) > _MAX_MESSAGE:
                 continue
             try:
                 msg = json.loads(raw)
             except ValueError:
                 continue
+            if not isinstance(msg, dict):
+                continue
 
             kind = msg.get("t")
             if kind == "pose":
+                if not pose_limit.allow():
+                    continue
                 try:
                     x = float(msg["x"])
                     y = float(msg["y"])
@@ -140,10 +267,18 @@ async def world_socket(ws: WebSocket) -> None:
                     exclude=pid,
                 )
             elif kind == "chat":
-                text = str(msg.get("text") or "").strip()[:_MAX_TEXT]
+                if not chat_limit.allow():
+                    continue
+                text = _clean_text(msg.get("text"))
                 if text:
                     await broadcast(
-                        {"t": "chat", "id": pid, "name": name, "text": text, "color": color},
+                        {
+                            "t": "chat",
+                            "id": pid,
+                            "name": name,
+                            "text": text,
+                            "color": color,
+                        },
                         exclude=pid,
                     )
             elif kind == "ping":

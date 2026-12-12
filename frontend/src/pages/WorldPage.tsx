@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   PORTALS,
   PORTAL_KEYS,
@@ -22,12 +22,21 @@ interface WorldBridgeMessage {
 // unset (Vite proxy / Vercel rewrite). Point it at the API origin explicitly
 // when one is configured, so the multiplayer WebSocket also works in production.
 const API_ORIGIN = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
-const worldParams = new URLSearchParams();
-if (API_ORIGIN) worldParams.set("api", API_ORIGIN);
-// ?name=Alice on /world gives this visitor a readable name in the shared room.
-const outerName = new URLSearchParams(window.location.search).get("name");
-if (outerName) worldParams.set("name", outerName);
-const WORLD_SRC = `/campus/index.html${worldParams.size ? `?${worldParams}` : ""}`;
+const NAME_KEY = "plotos:name";
+const MAX_NAME = 24;
+
+function readStoredName(): string {
+  try {
+    return (window.localStorage.getItem(NAME_KEY) ?? "").trim().slice(0, MAX_NAME);
+  } catch {
+    return "";
+  }
+}
+
+// ?name=Alice on /world lets a link set the name and skip the prompt.
+const queryName = (new URLSearchParams(window.location.search).get("name") ?? "")
+  .trim()
+  .slice(0, MAX_NAME);
 
 export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
   const [worldKey, setWorldKey] = useState(0);
@@ -35,11 +44,22 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
   const [failed, setFailed] = useState(false);
   const [activePortal, setActivePortal] = useState<PortalKey | null>(null);
   const [resume, setResume] = useState(readWorldResumeState);
+  const [playerName, setPlayerName] = useState(queryName || readStoredName());
+  const [nameConfirmed, setNameConfirmed] = useState(Boolean(queryName));
+  const [nameError, setNameError] = useState("");
+  const nameInputRef = useRef<HTMLInputElement>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const readyRef = useRef(false);
 
   const activeDefinition = activePortal ? PORTALS[activePortal] : null;
+
+  const worldSrc = useMemo(() => {
+    const params = new URLSearchParams();
+    if (API_ORIGIN) params.set("api", API_ORIGIN);
+    if (nameConfirmed && playerName.trim()) params.set("name", playerName.trim());
+    return `/campus/index.html${params.size ? `?${params}` : ""}`;
+  }, [nameConfirmed, playerName]);
 
   const sendToWorld = (message: Record<string, unknown>) => {
     const target = iframeRef.current?.contentWindow;
@@ -99,6 +119,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
   // If the world never announces itself, offer a calm fallback instead of a
   // blank iframe. The world can still be retried without losing the app state.
   useEffect(() => {
+    if (!nameConfirmed) return;
     readyRef.current = false;
     setReady(false);
     setFailed(false);
@@ -106,7 +127,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
       if (!readyRef.current) setFailed(true);
     }, 18000);
     return () => window.clearTimeout(timer);
-  }, [worldKey]);
+  }, [worldKey, nameConfirmed]);
 
   // Keep the modal keyboard-safe: focus the close button, close on Escape.
   useEffect(() => {
@@ -145,19 +166,39 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
     setActivePortal(key);
   };
 
+  const confirmName = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = playerName.trim().slice(0, MAX_NAME);
+    if (!trimmed) {
+      setNameError("Please enter a display name to enter the campus.");
+      nameInputRef.current?.focus();
+      return;
+    }
+    setNameError("");
+    setPlayerName(trimmed);
+    try {
+      window.localStorage.setItem(NAME_KEY, trimmed);
+    } catch {
+      // Private mode: the name still reaches the world through ?name=.
+    }
+    setNameConfirmed(true);
+  };
+
   return (
     <div className="world-shell">
-      <iframe
-        key={worldKey}
-        ref={iframeRef}
-        className="world-frame"
-        src={WORLD_SRC}
-        title="Plotos 3D Career Campus"
-        allow="fullscreen; xr-spatial-tracking"
-        onError={() => setFailed(true)}
-      />
+      {nameConfirmed && (
+        <iframe
+          key={worldKey}
+          ref={iframeRef}
+          className="world-frame"
+          src={worldSrc}
+          title="Plotos 3D Career Campus"
+          allow="fullscreen; xr-spatial-tracking"
+          onError={() => setFailed(true)}
+        />
+      )}
 
-      {!ready && !failed && (
+      {nameConfirmed && !ready && !failed && (
         <div className="world-loading" role="status" aria-live="polite">
           <span className="world-spinner" aria-hidden="true" />
           <p>Loading the 3D campus…</p>
@@ -165,7 +206,7 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
         </div>
       )}
 
-      {failed && (
+      {nameConfirmed && failed && (
         <div className="world-fallback" role="alert">
           <h2>The 3D campus could not finish loading.</h2>
           <p>
@@ -182,6 +223,61 @@ export function WorldPage({ onExit, onEnterPortal }: WorldPageProps) {
               </button>
             ))}
           </div>
+        </div>
+      )}
+
+      {!nameConfirmed && (
+        <div className="world-name-layer">
+          <form
+            className="world-name-card"
+            onSubmit={confirmName}
+            aria-labelledby="world-name-title"
+            aria-describedby="world-name-hint"
+          >
+            <span className="world-modal-kicker">Plotos 3D campus</span>
+            <h2 id="world-name-title">What should visitors call you?</h2>
+            <p id="world-name-hint">
+              Your display name floats above your avatar while you explore the
+              shared campus. You can use your real name or a nickname.
+            </p>
+
+            <label className="world-name-field" htmlFor="world-name-input">
+              <span>Display name</span>
+              <input
+                id="world-name-input"
+                ref={nameInputRef}
+                autoFocus
+                type="text"
+                name="display-name"
+                value={playerName}
+                onChange={(event) => {
+                  setPlayerName(event.target.value.slice(0, MAX_NAME));
+                  if (nameError) setNameError("");
+                }}
+                maxLength={MAX_NAME}
+                autoComplete="nickname"
+                spellCheck={false}
+                placeholder="e.g. Aisyah"
+                aria-invalid={Boolean(nameError)}
+                aria-describedby={nameError ? "world-name-error" : undefined}
+              />
+            </label>
+
+            <div className="world-name-meta">
+              <small>{playerName.trim().length}/{MAX_NAME} characters</small>
+              {nameError && (
+                <small id="world-name-error" className="world-name-error" role="alert">
+                  {nameError}
+                </small>
+              )}
+            </div>
+
+            <div className="world-modal-actions">
+              <button type="submit" className="world-primary">
+                Enter the campus <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

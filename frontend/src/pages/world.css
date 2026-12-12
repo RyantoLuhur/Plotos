@@ -225,6 +225,105 @@
   filter: brightness(1.08);
 }
 
+/* Name prompt shown before the campus iframe mounts. The visitor must confirm
+   a display name so multiplayer peers have something to call them. */
+.world-name-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(70% 60% at 20% 0%, rgba(124, 92, 255, 0.28), transparent 60%),
+    radial-gradient(60% 60% at 100% 100%, rgba(72, 155, 255, 0.2), transparent 55%),
+    #0c0a17;
+}
+
+.world-name-card {
+  width: min(460px, 100%);
+  padding: 30px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(124, 92, 255, 0.18), transparent 55%),
+    rgba(18, 15, 34, 0.96);
+  box-shadow: 0 30px 90px rgba(3, 2, 10, 0.65);
+  animation: world-pop 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.world-name-card h2 {
+  margin: 0 0 10px;
+  font-size: 1.55rem;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.world-name-card > p {
+  margin: 0 0 20px;
+  color: rgba(240, 235, 255, 0.72);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.world-name-field {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.world-name-field > span {
+  color: rgba(240, 235, 255, 0.62);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.world-name-field input {
+  width: 100%;
+  padding: 13px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  background: rgba(8, 6, 18, 0.7);
+  color: #f7f3ff;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.world-name-field input::placeholder {
+  color: rgba(240, 235, 255, 0.34);
+  font-weight: 500;
+}
+
+.world-name-field input:focus {
+  border-color: rgba(139, 108, 255, 0.85);
+  box-shadow: 0 0 0 4px rgba(139, 108, 255, 0.18);
+}
+
+.world-name-field input[aria-invalid="true"] {
+  border-color: rgba(255, 122, 152, 0.8);
+}
+
+.world-name-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 14px;
+  min-height: 20px;
+  margin-bottom: 18px;
+  color: rgba(240, 235, 255, 0.48);
+  font-size: 0.72rem;
+}
+
+.world-name-error {
+  color: #ff9db4;
+  font-weight: 600;
+}
+
 @keyframes world-fade {
   from {
     opacity: 0;
@@ -284,7 +383,8 @@
   }
 
   .world-modal,
-  .world-modal-layer {
+  .world-modal-layer,
+  .world-name-card {
     animation: none;
   }
 

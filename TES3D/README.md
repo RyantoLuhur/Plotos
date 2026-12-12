@@ -52,10 +52,15 @@ Visitors see each other walking around — the same celestial_girl character as
 the local player, with a name tag and an idle/walk cycle — and
 can chat; bubbles appear above the speaker.
 
-- The server endpoint is FastAPI's `GET /api/realtime/world`
-  (`backend/app/api/routes/realtime.py`). One in-process room, no database.
-- By default the campus connects to `/api/realtime/world` on its own origin, so
-  it works through the Vite dev proxy and the production `/api` rewrite.
+- The server endpoint is FastAPI's WebSocket `WS /api/realtime/world`
+  (`backend/app/api/routes/realtime.py`). One in-process room, no database,
+  capped at 32 visitors with per-socket pose/chat rate limits.
+- Poses are sent at 10 Hz while walking and 2 Hz while idle; the server drops
+  bursts that exceed roughly 20 poses or 2 chats per second.
+- By default the campus connects to `/api/realtime/world` on its own origin,
+  which works through the Vite dev proxy. Production needs the API origin
+  (`WorldPage` passes `?api=` from `VITE_API_URL`) because a Vercel rewrite
+  cannot carry WebSocket upgrades.
 - Serving TES3D standalone (for example on port 8099)? Point it at the backend:
   `index.html?api=http://127.0.0.1:8000`. Add `?name=Your+Name` to choose a
   display name (otherwise one is generated and stored in `localStorage`).

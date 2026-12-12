@@ -16,7 +16,10 @@
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js';
 
 const PALETTE = ['#70dcff', '#5bbeeB', '#dcd4ef', '#d4af67', '#8b74c9', '#dc4fb4'];
-const SEND_INTERVAL = 100;      // ms between pose packets
+const SEND_INTERVAL = 100;      // ms between pose packets while moving
+const IDLE_SEND_INTERVAL = 500; // ms between pose packets while standing still
+const MOVE_EPSILON = 0.001;     // frame-to-frame movement that counts as walking
+const TURN_EPSILON = 0.002;     // frame-to-frame turn that counts as walking
 const JUMP_SNAP = 3;            // teleport = send immediately
 const LERP = 10;                // higher = snappier remote avatars
 const TAG_Y = 1.3;              // name tag height (character is ~0.9 units tall)
@@ -65,32 +68,73 @@ function makeNameTag(THREE, name, color) {
   return sprite;
 }
 
-// Cache each bone's rest rotation and the world axes expressed in its own
-// rest space, exactly like the local procedural rig in main.js.
-function makeRig(THREE, model, group) {
-  const bones = Object.create(null);
+// Read each bone's rest rotation from the skeleton's bind pose, not from its
+// current (possibly mid-run) local pose. Cloning the local avatar while it is
+// walking would otherwise bake a stride into the remote visitor's base pose.
+function readBindPose(THREE, model) {
   const rest = new Map();
   const axes = new Map();
-  const worldQ = new THREE.Quaternion();
-  const worldQInv = new THREE.Quaternion();
+  let found = false;
 
-  // Build with zero yaw so the cached axes line up with the local avatar's.
-  const yaw = group.rotation.y;
-  group.rotation.y = 0;
-  model.updateMatrixWorld(true);
   model.traverse((child) => {
-    if (!child.isBone) return;
-    bones[child.name] = child;
-    rest.set(child.name, child.quaternion.clone());
-    child.getWorldQuaternion(worldQ);
-    worldQInv.copy(worldQ).invert();
-    axes.set(child.name, {
-      x: new THREE.Vector3(1, 0, 0).applyQuaternion(worldQInv).normalize(),
-      y: new THREE.Vector3(0, 1, 0).applyQuaternion(worldQInv).normalize(),
-      z: new THREE.Vector3(0, 0, 1).applyQuaternion(worldQInv).normalize(),
+    if (found || !child.isSkinnedMesh || !child.skeleton) return;
+    const bones = child.skeleton.bones;
+    const inverses = child.skeleton.boneInverses;
+    if (!bones?.length || !inverses?.length) return;
+    found = true;
+
+    const worldRest = new Map();
+    bones.forEach((bone, index) => {
+      const bindWorld = new THREE.Matrix4().copy(inverses[index]).invert();
+      worldRest.set(bone, new THREE.Quaternion().setFromRotationMatrix(bindWorld));
+    });
+
+    const identity = new THREE.Quaternion();
+    const inv = new THREE.Quaternion();
+    bones.forEach((bone) => {
+      const world = worldRest.get(bone);
+      if (!world) return;
+      const parentWorld = worldRest.get(bone.parent) || identity;
+      rest.set(bone.name, inv.copy(parentWorld).invert().multiply(world).clone());
+
+      const worldInv = world.clone().invert();
+      axes.set(bone.name, {
+        x: new THREE.Vector3(1, 0, 0).applyQuaternion(worldInv).normalize(),
+        y: new THREE.Vector3(0, 1, 0).applyQuaternion(worldInv).normalize(),
+        z: new THREE.Vector3(0, 0, 1).applyQuaternion(worldInv).normalize(),
+      });
     });
   });
-  group.rotation.y = yaw;
+
+  // Fallback for a model without a bind-pose skeleton: use the current graph.
+  if (!found) {
+    const worldQ = new THREE.Quaternion();
+    const worldQInv = new THREE.Quaternion();
+    model.updateMatrixWorld(true);
+    model.traverse((child) => {
+      if (!child.isBone) return;
+      rest.set(child.name, child.quaternion.clone());
+      child.getWorldQuaternion(worldQ);
+      worldQInv.copy(worldQ).invert();
+      axes.set(child.name, {
+        x: new THREE.Vector3(1, 0, 0).applyQuaternion(worldQInv).normalize(),
+        y: new THREE.Vector3(0, 1, 0).applyQuaternion(worldQInv).normalize(),
+        z: new THREE.Vector3(0, 0, 1).applyQuaternion(worldQInv).normalize(),
+      });
+    });
+  }
+
+  return { rest, axes };
+}
+
+// Cache each bone's rest rotation and the world axes expressed in its own
+// rest space, exactly like the local procedural rig in main.js.
+function makeRig(THREE, model) {
+  const bones = Object.create(null);
+  model.traverse((child) => {
+    if (child.isBone) bones[child.name] = child;
+  });
+  const { rest, axes } = readBindPose(THREE, model);
 
   return {
     bones,
@@ -218,6 +262,7 @@ export function createMultiplayer({
   let retryTimer = 0;
   let lastSent = 0;
   let lastPose = { x: 0, y: 0, z: 0, ry: 0 };
+  let prevPose = { x: 0, y: 0, z: 0, ry: 0 };
 
   const emitStatus = () => {
     if (onStatus) onStatus({ connected: !!socket && socket.readyState === 1, count: peers.size });
@@ -232,13 +277,15 @@ export function createMultiplayer({
     const avatar = cloneSkeleton(template);
     avatar.traverse((child) => {
       if (!child.isMesh) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
+      // Remote avatars skip the shadow pass: full skinned meshes times thirty
+      // visitors is enough to tank a phone, and they never touch the sun.
+      child.castShadow = false;
+      child.receiveShadow = false;
       // Skinned bounds are not recomputed when bones move; never cull by them.
       child.frustumCulled = false;
     });
     peer.group.add(avatar);
-    peer.rig = makeRig(THREE, avatar, peer.group);
+    peer.rig = makeRig(THREE, avatar);
     peer.baseY = template.position.y;
     peer.avatar = avatar;
 
@@ -276,8 +323,18 @@ export function createMultiplayer({
     head.position.y = 1.62;
     placeholder.add(body, head);
 
-    group.position.set(peer.x || 0, peer.y || 0, peer.z || 0);
-    group.rotation.y = peer.ry || 0;
+    // The server sends no position until a visitor's first real pose. Keep the
+    // avatar hidden instead of parking it at the pavilion centre.
+    const hasPose =
+      Number.isFinite(peer.x) && Number.isFinite(peer.z);
+    const startX = hasPose ? peer.x : 0;
+    const startY = hasPose && Number.isFinite(peer.y) ? peer.y : 0;
+    const startZ = hasPose ? peer.z : 0;
+    const startRy = hasPose && Number.isFinite(peer.ry) ? peer.ry : 0;
+
+    group.position.set(startX, startY, startZ);
+    group.rotation.y = startRy;
+    group.visible = hasPose;
     group.add(ring, tag, placeholder);
     scene.add(group);
 
@@ -292,10 +349,11 @@ export function createMultiplayer({
       avatar: null,
       rig: null,
       baseY: 0,
-      tx: peer.x || 0,
-      ty: peer.y || 0,
-      tz: peer.z || 0,
-      try_: peer.ry || 0,
+      hasPose,
+      tx: startX,
+      ty: startY,
+      tz: startZ,
+      try_: startRy,
       movingUntil: 0,
     };
     peers.set(peer.id, record);
@@ -318,9 +376,17 @@ export function createMultiplayer({
     emitStatus();
   }
 
+  // Drop every remote avatar. Called on disconnect and before a reconnect's
+  // welcome, otherwise a new self id would leave the old clones frozen in the
+  // scene while the server thinks they left.
+  function clearPeers() {
+    for (const id of [...peers.keys()]) removePeer(id);
+  }
+
   function applyMessage(msg) {
     switch (msg.t) {
       case 'welcome':
+        clearPeers();
         selfId = msg.id;
         for (const p of msg.peers || []) addPeer(p);
         emitStatus();
@@ -330,16 +396,26 @@ export function createMultiplayer({
         break;
       case 'pose': {
         const peer = peers.get(msg.id);
-        if (peer) {
-          // Any real change in the target means they are walking.
-          if (Math.hypot((msg.x || 0) - peer.tx, (msg.z || 0) - peer.tz) > 0.006) {
-            peer.movingUntil = performance.now() + 450;
-          }
-          peer.tx = msg.x;
-          peer.ty = msg.y;
-          peer.tz = msg.z;
-          peer.try_ = msg.ry || 0;
+        const px = Number(msg.x);
+        const py = Number(msg.y);
+        const pz = Number(msg.z);
+        if (!peer || !Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) {
+          break;
         }
+        if (!peer.hasPose) {
+          peer.hasPose = true;
+          peer.group.position.set(px, py, pz);
+          peer.group.rotation.y = Number(msg.ry) || 0;
+          peer.group.visible = true;
+        }
+        // Any real change in the target means they are walking.
+        if (Math.hypot(px - peer.tx, pz - peer.tz) > 0.006) {
+          peer.movingUntil = performance.now() + 450;
+        }
+        peer.tx = px;
+        peer.ty = py;
+        peer.tz = pz;
+        peer.try_ = Number(msg.ry) || 0;
         break;
       }
       case 'chat':
@@ -378,6 +454,10 @@ export function createMultiplayer({
     };
     ws.onclose = () => {
       if (socket === ws) socket = null;
+      selfId = null;
+      // Without this the other visitors stay frozen in the scene while the
+      // socket is down, and a reconnect would duplicate them.
+      clearPeers();
       emitStatus();
       scheduleRetry();
     };
@@ -405,12 +485,25 @@ export function createMultiplayer({
   function update(dt) {
     const now = performance.now();
 
-    // Throttled pose upload. Teleports snap through immediately.
+    // Throttled pose upload: 10 Hz while walking, 2 Hz while standing still so
+    // an idle room does not pay for thirty clients streaming 10 times a second.
+    // Teleports snap through immediately.
     if (socket && socket.readyState === 1 && getLocalPose) {
       const p = getLocalPose();
       if (p) {
+        const frameMove = Math.hypot(p.x - prevPose.x, p.z - prevPose.z);
+        const frameTurn = Math.abs(
+          Math.atan2(
+            Math.sin(p.ry - prevPose.ry),
+            Math.cos(p.ry - prevPose.ry)
+          )
+        );
+        prevPose = p;
+
         const jumped = Math.hypot(p.x - lastPose.x, p.z - lastPose.z) > JUMP_SNAP;
-        if (jumped || now - lastSent >= SEND_INTERVAL) {
+        const active = frameMove > MOVE_EPSILON || frameTurn > TURN_EPSILON;
+        const interval = active ? SEND_INTERVAL : IDLE_SEND_INTERVAL;
+        if (jumped || now - lastSent >= interval) {
           lastPose = p;
           lastSent = now;
           send({ t: 'pose', x: p.x, y: p.y, z: p.z, ry: p.ry });
@@ -452,9 +545,10 @@ export function createMultiplayer({
     sendChat(text) {
       return send({ t: 'chat', text: String(text).slice(0, 200) });
     },
-    /** Live world position of another visitor (or null if they left). */
+    /** Live world position of another visitor (or null if unknown/left). */
     peerPosition(id) {
-      return peers.get(id)?.group.position || null;
+      const peer = peers.get(id);
+      return peer && peer.hasPose ? peer.group.position : null;
     },
     peerCount: () => peers.size,
     /** Rendered + authoritative target state, for tests and debugging. */
