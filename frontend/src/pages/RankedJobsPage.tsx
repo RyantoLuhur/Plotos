@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { JobDetailDrawer } from "../components/JobDetailDrawer";
+import { CareerCoachCard } from "../components/CareerCoachCard";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
@@ -14,6 +15,7 @@ import {
   getMarketSnapshot,
   INITIAL_RANKED_JOBS,
   LOW_SAMPLE_THRESHOLD,
+  type Coaching,
   type JobPostingItem,
   type MarketSnapshotMeta,
   type ReassessSummary,
@@ -44,6 +46,7 @@ interface RankedJobsPageProps {
   reassessSummary?: ReassessSummary | null;
   onConfirmSkill?: (skillName: string) => void;
   onBackHome: () => void;
+  coaching?: Coaching | null;
   sampleNotice?: string | null;
   jobsOverride?: JobPostingItem[] | null;
   marketOverride?: MarketSnapshotMeta;
@@ -251,6 +254,7 @@ export function RankedJobsPage({
   reassessSummary = null,
   onConfirmSkill,
   onBackHome,
+  coaching = null,
   sampleNotice = null,
   jobsOverride,
   marketOverride,
@@ -1102,6 +1106,12 @@ export function RankedJobsPage({
               <p>{reassessSummary.summary}</p>
             </div>
           )}
+
+          <CareerCoachCard
+            coaching={coaching}
+            jobId={selectedJob.id}
+            onOpenRoadmap={onOpenRoadmap}
+          />
 
           {/* Shared evidence gap across multiple postings */}
           {topUnconfirmedCount >= 2 && topUnconfirmedSkill && (
@@ -2122,6 +2132,7 @@ export function RankedJobsPage({
         onClose={() => setDrawerOpen(false)}
         isSaved={Boolean(selectedJob && savedIds.includes(selectedJob.id))}
         bookmarkBusy={bookmarkBusy}
+        liveMode={liveMode}
         onToggleSave={(jobId) => void toggleSaveJob(jobId)}
         onAnalyzeGaps={onAnalyzeGaps}
         onOpenRoadmap={onOpenRoadmap}

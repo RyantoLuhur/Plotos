@@ -20,6 +20,7 @@ import {
   INITIAL_PARSED_SKILLS,
   INITIAL_PROJECTS,
   INITIAL_RANKED_JOBS,
+  type Coaching,
   type CourseItem,
   type IntakePayload,
   type JobPostingItem,
@@ -49,6 +50,7 @@ interface PersistedLiveSession {
   roadmapJobId?: string;
   roadmapSkill?: string;
   reassessSummary?: ReassessSummary | null;
+  coaching?: Coaching | null;
 }
 
 function readLiveSession(): PersistedLiveSession {
@@ -206,6 +208,9 @@ export function App() {
   const [reassessSummary, setReassessSummary] = useState<ReassessSummary | null>(
     savedLiveSession.reassessSummary ?? null,
   );
+  const [coaching, setCoaching] = useState<Coaching | null>(
+    savedLiveSession.coaching ?? null,
+  );
 
   useEffect(() => {
     const onPopState = () => setRoute(readRouteFromUrl());
@@ -236,12 +241,12 @@ export function App() {
         version: 3,
         intakeData: safeIntake, skills, education, projects, experience, courses,
         selectedJobId, backendJobs, backendMarket, cvName, searchNotice: backendSearchNotice,
-        roadmapJobId, roadmapSkill, reassessSummary,
+        roadmapJobId, roadmapSkill, reassessSummary, coaching,
       } satisfies PersistedLiveSession));
     } catch {
       // Session persistence is best-effort; the current assessment remains usable.
     }
-  }, [liveMode, intakeData, skills, education, projects, experience, courses, selectedJobId, backendJobs, backendMarket, backendSearchNotice, cvName, roadmapJobId, roadmapSkill, reassessSummary]);
+  }, [liveMode, intakeData, skills, education, projects, experience, courses, selectedJobId, backendJobs, backendMarket, backendSearchNotice, cvName, roadmapJobId, roadmapSkill, reassessSummary, coaching]);
 
   const runTransition = (update: () => void) => {
     const doc = document as Document & {
@@ -731,6 +736,12 @@ export function App() {
     }));
     setBackendJobs(jobs);
     const meta = result.result;
+    const rawCoaching = meta.coaching;
+    setCoaching(
+      rawCoaching && typeof rawCoaching === "object"
+        ? (rawCoaching as unknown as Coaching)
+        : null,
+    );
     const provider = String(meta.provider ?? "");
     const sample = (meta.sample as Record<string, unknown> | undefined) ?? {};
     const searchLocation = String(meta.searchLocation ?? sample.scope ?? intake?.locationPreference ?? "worldwide");
@@ -951,6 +962,7 @@ export function App() {
     setBackendMarket(null);
     setBackendSearchNotice("");
     setReassessSummary(null);
+    setCoaching(null);
     setIntakeData((prev) => (prev ? { ...prev, cvFile: { name: "CV deleted", sizeBytes: 0 } } : null));
     try {
       sessionStorage.removeItem(LIVE_SESSION_KEY);
@@ -1035,6 +1047,7 @@ export function App() {
         reassessSummary={reassessSummary}
         onConfirmSkill={confirmSkill}
         onBackHome={navigateHome}
+        coaching={coaching}
       />
     );
   }
@@ -1064,6 +1077,7 @@ export function App() {
         reassessSummary={reassessSummary}
         onConfirmSkill={confirmSkill}
         onBackHome={navigateHome}
+        coaching={coaching}
         sampleNotice={liveMode
           ? backendSearchNotice || null
           : "Static sample data · these examples are not current or verified vacancies."}

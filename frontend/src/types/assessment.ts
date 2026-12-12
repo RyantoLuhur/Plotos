@@ -73,6 +73,34 @@ export interface JobApplyOption {
   link: string;
 }
 
+export interface CoachingAdvice {
+  focus: string;
+  action: string;
+  why: string;
+  evidence: string;
+}
+
+export interface Coaching {
+  headline: string;
+  advice: CoachingAdvice[];
+  nextProject?: string;
+  warnings?: string[];
+  focusSkills?: string[];
+  llm?: boolean;
+}
+
+export type RequirementEvidenceStatus = "matched" | "unconfirmed" | "missing";
+
+export interface RequirementEvidence {
+  skill: string;
+  requirementType: string;
+  status: RequirementEvidenceStatus;
+  userLevel?: string | null;
+  evidenceType?: string | null;
+  evidenceNote?: string | null;
+  confidence?: string | null;
+}
+
 export interface JobPostingItem {
   id: string;
   roleFamily: RoleFamily;
@@ -107,6 +135,7 @@ export interface JobPostingItem {
   platformTags?: string[];
   retrievedAt?: string;
   isOlder?: boolean;
+  requirementEvidence?: RequirementEvidence[];
 }
 
 export type MarketSkillStatus =

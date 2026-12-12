@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
+import { api } from "../api/client";
 import { StatusBadge } from "./StatusBadge";
-import type { JobPostingItem } from "../types/assessment";
+import type {
+  JobPostingItem,
+  RequirementEvidence,
+} from "../types/assessment";
 
 interface JobDetailDrawerProps {
   job: JobPostingItem | null;
@@ -8,10 +12,17 @@ interface JobDetailDrawerProps {
   onClose: () => void;
   isSaved?: boolean;
   bookmarkBusy?: boolean;
+  liveMode?: boolean;
   onToggleSave?: (jobId: string) => void;
   onAnalyzeGaps?: (job: JobPostingItem) => void;
   onOpenRoadmap?: (jobId: string, skill: string) => void;
 }
+
+const EVIDENCE_TONE = {
+  matched: "positive",
+  unconfirmed: "warning",
+  missing: "danger",
+} as const;
 
 const HIGHLIGHT_ORDER: Record<string, number> = {
   qualifications: 0,
@@ -83,17 +94,45 @@ export function JobDetailDrawer({
   onClose,
   isSaved = false,
   bookmarkBusy = false,
+  liveMode = false,
   onToggleSave,
   onAnalyzeGaps,
   onOpenRoadmap,
 }: JobDetailDrawerProps) {
   const [descExpanded, setDescExpanded] = useState(false);
   const [confirmSkill, setConfirmSkill] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<RequirementEvidence[]>([]);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
 
   useEffect(() => {
     setDescExpanded(false);
     setConfirmSkill(null);
   }, [job?.id, open]);
+
+  // The list response is lean; the detail response carries requirement-level
+  // evidence, so fetch it only when the drawer opens in live mode.
+  useEffect(() => {
+    if (!open || !job?.id || !liveMode) {
+      setEvidence(job?.requirementEvidence ?? []);
+      setEvidenceLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setEvidenceLoading(true);
+    void api<JobPostingItem>(`/jobs/${encodeURIComponent(job.id)}`)
+      .then((detail) => {
+        if (!cancelled) setEvidence(detail.requirementEvidence ?? []);
+      })
+      .catch(() => {
+        if (!cancelled) setEvidence([]);
+      })
+      .finally(() => {
+        if (!cancelled) setEvidenceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, job?.id, job?.requirementEvidence, liveMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -404,6 +443,60 @@ export function JobDetailDrawer({
                   </div>
                 </div>
               )}
+
+              <div
+                className="space-y-2 pt-2 border-t"
+                style={{ borderColor: "var(--color-mist)" }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold" style={{ color: "var(--color-graphite)" }}>
+                    Why this match
+                  </p>
+                  {evidenceLoading && (
+                    <span className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+                      Loading evidence…
+                    </span>
+                  )}
+                </div>
+                {!evidenceLoading && evidence.length === 0 && (
+                  <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+                    No requirement-level evidence is stored for this posting.
+                  </p>
+                )}
+                {evidence.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {evidence.map((row) => (
+                      <li
+                        key={`ev-${row.skill}`}
+                        className="rounded-[8px] border px-2.5 py-2 space-y-0.5"
+                        style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>
+                            {row.skill}
+                          </span>
+                          <StatusBadge tone={EVIDENCE_TONE[row.status]}>
+                            <span className="capitalize">{row.status}</span>
+                          </StatusBadge>
+                        </div>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                          {row.evidenceNote?.trim() ||
+                            (row.status === "missing"
+                              ? "No matching CV evidence found."
+                              : "No stored evidence note.")}
+                        </p>
+                        {(row.userLevel || row.confidence) && (
+                          <p className="text-[10px]" style={{ color: "var(--color-pewter)" }}>
+                            {[row.userLevel, row.confidence ? `${row.confidence} confidence` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
 
               {confirmSkill && onOpenRoadmap && (
                 <div

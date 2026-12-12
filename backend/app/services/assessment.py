@@ -648,6 +648,54 @@ def ranked_jobs(run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | Non
         return items, result_payload
 
 
+def requirement_evidence(
+    db: Session,
+    job: JobListing,
+    match: JobMatch | None,
+    user: User | None,
+) -> list[dict[str, Any]]:
+    """Requirement-level explanation backed by stored CV evidence.
+
+    Deterministic: every row names a requirement, its match status, and the
+    user-skill evidence (if any). Missing rows are never given invented proof.
+    """
+    if user is None:
+        return []
+
+    skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
+    matched = {skill_key(name) for name in (match.matched if match else [])}
+    unconfirmed = {skill_key(name) for name in (match.unconfirmed if match else [])}
+    missing = {skill_key(name) for name in (match.missing if match else [])}
+
+    rows: list[dict[str, Any]] = []
+    for requirement in job.requirements:
+        key = skill_key(requirement.skill_name)
+        if key in matched:
+            status = "matched"
+        elif key in unconfirmed:
+            status = "unconfirmed"
+        elif key in missing:
+            status = "missing"
+        else:
+            status = "unconfirmed"
+        evidence = skill_by_key.get(key)
+        rows.append(
+            {
+                "skill": requirement.skill_name,
+                "requirement_type": requirement.requirement_type or "required",
+                "status": status,
+                "user_level": evidence.level if evidence else None,
+                "evidence_type": evidence.evidence_type if evidence else None,
+                "evidence_note": evidence.evidence_note if evidence else None,
+                "confidence": evidence.confidence if evidence else None,
+            }
+        )
+
+    order = {"missing": 0, "unconfirmed": 1, "matched": 2}
+    rows.sort(key=lambda row: (order.get(row["status"], 3), row["skill"].lower()))
+    return rows
+
+
 def get_job(job_id: str) -> dict[str, Any] | None:
     with SessionLocal() as db:
         job = db.get(JobListing, job_id)
@@ -658,6 +706,10 @@ def get_job(job_id: str) -> dict[str, Any] | None:
             .where(JobMatch.job_id == job_id)
             .order_by(JobMatch.ranked_at.desc())
         ).first()
+        user = db.get(User, match.user_id) if match else None
+        if user is None and job.run_id:
+            run = db.get(AnalysisRun, job.run_id)
+            user = db.get(User, run.user_id) if run and run.user_id else None
         details = dict(job.details_json or {})
         return {
             "id": job.id,
@@ -697,6 +749,7 @@ def get_job(job_id: str) -> dict[str, Any] | None:
                 {"skill": requirement.skill_name, "type": requirement.requirement_type}
                 for requirement in job.requirements
             ],
+            "requirement_evidence": requirement_evidence(db, job, match, user),
         }
 
 

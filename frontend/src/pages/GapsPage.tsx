@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
+import { CareerCoachCard } from "../components/CareerCoachCard";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
@@ -22,6 +23,7 @@ import {
   getMarketSnapshot,
   LOW_SAMPLE_THRESHOLD,
   type BackendGapsResponse,
+  type Coaching,
   type CourseItem,
   type JobPostingItem,
   type MarketSkillStat,
@@ -45,6 +47,7 @@ interface GapsPageProps {
   reassessSummary?: ReassessSummary | null;
   onConfirmSkill?: (skillName: string) => void;
   onBackHome: () => void;
+  coaching?: Coaching | null;
 }
 
 type Priority = "High" | "Medium" | "Low";
@@ -252,6 +255,7 @@ export function GapsPage({
   reassessSummary = null,
   onConfirmSkill,
   onBackHome,
+  coaching = null,
 }: GapsPageProps) {
   const [backendAnalysis, setBackendAnalysis] = useState<BackendGapsResponse | null>(null);
   const [gapsLoading, setGapsLoading] = useState(() => Boolean(liveMode && job?.id));
@@ -689,6 +693,12 @@ export function GapsPage({
               <p>{reassessSummary.summary}</p>
             </div>
           )}
+
+          <CareerCoachCard
+            coaching={coaching}
+            jobId={job.id}
+            onOpenRoadmap={onOpenRoadmap}
+          />
 
           {/* Two-column workspace: Skeleton while categorizing with backend/LLM, otherwise gap lists + sticky rail */}
           {isAwaitingBackendGaps ? (

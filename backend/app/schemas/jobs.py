@@ -46,8 +46,19 @@ class RequirementRead(CamelModel):
     type: str
 
 
+class RequirementEvidenceRead(CamelModel):
+    skill: str
+    requirement_type: str = "required"
+    status: str
+    user_level: str | None = None
+    evidence_type: str | None = None
+    evidence_note: str | None = None
+    confidence: str | None = None
+
+
 class JobDetail(RankedJob):
     requirements: list[RequirementRead] = Field(default_factory=list)
+    requirement_evidence: list[RequirementEvidenceRead] = Field(default_factory=list)
 
 
 class JobListResponse(CamelModel):
