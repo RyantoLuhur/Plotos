@@ -1498,6 +1498,40 @@ input[type="range"] {
   color: #f3eeff;
 }
 
+/* The screen prompt and the chat prompt share one centered row, so they read
+   left-to-right instead of stacking. The run hint stays on its own line. */
+.hint-row {
+  position: fixed;
+  left: 50%;
+  bottom: 108px;
+  z-index: 46;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.hint-row .screen-hint {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  max-width: 100%;
+  transform: translateY(14px) scale(0.9);
+}
+
+.hint-row .screen-hint.is-visible {
+  transform: none;
+}
+
+.hint-row .screen-hint--npc {
+  bottom: auto;
+}
+
 /* NPC hint uses the same pill, but a warmer key to match Otty and sits a
    little higher so it never overlaps the screen/portal prompt. */
 .screen-hint--npc {
