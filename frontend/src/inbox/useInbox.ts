@@ -55,6 +55,10 @@ const MAX_ITEMS = 10;
 const TTL_MS = 6 * 60 * 60 * 1000;
 // 3s for the first minute, then 6s, then 12s. Never more than a few requests.
 const POLL_STEPS = [3000, 6000, 12000];
+// A page opened inside the fantasy modal runs its own copy of the app. It
+// mirrors its inbox up to the top window so the world's Messages panel sees
+// work started from the modal (the two React roots do not share state).
+const SYNC_TYPE = "plotos:inbox-sync";
 
 function readStored(): InboxItem[] {
   try {
@@ -129,6 +133,60 @@ export function useInbox() {
   const dismiss = useCallback((id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
+
+  // Upsert items pushed by another same-origin copy of the app (the fantasy
+  // modal frame). Finished states win over a stale "running" copy.
+  const merge = useCallback((incoming: InboxItem[]) => {
+    if (!incoming.length) return;
+    setItems((prev) => {
+      const byId = new Map(prev.map((item) => [item.id, item]));
+      for (const item of incoming) {
+        const existing = byId.get(item.id);
+        byId.set(
+          item.id,
+          existing
+            ? {
+                ...existing,
+                ...item,
+                createdAt: Math.min(existing.createdAt, item.createdAt),
+                status: existing.status === "running" ? item.status : existing.status,
+                read: existing.read || item.read,
+              }
+            : item,
+        );
+      }
+      return [...byId.values()]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .slice(0, MAX_ITEMS);
+    });
+  }, []);
+
+  // Embedded copies (inside the campus modal) report upwards; the top window is
+  // the one whose Messages panel the visitor actually sees.
+  useEffect(() => {
+    if (window.parent === window) return;
+    try {
+      window.top?.postMessage({ type: SYNC_TYPE, items }, window.location.origin);
+    } catch {
+      // Cross-origin or sandboxed host: nothing to mirror into.
+    }
+  }, [items]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      const data = event.data as { type?: string; items?: unknown } | null;
+      if (!data || data.type !== SYNC_TYPE || !Array.isArray(data.items)) return;
+      merge(
+        data.items.filter(
+          (item): item is InboxItem =>
+            Boolean(item && typeof item.id === "string" && typeof item.status === "string"),
+        ),
+      );
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [merge]);
 
   // One poll loop owns every running item. It pauses while the tab is hidden
   // and backs off as items age, so a cold Render instance is not hammered.

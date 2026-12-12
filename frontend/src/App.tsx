@@ -50,6 +50,35 @@ const RouteFallback = () => (
 );
 const LIVE_SESSION_KEY = "plotos:liveAssessment";
 const LIVE_MODE_KEY = "plotos:liveMode";
+// The Explore run the visitor can reopen. The fantasy modal loads /explore in
+// its own document, so the resume pointer has to live in session storage to
+// survive leaving the page. A real reload still clears it.
+const EXPLORE_RESUME_KEY = "plotos:exploreResume";
+
+interface ExploreResumeState {
+  exploreId: string;
+  token?: string;
+  query?: string;
+  location?: string;
+}
+
+function readExploreResume(): ExploreResumeState | null {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(EXPLORE_RESUME_KEY) ?? "null");
+    return raw && typeof raw.exploreId === "string" ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeExploreResume(resume: ExploreResumeState | null): void {
+  try {
+    if (resume) sessionStorage.setItem(EXPLORE_RESUME_KEY, JSON.stringify(resume));
+    else sessionStorage.removeItem(EXPLORE_RESUME_KEY);
+  } catch {
+    // Storage blocked: the in-memory resume still works on this page.
+  }
+}
 
 interface PersistedLiveSession {
   version?: number;
@@ -154,6 +183,7 @@ function resetAssessmentOnReload() {
     sessionStorage.removeItem("plotos:runId");
     sessionStorage.removeItem("plotos:selectedJobId");
     sessionStorage.removeItem("plotos:inbox:v1");
+    sessionStorage.removeItem("plotos:exploreResume");
     sessionStorage.removeItem("plotos:lastStep");
     sessionStorage.removeItem("plotos:lastPath");
     localStorage.removeItem("plotos:lastStep");
@@ -175,12 +205,7 @@ export function App() {
   const trackInbox = inbox.track;
   const markInboxRead = inbox.markRead;
   const [pendingInboxId, setPendingInboxId] = useState<string | null>(null);
-  const [exploreResume, setExploreResume] = useState<{
-    exploreId: string;
-    token?: string;
-    query?: string;
-    location?: string;
-  } | null>(null);
+  const [exploreResume, setExploreResume] = useState<ExploreResumeState | null>(readExploreResume);
   const [exploreBusy, setExploreBusy] = useState(false);
   const [roadmapBusy, setRoadmapBusy] = useState(false);
   const [savedLiveSession] = useState(readLiveSession);
@@ -257,6 +282,12 @@ export function App() {
       roadmapBusy ||
       inboxItems.some((item) => item.status === "running"),
   );
+
+  // Mirror the Explore pointer into session storage so the /explore page loaded
+  // inside the fantasy modal resumes the same run instead of starting fresh.
+  useEffect(() => {
+    writeExploreResume(exploreResume);
+  }, [exploreResume]);
 
   // Sessions created before coaching was persisted (or restored from an older
   // tab) have no summary in memory. Re-hydrate it from the stored run so the
@@ -422,8 +453,21 @@ export function App() {
       return;
     }
     if (portal === "explore") {
+      // Re-entering the building must reopen the run this visitor already has,
+      // even when it was started from the fantasy modal or a previous visit.
+      // The inbox survives app navigation, so it is the source of truth here.
+      const latestExplore = inboxItems.find(
+        (item) => item.kind === "explore" && item.status !== "failed",
+      );
       if (pending?.kind === "explore" && pending.status === "ready") {
         setExploreResume({ exploreId: pending.runId, token: pending.token });
+      } else if (latestExplore) {
+        setExploreResume((prev) => ({
+          ...prev,
+          exploreId: latestExplore.runId,
+          token: latestExplore.token,
+          query: latestExplore.target,
+        }));
       }
       navigateToExplore();
       return;
