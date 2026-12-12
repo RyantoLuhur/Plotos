@@ -367,6 +367,186 @@ def write_demand_cache(
     _atomic_write_json(_get_demand_cache_dir() / f"{key}.json", envelope)
 
 
+EXPLORE_REUSE_PROMPT_VERSION = 1
+
+
+def explore_reuse_key(
+    role: str,
+    location: str,
+    *,
+    mode: str = "quick",
+    specialization: str | None = None,
+    prompt_version: int = EXPLORE_REUSE_PROMPT_VERSION,
+) -> str:
+    """Stable, user-independent identity for one public Explore run."""
+    payload = "|".join(
+        (
+            _norm_cache_part(role),
+            _norm_cache_part(location, "worldwide"),
+            (mode or "quick").strip().lower(),
+            _norm_cache_part(specialization),
+            str(prompt_version),
+        )
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
+def _run_data_fetched_at(run: Any) -> datetime | None:
+    """When the search/data behind a run was actually fetched.
+
+    Clones copy the original timestamp so repeated reuse never slides the TTL
+    forward and keeps serving stale postings.
+    """
+    raw = (run.result or {}).get("dataFetchedAt")
+    if raw:
+        try:
+            return _parse_utc_iso(str(raw))
+        except (TypeError, ValueError):
+            pass
+    finished = run.finished_at
+    if finished is not None and finished.tzinfo is None:
+        finished = finished.replace(tzinfo=timezone.utc)
+    return finished
+
+
+def find_reusable_explore(
+    session: Any,
+    key: str,
+    *,
+    mode: str = "quick",
+    ttl_hours: int = 24,
+    prompt_version: int = EXPLORE_REUSE_PROMPT_VERSION,
+) -> Any | None:
+    """Return a recent completed run whose canonical identity matches ``key``.
+
+    A run qualifies only when it has demand data and facts for at least three
+    dimensions, so a half-finished run is never served as a cached profile.
+    """
+    if ttl_hours <= 0:
+        return None
+    from app.db.models import ExploreFact, ExploreRun
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ttl_hours)
+    # ponytail: scans completed runs in the TTL window because the identity
+    # lives inside result JSON; add a search_key column + index when
+    # explore_runs grows past a few thousand rows.
+    candidates = (
+        session.query(ExploreRun)
+        .filter(
+            ExploreRun.status == "completed",
+            ExploreRun.mode == mode,
+            ExploreRun.prompt_version == prompt_version,
+            ExploreRun.finished_at.isnot(None),
+        )
+        .order_by(ExploreRun.finished_at.desc())
+        .all()
+    )
+    for run in candidates:
+        fetched_at = _run_data_fetched_at(run)
+        if fetched_at is None or fetched_at < cutoff:
+            continue
+        result = run.result or {}
+        if result.get("searchKey") != key:
+            continue
+        if not (result.get("skill_demand") or {}).get("items"):
+            continue
+        dimensions = (
+            session.query(ExploreFact.dimension)
+            .filter(ExploreFact.run_id == run.id)
+            .distinct()
+            .count()
+        )
+        if dimensions < 3:
+            continue
+        return run
+    return None
+
+
+_FACT_COPY_FIELDS = (
+    "fact_id",
+    "dimension",
+    "claim",
+    "value_num_min",
+    "value_num_max",
+    "value_text",
+    "unit",
+    "period",
+    "seniority",
+    "year",
+    "geography",
+    "source_url",
+    "source_domain",
+    "source_tier",
+    "quote",
+    "retrieved_at",
+    "validation_status",
+)
+
+
+def clone_explore_run(
+    session: Any,
+    source: Any,
+    *,
+    owner_token_hash: str,
+    user_id: str | None,
+    query: str,
+    mode: str = "quick",
+    search_key: str = "",
+) -> Any:
+    """Copy a completed run for a new visitor: no search, no LLM, just rows.
+
+    Explore runs are read through a per-run capability token, so a reused
+    profile has to be owned by the requester. Cloning keeps ``explore_runs``
+    readable through the auth check without rotating the original token.
+    """
+    from app.db.models import ExploreFact, ExploreRun, ExploreSummary
+
+    now = datetime.now(timezone.utc)
+    result = json.loads(json.dumps(source.result or {}))
+    result.update(
+        {
+            "reusedFrom": source.id,
+            "reusedAt": now.isoformat(),
+            "dataFetchedAt": (_run_data_fetched_at(source) or now).isoformat(),
+            "searchKey": search_key or result.get("searchKey"),
+        }
+    )
+    clone = ExploreRun(
+        owner_token_hash=owner_token_hash,
+        user_id=user_id,
+        query=query,
+        normalized_role=source.normalized_role,
+        specialization=source.specialization,
+        location=source.location,
+        mode=mode,
+        status="completed",
+        model=source.model,
+        prompt_version=source.prompt_version,
+        result=result,
+        finished_at=now,
+    )
+    session.add(clone)
+    session.flush()
+
+    for fact in session.query(ExploreFact).filter_by(run_id=source.id).all():
+        values = {field: getattr(fact, field) for field in _FACT_COPY_FIELDS}
+        values["flags"] = list(fact.flags or [])
+        session.add(ExploreFact(run_id=clone.id, **values))
+    for summary in session.query(ExploreSummary).filter_by(run_id=source.id).all():
+        session.add(
+            ExploreSummary(
+                run_id=clone.id,
+                dimension=summary.dimension,
+                text=summary.text,
+                fact_ids=list(summary.fact_ids or []),
+                confidence=summary.confidence,
+            )
+        )
+    session.commit()
+    session.refresh(clone)
+    return clone
+
+
 def normalise_input(query: str) -> dict[str, Any]:
     """LLM classify occupation (PRD §6.2 step 2).
     

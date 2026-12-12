@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     serpapi_max_pages: int = 1
     serpapi_fresh_days: int = 30
     serpapi_cache_ttl_hours: int = 24
+    # How long a completed Explore run may be cloned for an identical canonical
+    # role/location. 0 disables run-level reuse.
+    explore_reuse_ttl_hours: int = 24
     serpapi_monthly_budget: int = 250
     serpapi_engine_timeout_s: float = 10.0
     serpapi_parallel_engines: str = "google_jobs,glassdoor_jobs"

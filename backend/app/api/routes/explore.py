@@ -22,6 +22,7 @@ from app.db.base import get_db, SessionLocal
 from app.db.models import ExploreRun, ExploreFact, ExploreSummary, utcnow
 from app.services import explore as explore_svc
 from app.services.explore_d6 import D6RealityPayload
+from app.services.query_normalize import canonicalize_search
 
 logger = logging.getLogger(__name__)
 
@@ -90,8 +91,16 @@ async def _run_explore_graph(explore_id: str) -> None:
         with SessionLocal() as db:
             run = db.query(ExploreRun).filter_by(id=explore_id).first()
             if run:
+                merged = dict(result)
+                # Keep the canonical identity written at insert time so the run
+                # stays discoverable for reuse.
+                for preserved in ("searchKey", "searchCanonical"):
+                    value = (run.result or {}).get(preserved)
+                    if value is not None:
+                        merged[preserved] = value
+                merged.setdefault("dataFetchedAt", utcnow().isoformat())
                 run.status = "completed"
-                run.result = result
+                run.result = merged
                 run.finished_at = utcnow()
                 db.commit()
 
@@ -132,9 +141,11 @@ async def _drop_channel_later(explore_id: str, delay_seconds: float = 120.0) -> 
 
 
 class ExploreStartSchema(BaseModel):
-    """Response for POST /explore (success, 202)."""
+    """Response for POST /explore (202)."""
+
     exploreId: str
     runToken: str
+    reused: bool = False
 
 
 class ExploreClarificationSchema(BaseModel):
@@ -224,6 +235,51 @@ async def create_explore(
         if mode != "quick":
             raise HTTPException(status_code=422, detail="Only 'quick' mode is supported")
 
+        # Optionally attach the authenticated user if a valid Bearer token was sent.
+        authorization = request.headers.get("Authorization", "")
+        scheme, _, bearer_token = authorization.partition(" ")
+        user_id = (
+            resolve_user_id(bearer_token.strip())
+            if scheme.lower() == "bearer" and bearer_token.strip()
+            else None
+        )
+
+        # Compare canonical search intent before spending an LLM classification
+        # call: an identical role/location can reuse a recent completed run
+        # instead of re-running search, extraction and synthesis.
+        canonical = await asyncio.to_thread(canonicalize_search, query, location)
+        reuse_key = explore_svc.explore_reuse_key(
+            canonical.role,
+            canonical.location,
+            mode=mode,
+            specialization=specialization,
+        )
+        reusable = explore_svc.find_reusable_explore(
+            session,
+            reuse_key,
+            mode=mode,
+            ttl_hours=int(get_settings().explore_reuse_ttl_hours or 0),
+        )
+        if reusable is not None:
+            token, token_hash = create_access_token()
+            clone = explore_svc.clone_explore_run(
+                session,
+                reusable,
+                owner_token_hash=token_hash,
+                user_id=user_id,
+                query=query,
+                mode=mode,
+                search_key=reuse_key,
+            )
+            logger.info(
+                "Explore reuse hit: %s -> %s (key=%s)",
+                reusable.id,
+                clone.id,
+                reuse_key[:8],
+            )
+            response.status_code = 202
+            return ExploreStartSchema(exploreId=clone.id, runToken=token, reused=True)
+
         # Classify input via LLM (off the event loop), unless the user already
         # picked a specialisation on the clarification screen.
         if specialization:
@@ -257,15 +313,6 @@ async def create_explore(
         if classification not in {"occupation"}:
             raise HTTPException(status_code=422, detail="Input is not career-related")
 
-        # Optionally attach the authenticated user if a valid Bearer token was sent.
-        authorization = request.headers.get("Authorization", "")
-        scheme, _, bearer_token = authorization.partition(" ")
-        user_id = (
-            resolve_user_id(bearer_token.strip())
-            if scheme.lower() == "bearer" and bearer_token.strip()
-            else None
-        )
-
         # Create explore run
         token, token_hash = create_access_token()
 
@@ -278,6 +325,10 @@ async def create_explore(
             location=location,
             mode=mode,
             status="queued",
+            result={
+                "searchKey": reuse_key,
+                "searchCanonical": canonical.model_dump(by_alias=True),
+            },
         )
         session.add(explore_run)
         session.commit()

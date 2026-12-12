@@ -636,6 +636,7 @@ export interface ExploreClarificationResponse {
 export interface ExploreRunStart {
   exploreId: string;
   runToken: string;
+  reused?: boolean;
 }
 
 export interface BackendGapItem {
