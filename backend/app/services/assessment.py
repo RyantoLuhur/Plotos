@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -284,6 +285,13 @@ def copy_run_listings(db: Session, source_run_id: str, target_run_id: str) -> in
     return copied
 
 
+# Only live discovery is slow and costly; limit it separately so quick runs
+# (reused postings, cached searches) are not queued behind slow searches.
+_SEARCH_LIMITER = threading.BoundedSemaphore(
+    max(1, get_settings().max_concurrent_searches)
+)
+
+
 def run_assessment(run_id: str) -> dict[str, Any]:
     """Persist postings, requirements and matches for a run. Returns a summary."""
     with SessionLocal() as db:
@@ -361,15 +369,16 @@ def run_assessment(run_id: str) -> dict[str, Any]:
                     canonical=canonical_payload,
                 )
             else:
-                discovery = asyncio.run(
-                    discover_postings(
-                        role_family,
-                        search_location,
-                        query_label=(user.target_role or "").strip() or None,
-                        search_mode=search_mode,
-                        user_id=user.id,
+                with _SEARCH_LIMITER:
+                    discovery = asyncio.run(
+                        discover_postings(
+                            role_family,
+                            search_location,
+                            query_label=(user.target_role or "").strip() or None,
+                            search_mode=search_mode,
+                            user_id=user.id,
+                        )
                     )
-                )
 
         previous_urls: set[str] = set()
         if run.kind == "reassess":
@@ -1003,7 +1012,21 @@ _PREREQUISITE_FOR: dict[str, set[str]] = {
 }
 
 
-def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, Any] | None:
+def compute_gaps(
+    job_id: str,
+    *,
+    run_llm_curriculum: bool = True,
+    provisional: bool = False,
+) -> dict[str, Any] | None:
+    """Compute and persist the skill gaps for one job.
+
+    ``provisional=True`` is the fast first answer: when the LLM curriculum
+    mapping would still have to run, it is skipped and course coverage comes
+    from the deterministic classifier instead. Nothing coverage-related is
+    persisted in that mode, so the full call that follows still runs the LLM
+    mapping. The result carries ``coverage_provisional`` so callers know to ask
+    again without ``provisional``.
+    """
     with SessionLocal() as db:
         job = db.get(JobListing, job_id)
         if job is None or job.run_id is None:
@@ -1062,7 +1085,15 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
 
         llm_settings = get_settings()
         llm_enabled = llm_settings.llm_provider != "none" and bool(llm_settings.llm_api_key)
-        if run_llm_curriculum and courses_mapping and llm_enabled and job.requirements and not any(req.mappings for req in job.requirements):
+        llm_mapping_pending = bool(
+            run_llm_curriculum
+            and courses_mapping
+            and llm_enabled
+            and job.requirements
+            and not any(req.mappings for req in job.requirements)
+        )
+        coverage_provisional = bool(provisional and llm_mapping_pending)
+        if llm_mapping_pending and not coverage_provisional:
             from app.services.llm_coverage import map_requirements_to_courses
 
             llm_mappings = map_requirements_to_courses(
@@ -1125,7 +1156,7 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
                     year=mapped_course.get("year") if mapped_course else None,
                     reason=saved_mapping.evidence_excerpt,
                 )
-            elif courses_mapping and not llm_enabled:
+            elif courses_mapping and (not llm_enabled or coverage_provisional):
                 coverage = classify_coverage_mapping(
                     {"skill": skill, "courses": courses_mapping}, study_year
                 )
@@ -1248,6 +1279,8 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
             ).all():
                 existing_mappings[(row.requirement_id, row.course_id)] = row
         for gap in gaps:
+            if coverage_provisional:
+                break  # keep the LLM mapping to come from being pre-empted
             if not gap["coverage"] or not gap["course_id"]:
                 continue
             key = (gap["requirement_id"], gap["course_id"])
@@ -1286,6 +1319,7 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
             "company": job.company,
             "match_score": match.match_score if match else 0,
             "gaps": gaps,
+            "coverage_provisional": coverage_provisional,
             "counts": counts,
             "evidenced": evidenced,
             "validator": result.get("validator", {}),

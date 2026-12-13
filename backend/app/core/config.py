@@ -123,7 +123,10 @@ class Settings(BaseSettings):
 
     # SSE scaffold pacing. Set to 0 in tests.
     pipeline_stage_delay: float = 0.0
-    max_concurrent_runs: int = 2
+    # Whole-pipeline slots (cheap steps: cache hits, parsing, matching).
+    max_concurrent_runs: int = 4
+    # Slots for live job discovery only (the slow, paid part of a run).
+    max_concurrent_searches: int = 2
     explore_max_concurrency: int = 3
     public_rate_limit_per_minute: int = 30
     episodic_memory_limit: int = 50

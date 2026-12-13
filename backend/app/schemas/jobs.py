@@ -102,6 +102,9 @@ class GapsResponse(CamelModel):
     company: str
     match_score: int
     gaps: list[GapRead] = Field(default_factory=list)
+    # True when course coverage is the quick deterministic estimate; ask again
+    # without ``fast`` for the LLM-refined result.
+    coverage_provisional: bool = False
     counts: dict[str, int] = Field(default_factory=dict)
     evidenced: list[EvidencedSkill] = Field(default_factory=list)
     validator: dict[str, Any] = Field(default_factory=dict)

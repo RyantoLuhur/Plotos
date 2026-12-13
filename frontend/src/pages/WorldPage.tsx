@@ -139,7 +139,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
     setFailed(false);
     const timer = window.setTimeout(() => {
       if (!readyRef.current) setFailed(true);
-    }, 18000);
+    }, 60000);
     return () => window.clearTimeout(timer);
   }, [worldKey, nameConfirmed]);
 

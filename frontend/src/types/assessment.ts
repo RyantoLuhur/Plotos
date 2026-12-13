@@ -667,6 +667,8 @@ export interface BackendGapsResponse {
   company: string;
   matchScore: number;
   gaps: BackendGapItem[];
+  /** True while course coverage is the quick estimate and the refined result is still loading. */
+  coverageProvisional?: boolean;
   counts: Record<string, number>;
   evidenced?: Array<{
     skill: string;

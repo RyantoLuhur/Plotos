@@ -1,4 +1,5 @@
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.core.rate_limit import enforce_rate_limit
@@ -109,7 +110,10 @@ async def review_capstone(
             )
 
     try:
-        return review_capstone_submission(
+        # Sync LLM/PDF work must not run on the event loop, or every other
+        # request (even /api/health) stalls until the review finishes.
+        return await run_in_threadpool(
+            review_capstone_submission,
             roadmap_id=roadmap_id,
             user_id=user_id,
             what_built=what_built,

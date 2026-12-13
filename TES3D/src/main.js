@@ -2311,6 +2311,8 @@ Promise.all([
   statusPill.classList.add('badge-positive');
   statusText.textContent = 'Dream VFX Ready';
   notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub', 'sharewall'] });
+  // Models are loaded; the background music may start downloading now.
+  window.dispatchEvent(new Event('plotos:world-ready'));
 });
 
 // --- Load Character GLB (celestial_girl_rigged_nostaff.glb) & Animations ---
@@ -3456,9 +3458,9 @@ window.addEventListener('message', (event) => {
   }
 });
 
-// Announce readiness even if this script is loaded outside the host app; the
-// host ignores the message, while an embedded page transitions out of loading.
-notifyHost('plotos:ready', { portals: ['academy', 'explore', 'hub', 'sharewall'] });
+// Readiness is announced once, after the world assets finish loading (see the
+// Promise.all handler above). Announcing here would hide the host's loading
+// state while models are still downloading.
 
 /* ---------------------------------------------------------------------------
    Proximity screens — when the avatar walks up to a holo screen, a "Press T"

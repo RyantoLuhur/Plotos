@@ -269,26 +269,44 @@ export function GapsPage({
   const [backendAnalysis, setBackendAnalysis] = useState<BackendGapsResponse | null>(null);
   const [gapsLoading, setGapsLoading] = useState(() => Boolean(liveMode && job?.id));
   const [gapsError, setGapsError] = useState("");
+  const [refiningCoverage, setRefiningCoverage] = useState(false);
 
   useEffect(() => {
     if (!liveMode || !job?.id) {
       setBackendAnalysis(null);
       setGapsLoading(false);
+      setRefiningCoverage(false);
       return;
     }
     let cancelled = false;
     setBackendAnalysis(null);
     setGapsLoading(true);
     setGapsError("");
-    void api<BackendGapsResponse>(`/jobs/${encodeURIComponent(job.id)}/gaps`)
+    setRefiningCoverage(false);
+    const base = `/jobs/${encodeURIComponent(job.id)}/gaps`;
+    // Quick answer first (deterministic course coverage). When the backend says
+    // it is only an estimate, fetch the LLM-refined result in the background and
+    // swap it in; if that fails the quick answer simply stays.
+    void api<BackendGapsResponse>(`${base}?fast=true`)
       .then((res) => {
-        if (!cancelled) setBackendAnalysis(res);
+        if (cancelled) return;
+        setBackendAnalysis(res);
+        setGapsLoading(false);
+        if (!res.coverageProvisional) return;
+        setRefiningCoverage(true);
+        api<BackendGapsResponse>(base)
+          .then((full) => {
+            if (!cancelled) setBackendAnalysis(full);
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (!cancelled) setRefiningCoverage(false);
+          });
       })
       .catch((reason: Error) => {
-        if (!cancelled) setGapsError(reason.message);
-      })
-      .finally(() => {
-        if (!cancelled) setGapsLoading(false);
+        if (cancelled) return;
+        setGapsError(reason.message);
+        setGapsLoading(false);
       });
     return () => {
       cancelled = true;
@@ -721,6 +739,12 @@ export function GapsPage({
               variant="two-col"
             />
           ) : (
+          <>
+          {refiningCoverage && (
+            <p role="status" className="mb-4 text-sm" style={{ color: "var(--color-graphite)" }}>
+              Refining which of your courses cover these requirements. Course coverage may update in a moment.
+            </p>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
             {/* Left column: Actionable gap lists */}
             <div className="min-w-0 space-y-8">
@@ -1041,6 +1065,7 @@ export function GapsPage({
               </details>
             </aside>
           </div>
+          </>
           )}
         </div>
       </main>

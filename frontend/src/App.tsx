@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 const LandingPage = lazy(() =>
   import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })),
@@ -235,6 +235,9 @@ export function App() {
   const [route, setRoute] = useState(readRouteFromUrl);
   const [liveMode, setLiveMode] = useState(isLiveRoute);
   const [liveBusy, setLiveBusy] = useState(false);
+  // Parsed uploads are kept per File object so a retry after one failed upload
+  // does not send the other (already parsed) PDF through the LLM again.
+  const uploadCacheRef = useRef<{ cv?: { file: File; result: unknown }; curriculum?: { file: File; result: unknown } }>({});
   const [liveError, setLiveError] = useState("");
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState("");
@@ -634,13 +637,38 @@ export function App() {
         throw new Error("Please select a CV PDF to continue.");
       }
 
-      const parsedCv = await uploadPdf<{
+      type ParsedCv = {
         name?: string; skills?: Array<{ name: string; level?: string; evidenceType?: string; evidenceNote?: string }>;
         education?: Array<{ title: string; subtitle?: string; detail?: string }>;
         projects?: Array<{ title: string; subtitle?: string; detail?: string }>;
         experience?: Array<{ title: string; subtitle?: string; detail?: string }>;
         warnings?: string[];
-      }>("/uploads/cv", cvFile);
+      };
+      type ParsedCurriculum = { courses?: Array<{ courseName: string; year?: string | null; sourcePage?: string | null }> };
+
+      // Parse both PDFs at the same time (they are independent), reusing a
+      // result from an earlier attempt when the same file is submitted again.
+      const cache = uploadCacheRef.current;
+      const cvPromise: Promise<ParsedCv> = cache.cv?.file === cvFile
+        ? Promise.resolve(cache.cv.result as ParsedCv)
+        : uploadPdf<ParsedCv>("/uploads/cv", cvFile).then((result) => {
+            uploadCacheRef.current.cv = { file: cvFile, result };
+            return result;
+          });
+      const curriculumPromise: Promise<ParsedCurriculum> = !currFile
+        ? Promise.resolve({ courses: [] })
+        : cache.curriculum?.file === currFile
+          ? Promise.resolve(cache.curriculum.result as ParsedCurriculum)
+          : uploadPdf<ParsedCurriculum>("/uploads/curriculum", currFile).then((result) => {
+              uploadCacheRef.current.curriculum = { file: currFile, result };
+              return result;
+            });
+      const [cvOutcome, curriculumOutcome] = await Promise.allSettled([cvPromise, curriculumPromise]);
+      if (cvOutcome.status === "rejected") throw cvOutcome.reason;
+      if (curriculumOutcome.status === "rejected") throw curriculumOutcome.reason;
+      const parsedCv = cvOutcome.value;
+      const parsedCurriculum = curriculumOutcome.value;
+
       setCvName(parsedCv.name || cvFile.name.replace(/\.pdf$/i, ""));
       setSkills((parsedCv.skills ?? []).map((skill, index) => ({
         id: `cv-skill-${index}`,
@@ -657,12 +685,6 @@ export function App() {
       setEducation(toEntries(parsedCv.education));
       setProjects(toEntries(parsedCv.projects));
       setExperience(toEntries(parsedCv.experience));
-
-      const parsedCurriculum = currFile
-        ? await uploadPdf<{ courses?: Array<{ courseName: string; year?: string | null; sourcePage?: string | null }> }>(
-            "/uploads/curriculum", currFile,
-          )
-        : { courses: [] };
 
       setCourses((parsedCurriculum.courses ?? []).map((course, index) => ({
         id: `course-${index}`, courseName: course.courseName,
@@ -870,11 +892,16 @@ export function App() {
   async function waitForRunCompletion(runId: string, onProgress?: (message: string) => void): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       let settled = false;
+      // Polling is only a safety net for when the SSE stream is blocked or
+      // dropped. Poll quickly until the first SSE event proves the stream works,
+      // then back off so a live stream is not doubled by constant requests.
+      let sseAlive = false;
+      let pollTimer: number | undefined;
       const finish = (err?: Error) => {
         if (settled) return;
         settled = true;
         stopSse();
-        window.clearInterval(pollTimer);
+        window.clearTimeout(pollTimer);
         if (err) reject(err);
         else resolve();
       };
@@ -892,6 +919,7 @@ export function App() {
       const stopSse = streamSse(
         `/runs/${runId}/events`,
         (ev) => {
+          sseAlive = true;
           try {
             const parsed = JSON.parse(ev.data) as { status?: string; message?: string };
             if (parsed.message) {
@@ -914,9 +942,14 @@ export function App() {
         },
       );
 
-      const pollTimer = window.setInterval(() => {
-        void checkRun();
-      }, 2500);
+      const schedulePoll = () => {
+        if (settled) return;
+        pollTimer = window.setTimeout(() => {
+          if (settled) return;
+          void checkRun().finally(schedulePoll);
+        }, sseAlive ? 10000 : 2500);
+      };
+      schedulePoll();
 
       window.setTimeout(() => {
         finish(new Error("The live assessment is taking longer than expected. Please try again shortly."));

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createGLTFLoader } from './gltf-loader.js';
 
 /* -------------------------------------------------------------------------
    Octopus toy — living floating companion
@@ -24,7 +24,7 @@ let octopusTemplatePromise = null;
 function loadOctopusTemplate() {
   if (!octopusTemplatePromise) {
     octopusTemplatePromise = new Promise((resolve, reject) => {
-      new GLTFLoader().load(
+      createGLTFLoader().load(
         './assets/Octopus_toy.glb',
         (gltf) => resolve(gltf.scene),
         undefined,

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createGLTFLoader } from './gltf-loader.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 /* -------------------------------------------------------------------------
@@ -366,7 +366,7 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     mat.customProgramCacheKey = () => `modalGoldShimmer${strength}`;
   }
 
-  new GLTFLoader().load(
+  createGLTFLoader().load(
     FRAME_URL,
     (gltf) => {
       const root = gltf.scene;

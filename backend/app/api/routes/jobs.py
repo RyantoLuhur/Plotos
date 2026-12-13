@@ -55,8 +55,10 @@ def job_detail(job_id: str) -> JobDetail:
 
 
 @router.get("/jobs/{job_id}/gaps", response_model=GapsResponse)
-def job_gaps(job_id: str) -> GapsResponse:
-    analysis = assessment.compute_gaps(job_id)
+def job_gaps(job_id: str, fast: bool = Query(False)) -> GapsResponse:
+    # ``fast`` returns right away with a deterministic course-coverage estimate
+    # (flagged coverageProvisional); the page then asks again without it.
+    analysis = assessment.compute_gaps(job_id, provisional=fast)
     if analysis is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
     return GapsResponse(**analysis)

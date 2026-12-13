@@ -49,8 +49,13 @@ export function createBackgroundMusic() {
     button.title = muted ? "Unmute music" : "Mute music";
   }
 
+  // The track is 5 MB. Starting it while the 3D models are still downloading
+  // makes them compete for bandwidth, so playback waits until the world has
+  // finished loading (main.js dispatches "plotos:world-ready").
+  let worldReady = false;
+
   async function play() {
-    if (muted) return;
+    if (muted || !worldReady) return;
     try {
       if (audio.paused) audio.volume = 0;
       await audio.play();
@@ -72,11 +77,20 @@ export function createBackgroundMusic() {
     applyButton();
   }
 
-  // Try straight away (works when the browser allows autoplay).
-  play();
+  // Try as soon as the world is ready (works when the browser allows autoplay).
+  window.addEventListener(
+    "plotos:world-ready",
+    () => {
+      worldReady = true;
+      play();
+    },
+    { once: true },
+  );
 
-  // Fallback: the first real interaction unlocks playback, then we stop trying.
+  // Fallback: the first real interaction after load unlocks playback, then we
+  // stop trying. Interactions during loading do not start the download.
   function unlock(e) {
+    if (!worldReady) return;
     // Let the mute button's own click handler decide when it is the target.
     const onMuteButton =
       e && e.target && e.target.closest && e.target.closest("#btn-mute");

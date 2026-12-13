@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { createGLTFLoader } from './gltf-loader.js';
 
 /* =====================================================================
    PLOTOS — Celestial Logo at the spawn sanctuary
@@ -382,7 +382,7 @@ export function createCelestialLogo({
     state.stardustMats = collectMaterials(state.stardust);
   }
 
-  const loader = new GLTFLoader();
+  const loader = createGLTFLoader();
   loader.load(
     LOGO_URL,
     (gltf) => {
