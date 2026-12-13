@@ -2,15 +2,67 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+from datetime import timedelta
 
 from pydantic import BaseModel, Field
 
+from app.db.base import SessionLocal
+from app.db.models import SerpApiCache, utcnow
 from app.services.llm_requirements import _generate
 
 logger = logging.getLogger(__name__)
 
 PROMPT_VERSION = "coverage-v1"
+CACHE_TTL_DAYS = 30
+_TEXT_KEYS = ("courseName", "name", "description", "learningOutcomes", "learning_outcomes")
+
+
+def _skill(requirement: dict[str, str]) -> str:
+    return str(requirement.get("canonical_name") or requirement.get("skill") or "").casefold()
+
+
+def _course_text(course: dict[str, str]) -> str:
+    return "|".join(str(course.get(key) or "") for key in _TEXT_KEYS)
+
+
+def _cache_key(requirements: list[dict[str, str]], courses: list[dict[str, str]]) -> str:
+    raw = json.dumps(
+        [PROMPT_VERSION, sorted(map(_skill, requirements)), sorted(map(_course_text, courses))]
+    )
+    return hashlib.sha256(f"coverage|{raw}".encode("utf-8")).hexdigest()
+
+
+def _read_cache(key: str) -> dict | None:
+    try:
+        with SessionLocal() as db:
+            row = db.query(SerpApiCache).filter(
+                SerpApiCache.cache_key == key, SerpApiCache.expires_at > utcnow()
+            ).first()
+            return None if row is None else dict(row.payload_json or {})
+    except Exception:
+        logger.warning("Coverage cache read failed", exc_info=True)
+        return None
+
+
+def _write_cache(key: str, payload: dict) -> None:
+    now = utcnow()
+    try:
+        with SessionLocal() as db:
+            row = db.query(SerpApiCache).filter(SerpApiCache.cache_key == key).first()
+            if row is None:
+                row = SerpApiCache(cache_key=key, engine="coverage", query_norm="coverage-cache",
+                                   location_norm="-", is_demo=False)
+                db.add(row)
+            row.payload_json = payload
+            row.is_empty = not payload
+            row.retrieved_at = now
+            row.expires_at = now + timedelta(days=CACHE_TTL_DAYS)
+            db.commit()
+    except Exception:
+        logger.warning("Coverage cache write failed", exc_info=True)
 
 
 class CourseMapping(BaseModel):
@@ -41,6 +93,16 @@ def map_requirements_to_courses(
     """Return {requirement_id: mapping} after rejecting ungrounded proposals."""
     if not requirements or not courses:
         return {}
+    key = _cache_key(requirements, courses)
+    cached = _read_cache(key)
+    if cached is not None:
+        # Stored by skill and course text, because row ids differ per job and user.
+        by_text = {_course_text(course): str(course["id"]) for course in courses}
+        return {
+            str(item["id"]): {**hit, "course_id": by_text[hit["course_text"]]}
+            for item in requirements
+            if (hit := cached.get(_skill(item))) and hit["course_text"] in by_text
+        }
     course_texts = {
         str(course["id"]): " ".join(
             str(course.get(key) or "")
@@ -93,4 +155,14 @@ def map_requirements_to_courses(
             "confidence": confidence,
             "rationale": str(item.rationale or "")[:1000],
         }
+    # Only successful answers reach this line; LLM errors returned above.
+    text_by_id = {str(course["id"]): _course_text(course) for course in courses}
+    _write_cache(
+        key,
+        {
+            _skill(item): {**hit, "course_text": text_by_id[hit["course_id"]]}
+            for item in requirements
+            if (hit := valid.get(str(item["id"])))
+        },
+    )
     return valid

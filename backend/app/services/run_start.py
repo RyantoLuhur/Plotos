@@ -63,7 +63,7 @@ def _find_reusable_run(
         user.location_preference or settings.search_location or "worldwide"
     ).strip() or "worldwide"
     canonical = canonicalize_search(
-        role, location, search_mode=search_mode, allow_llm=True
+        role, location, search_mode=search_mode, allow_llm=False
     )
     search_key = search_fingerprint(canonical, search_mode)
     profile_key = profile_fingerprint(user)
@@ -94,8 +94,10 @@ def _find_reusable_run(
         job_count = db.scalar(
             select(func.count(JobListing.id)).where(JobListing.run_id == run.id)
         )
-        if not job_count:
+        if not job_count or job_count < int(result.get("jobCount") or 0):
             # A later run may have pruned these listings.
+            continue
+        if result.get("byFixture"):
             continue
         run.result = {
             **result,

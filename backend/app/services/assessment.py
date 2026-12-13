@@ -237,8 +237,10 @@ def find_reusable_postings(
         job_count = db.scalar(
             select(func.count(JobListing.id)).where(JobListing.run_id == run.id)
         )
-        if not job_count:
+        if not job_count or job_count < int(result.get("jobCount") or 0):
             # Listings may have been pruned by the donor's own newer run.
+            continue
+        if result.get("byFixture"):
             continue
         return run
     return None
