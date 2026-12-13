@@ -15,3 +15,5 @@ test-results
 \video
 # Generated Vite-hosted copy of TES3D
 frontend/public/campus/
+# Local logs
+*.log
