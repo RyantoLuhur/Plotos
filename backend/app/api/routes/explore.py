@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import uuid as uuid_module
 from datetime import datetime, timezone
 from typing import Any, Union
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -28,6 +26,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/explore", tags=["explore"])
 _EXPLORE_TASKS: set[asyncio.Task[None]] = set()
+
+
+class ExploreCreateBody(BaseModel):
+    """Validated body for POST /explore (OPT-009)."""
+
+    query: str = ""
+    location: str = ""
+    specialization: str | None = None
+    mode: str = "quick"
 
 
 async def _run_explore_graph(explore_id: str) -> None:
@@ -225,10 +232,15 @@ async def create_explore(
         except Exception:
             raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-        query = body.get("query", "").strip()
-        location = body.get("location", "").strip()
-        specialization = body.get("specialization", "").strip() or None
-        mode = body.get("mode", "quick")
+        try:
+            payload = ExploreCreateBody.model_validate(body)
+        except Exception:
+            raise HTTPException(status_code=422, detail="query and location must be strings")
+
+        query = (payload.query or "").strip()
+        location = (payload.location or "").strip()
+        specialization = (payload.specialization or "").strip() or None
+        mode = payload.mode or "quick"
 
         if not query or not location:
             raise HTTPException(status_code=422, detail="query and location are required")

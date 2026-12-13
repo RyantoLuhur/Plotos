@@ -22,6 +22,7 @@ from langchain_core.tools import BaseTool
 from pydantic import BaseModel, ValidationError
 
 from app.core.config import get_settings
+from app.core.http import get_openai_client
 from app.services import cost
 
 T = TypeVar("T", bound=BaseModel)
@@ -190,14 +191,13 @@ def call_openai_compat_json(
         else settings.llm_model
     ).strip()
 
-    client_kwargs: dict[str, Any] = {
-        "api_key": (settings.llm_api_key or "").strip(),
-        "timeout": timeout_seconds or settings.llm_timeout_seconds,
-        "max_retries": settings.llm_max_retries,
-    }
-    if base_url:
-        client_kwargs["base_url"] = base_url
-    client = OpenAI(**client_kwargs)
+    timeout = timeout_seconds or settings.llm_timeout_seconds
+    client = get_openai_client(
+        api_key=(settings.llm_api_key or "").strip(),
+        base_url=base_url,
+        timeout=timeout,
+        max_retries=settings.llm_max_retries,
+    )
 
     schema_json = json.dumps(schema.model_json_schema(), separators=(",", ":"))
     full_system = (

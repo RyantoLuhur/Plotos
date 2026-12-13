@@ -1,9 +1,20 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
-import { LandingPage } from "./pages/LandingPage";
-import { ConfirmPage } from "./pages/ConfirmPage";
-import { GapsPage } from "./pages/GapsPage";
-import { IntakePage } from "./pages/IntakePage";
-import { RankedJobsPage } from "./pages/RankedJobsPage";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+
+const LandingPage = lazy(() =>
+  import("./pages/LandingPage").then((m) => ({ default: m.LandingPage })),
+);
+const ConfirmPage = lazy(() =>
+  import("./pages/ConfirmPage").then((m) => ({ default: m.ConfirmPage })),
+);
+const GapsPage = lazy(() =>
+  import("./pages/GapsPage").then((m) => ({ default: m.GapsPage })),
+);
+const IntakePage = lazy(() =>
+  import("./pages/IntakePage").then((m) => ({ default: m.IntakePage })),
+);
+const RankedJobsPage = lazy(() =>
+  import("./pages/RankedJobsPage").then((m) => ({ default: m.RankedJobsPage })),
+);
 
 const RoadmapPage = lazy(() =>
   import("./pages/RoadmapPage").then((m) => ({ default: m.RoadmapPage })),
@@ -206,9 +217,14 @@ function resetAssessmentOnReload() {
 }
 
 export function App() {
-  resetAssessmentOnReload();
+  // Run the reload reset exactly once, not on every re-render (OPT-006).
+  useState(() => {
+    resetAssessmentOnReload();
+    return true;
+  });
   const inbox = useInbox();
   const inboxItems = inbox.items;
+  const worldInboxItems = useMemo(() => toWorldItems(inboxItems), [inboxItems]);
   const trackInbox = inbox.track;
   const markInboxRead = inbox.markRead;
   const [pendingInboxId, setPendingInboxId] = useState<string | null>(null);
@@ -343,25 +359,30 @@ export function App() {
 
   useEffect(() => {
     if (!liveMode || !HUB_VIEWS.includes(route.view)) return;
-    try {
-      const safeFile = (file: IntakePayload["cvFile"] | null) => file ? {
-        name: file.name, sizeBytes: file.sizeBytes, isSample: file.isSample, inspection: file.inspection,
-      } : null;
-      const safeIntake = intakeData ? {
-        ...intakeData,
-        cvFile: safeFile(intakeData.cvFile),
-        curriculumFile: safeFile(intakeData.curriculumFile),
-      } : null;
-      sessionStorage.setItem(LIVE_MODE_KEY, "1");
-      sessionStorage.setItem(LIVE_SESSION_KEY, JSON.stringify({
-        version: 3,
-        intakeData: safeIntake, skills, education, projects, experience, courses,
-        selectedJobId, backendJobs, backendMarket, cvName, searchNotice: backendSearchNotice,
-        roadmapJobId, roadmapSkill, reassessSummary, coaching,
-      } satisfies PersistedLiveSession));
-    } catch {
-      // Session persistence is best-effort; the current assessment remains usable.
-    }
+    // OPT-020: debounce persistence so typing in ConfirmPage doesn't run a
+    // synchronous JSON.stringify of the whole session on every keystroke.
+    const handle = window.setTimeout(() => {
+      try {
+        const safeFile = (file: IntakePayload["cvFile"] | null) => file ? {
+          name: file.name, sizeBytes: file.sizeBytes, isSample: file.isSample, inspection: file.inspection,
+        } : null;
+        const safeIntake = intakeData ? {
+          ...intakeData,
+          cvFile: safeFile(intakeData.cvFile),
+          curriculumFile: safeFile(intakeData.curriculumFile),
+        } : null;
+        sessionStorage.setItem(LIVE_MODE_KEY, "1");
+        sessionStorage.setItem(LIVE_SESSION_KEY, JSON.stringify({
+          version: 3,
+          intakeData: safeIntake, skills, education, projects, experience, courses,
+          selectedJobId, backendJobs, backendMarket, cvName, searchNotice: backendSearchNotice,
+          roadmapJobId, roadmapSkill, reassessSummary, coaching,
+        } satisfies PersistedLiveSession));
+      } catch {
+        // Session persistence is best-effort; the current assessment remains usable.
+      }
+    }, 400);
+    return () => window.clearTimeout(handle);
   }, [liveMode, route.view, intakeData, skills, education, projects, experience, courses, selectedJobId, backendJobs, backendMarket, backendSearchNotice, cvName, roadmapJobId, roadmapSkill, reassessSummary, coaching]);
 
   const runTransition = (update: () => void) => {
@@ -698,29 +719,31 @@ export function App() {
 
     if (existingUserId) {
       try {
-        await api(`/users/${existingUserId}`, {
-          method: "PATCH",
-          body: JSON.stringify({
-            name: cvName || "Plotos user",
-            studyStatus,
-            currentYear,
-            education: educationText,
-            ...(trimmedRole ? { targetRole: trimmedRole, roleFamily: trimmedRole.slice(0, 64) } : {}),
-            ...(trimmedLocation ? { locationPreference: trimmedLocation } : {}),
+        await Promise.all([
+          api(`/users/${existingUserId}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: cvName || "Plotos user",
+              studyStatus,
+              currentYear,
+              education: educationText,
+              ...(trimmedRole ? { targetRole: trimmedRole, roleFamily: trimmedRole.slice(0, 64) } : {}),
+              ...(trimmedLocation ? { locationPreference: trimmedLocation } : {}),
+            }),
           }),
-        });
-        await api(`/users/${existingUserId}/projects`, {
-          method: "PUT",
-          body: JSON.stringify({ projects: projectPayload }),
-        });
-        await api(`/users/${existingUserId}/skills`, {
-          method: "PUT",
-          body: JSON.stringify({ skills: skillPayload }),
-        });
-        await api(`/users/${existingUserId}/courses`, {
-          method: "PUT",
-          body: JSON.stringify({ courses: coursePayload }),
-        });
+          api(`/users/${existingUserId}/projects`, {
+            method: "PUT",
+            body: JSON.stringify({ projects: projectPayload }),
+          }),
+          api(`/users/${existingUserId}/skills`, {
+            method: "PUT",
+            body: JSON.stringify({ skills: skillPayload }),
+          }),
+          api(`/users/${existingUserId}/courses`, {
+            method: "PUT",
+            body: JSON.stringify({ courses: coursePayload }),
+          }),
+        ]);
         await api(`/users/${existingUserId}/confirm`, {
           method: "POST",
           body: JSON.stringify({ profile: skillPayload.length > 0, curriculum: Boolean(intake?.curriculumFile && coursePayload.length > 0) }),
@@ -1191,7 +1214,7 @@ export function App() {
         <WorldPage
           onExit={navigateHome}
           onEnterPortal={handlePortalEnter}
-          inboxItems={toWorldItems(inboxItems)}
+          inboxItems={worldInboxItems}
           onInboxRead={handleInboxRead}
         />
       </Suspense>
@@ -1267,57 +1290,61 @@ export function App() {
       null;
     const fallbackJob = baseJob ? (backendJobs ? baseJob : computeJobMatch(baseJob, skills)) : null;
     return (
-      <GapsPage
-        job={fallbackJob}
-        confirmedSkills={skills}
-        courses={courses}
-        studyYear={intakeData?.studyYear ?? "Year 3"}
-        targetRole={intakeData?.targetRole}
-        hasCurriculum={IS_DUMMY_MODE ? DESIGN_SNAPSHOT.courses.length > 0 : (intakeData ? Boolean(intakeData.curriculumFile) : true)}
-        liveMode={liveMode}
-        onNavigateStep={navigateStep}
-        onOpenRoadmap={navigateToRoadmap}
-        onReassess={liveMode ? () => void runReassess() : undefined}
-        reassessBusy={reassessBusy}
-        reassessSummary={reassessSummary}
-        onConfirmSkill={confirmSkill}
-        onBackHome={navigateHome}
-        coaching={coaching}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <GapsPage
+          job={fallbackJob}
+          confirmedSkills={skills}
+          courses={courses}
+          studyYear={intakeData?.studyYear ?? "Year 3"}
+          targetRole={intakeData?.targetRole}
+          hasCurriculum={IS_DUMMY_MODE ? DESIGN_SNAPSHOT.courses.length > 0 : (intakeData ? Boolean(intakeData.curriculumFile) : true)}
+          liveMode={liveMode}
+          onNavigateStep={navigateStep}
+          onOpenRoadmap={navigateToRoadmap}
+          onReassess={liveMode ? () => void runReassess() : undefined}
+          reassessBusy={reassessBusy}
+          reassessSummary={reassessSummary}
+          onConfirmSkill={confirmSkill}
+          onBackHome={navigateHome}
+          coaching={coaching}
+        />
+      </Suspense>
     );
   }
 
   if (route.view === "jobs") {
     return (
-      <RankedJobsPage
-        targetRole={intakeData?.targetRole}
-        locationPreference={intakeData?.locationPreference}
-        confirmedSkills={skills}
-        selectedJobId={selectedJobId}
-        jobsOverride={liveMode || IS_DUMMY_MODE ? backendJobs : undefined}
-        marketOverride={liveMode || IS_DUMMY_MODE ? backendMarket ?? undefined : undefined}
-        emptyResultsMessage={liveMode ? backendSearchNotice : undefined}
-        onSelectJobId={setSelectedJobId}
-        onNavigateStep={navigateStep}
-        onOpenRoadmap={navigateToRoadmap}
-        onSearchJobs={searchRankedJobs}
-        searchBusy={searchBusy}
-        searchStatus={searchStatus}
-        searchError={searchError}
-        hasSearched={liveMode ? backendJobs !== null : offlineHasSearched}
-        liveMode={liveMode}
-        onAnalyzeGaps={navigateToGaps}
-        onReassess={liveMode ? () => void runReassess() : undefined}
-        reassessBusy={reassessBusy}
-        reassessSummary={reassessSummary}
-        onConfirmSkill={confirmSkill}
-        onBackHome={navigateHome}
-        onExploreCampus={navigateToWorld}
-        coaching={coaching}
-        sampleNotice={liveMode
-          ? backendSearchNotice || null
-          : "Static sample data · these examples are not current or verified vacancies."}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <RankedJobsPage
+          targetRole={intakeData?.targetRole}
+          locationPreference={intakeData?.locationPreference}
+          confirmedSkills={skills}
+          selectedJobId={selectedJobId}
+          jobsOverride={liveMode || IS_DUMMY_MODE ? backendJobs : undefined}
+          marketOverride={liveMode || IS_DUMMY_MODE ? backendMarket ?? undefined : undefined}
+          emptyResultsMessage={liveMode ? backendSearchNotice : undefined}
+          onSelectJobId={setSelectedJobId}
+          onNavigateStep={navigateStep}
+          onOpenRoadmap={navigateToRoadmap}
+          onSearchJobs={searchRankedJobs}
+          searchBusy={searchBusy}
+          searchStatus={searchStatus}
+          searchError={searchError}
+          hasSearched={liveMode ? backendJobs !== null : offlineHasSearched}
+          liveMode={liveMode}
+          onAnalyzeGaps={navigateToGaps}
+          onReassess={liveMode ? () => void runReassess() : undefined}
+          reassessBusy={reassessBusy}
+          reassessSummary={reassessSummary}
+          onConfirmSkill={confirmSkill}
+          onBackHome={navigateHome}
+          onExploreCampus={navigateToWorld}
+          coaching={coaching}
+          sampleNotice={liveMode
+            ? backendSearchNotice || null
+            : "Static sample data · these examples are not current or verified vacancies."}
+        />
+      </Suspense>
     );
   }
 
@@ -1331,52 +1358,58 @@ export function App() {
       locationPreference: "",
     };
     return (
-      <ConfirmPage
-        intake={fallbackIntake}
-        skills={skills}
-        education={education}
-        projects={projects}
-        experience={experience}
-        courses={courses}
-        onUpdateSkills={setSkills}
-        onUpdateEducation={setEducation}
-        onUpdateProjects={setProjects}
-        onUpdateExperience={setExperience}
-        onUpdateCourses={setCourses}
-        onNavigateStep={navigateStep}
-        onConfirm={confirmProfileAndContinue}
-        onDeleteCvData={deleteCvData}
-        onBackHome={navigateHome}
-        confirmBusy={confirmBusy}
-        confirmError={confirmError}
-        extractionNotice={liveMode ? "This profile was extracted from your uploaded CV. Review and edit it, then click Next to search matching jobs." : "Preview extraction loaded from the offline snapshot. Edit, add, or remove any item below, then click Next."}
-        sampleNotice={
-          intakeData || IS_DUMMY_MODE
-            ? null
-            : "No CV session found. Start from Step 1 to upload your file."
-        }
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <ConfirmPage
+          intake={fallbackIntake}
+          skills={skills}
+          education={education}
+          projects={projects}
+          experience={experience}
+          courses={courses}
+          onUpdateSkills={setSkills}
+          onUpdateEducation={setEducation}
+          onUpdateProjects={setProjects}
+          onUpdateExperience={setExperience}
+          onUpdateCourses={setCourses}
+          onNavigateStep={navigateStep}
+          onConfirm={confirmProfileAndContinue}
+          onDeleteCvData={deleteCvData}
+          onBackHome={navigateHome}
+          confirmBusy={confirmBusy}
+          confirmError={confirmError}
+          extractionNotice={liveMode ? "This profile was extracted from your uploaded CV. Review and edit it, then click Next to search matching jobs." : "Preview extraction loaded from the offline snapshot. Edit, add, or remove any item below, then click Next."}
+          sampleNotice={
+            intakeData || IS_DUMMY_MODE
+              ? null
+              : "No CV session found. Start from Step 1 to upload your file."
+          }
+        />
+      </Suspense>
     );
   }
 
   if (route.view === "upload") {
     return (
-      <IntakePage
-        key="upload"
-        initialData={intakeData}
-        onContinue={continueFromIntake}
-        onBackHome={navigateHome}
-        busy={liveMode && liveBusy}
-        error={liveMode ? liveError : ""}
-      />
+      <Suspense fallback={<RouteFallback />}>
+        <IntakePage
+          key="upload"
+          initialData={intakeData}
+          onContinue={continueFromIntake}
+          onBackHome={navigateHome}
+          busy={liveMode && liveBusy}
+          error={liveMode ? liveError : ""}
+        />
+      </Suspense>
     );
   }
 
   return (
-    <LandingPage
-      onStart={() => navigateToUpload()}
-      onExplore={() => navigateToExplore()}
-      onEnterWorld={navigateToWorld}
-    />
+    <Suspense fallback={<RouteFallback />}>
+      <LandingPage
+        onStart={() => navigateToUpload()}
+        onExplore={() => navigateToExplore()}
+        onEnterWorld={navigateToWorld}
+      />
+    </Suspense>
   );
 }

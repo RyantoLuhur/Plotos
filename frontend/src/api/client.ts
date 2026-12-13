@@ -40,6 +40,8 @@ export async function prewarmServer(): Promise<void> {
   }
 }
 
+const DEFAULT_API_TIMEOUT_MS = 120000;
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (IS_DUMMY_MODE) {
     throw new Error("Dummy website mode is active: live API calls are disabled.");
@@ -52,16 +54,38 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), DEFAULT_API_TIMEOUT_MS);
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
   let response: Response;
   watchBoot();
   try {
-    response = await fetch(`${API_BASE}/api${path}`, { ...init, headers });
+    response = await fetch(`${API_BASE}/api${path}`, { ...init, headers, signal: controller.signal });
   } catch (cause) {
+    if (controller.signal.aborted && !(externalSignal?.aborted)) {
+      const timeoutError = new Error("The request timed out. Please try again.") as ApiError;
+      timeoutError.cause = cause;
+      throw timeoutError;
+    }
+    if (externalSignal?.aborted) {
+      const abortError = new Error("Request cancelled.") as ApiError;
+      abortError.name = "AbortError";
+      abortError.cause = cause;
+      throw abortError;
+    }
     const error = new Error(
       `Cannot reach the Plotos API${API_BASE ? ` at ${API_BASE}` : ""}. Check VITE_API_URL and backend CORS.`,
     ) as ApiError;
     error.cause = cause;
     throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
   markAwake();
 

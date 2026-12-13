@@ -9,6 +9,7 @@ import type {
   D6TradeOffItem,
   DimensionResult,
 } from "../types/assessment";
+import { safeHttpUrl } from "../utils/url";
 
 interface ExploreD6SectionProps {
   dimension: DimensionResult;
@@ -616,7 +617,7 @@ function D6EvidenceSources({
                     </p>
                     <div className="flex flex-wrap items-center gap-2 mt-0.5 text-[11px]" style={{ color: "var(--color-graphite)" }}>
                       <a
-                        href={src.url}
+                        href={safeHttpUrl(src.url)}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}

@@ -4,6 +4,7 @@ import { JobDetailDrawer } from "../components/JobDetailDrawer";
 import { CareerCoachCard } from "../components/CareerCoachCard";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
+import { safeHttpUrl } from "../utils/url";
 import {
   StatusBadge,
   TONE_SOLID,
@@ -107,14 +108,18 @@ function AnimatedScore({
   subtitle: string;
   title: string;
 }) {
-  const [displayValue, setDisplayValue] = useState(value);
+  // OPT-020: animate the number via a DOM ref instead of setState on every
+  // animation frame, so the card never re-renders 60×/second.
+  const valueRef = useRef<HTMLSpanElement>(null);
   const prevValueRef = useRef(value);
 
   useEffect(() => {
     const startVal = prevValueRef.current;
     prevValueRef.current = value;
+    const node = valueRef.current;
+    if (!node) return;
     if (startVal === value || prefersReducedMotion()) {
-      setDisplayValue(value);
+      node.textContent = `${value}%`;
       return;
     }
     let rafId = 0;
@@ -123,7 +128,7 @@ function AnimatedScore({
     const tick = (now: number) => {
       const t = Math.min(1, (now - startTime) / duration);
       const eased = 1 - Math.pow(1 - t, 4);
-      setDisplayValue(Math.round(startVal + (value - startVal) * eased));
+      node.textContent = `${Math.round(startVal + (value - startVal) * eased)}%`;
       if (t < 1) {
         rafId = requestAnimationFrame(tick);
       }
@@ -165,10 +170,11 @@ function AnimatedScore({
           />
         </svg>
         <span
+          ref={valueRef}
           className="absolute text-[11px] font-semibold tabular-nums leading-none"
           style={{ color }}
         >
-          {displayValue}%
+          {value}%
         </span>
       </div>
       <div
@@ -444,9 +450,13 @@ export function RankedJobsPage({
     return { topUnconfirmedSkill: bestLabel, topUnconfirmedCount: bestCount };
   }, [computedJobs]);
 
-  const baseVisibleJobs = onlyVerified
-    ? computedJobs.filter((j) => j.validationStatus === "Verified active")
-    : computedJobs;
+  const baseVisibleJobs = useMemo(
+    () =>
+      onlyVerified
+        ? computedJobs.filter((j) => j.validationStatus === "Verified active")
+        : computedJobs,
+    [onlyVerified, computedJobs],
+  );
 
   const extractJobTypeTags = (job: JobPostingItem): string[] => {
     const raw = (job.employmentType ?? "").trim();
@@ -583,31 +593,48 @@ export function RankedJobsPage({
     (highRatedOnly ? 1 : 0);
   const hasActiveTagFilters = selectedTags.length > 0 || activeAttrCount > 0;
 
-  const visibleJobs = baseVisibleJobs.filter((j) => {
-    if (hiddenIds.includes(j.id)) return false;
-    if (showSavedOnly && !savedIds.includes(j.id)) return false;
-    if (selectedEngine && formatEngineLabel(j.sourceEngine) !== selectedEngine) return false;
-    if (selectedWorkMode && extractWorkModeTag(j) !== selectedWorkMode) return false;
-    if (selectedJobType && !extractJobTypeTags(j).includes(selectedJobType)) return false;
-    if (strongMatchOnly && j.matchScore < 75) return false;
-    if (salaryOnly && !j.salaryRange) return false;
-    if (recentOnly && !isRecentJob(j)) return false;
-    if (highRatedOnly && !(typeof j.companyRating === "number" && j.companyRating >= 4.0)) return false;
-    if (selectedTagKeys.size > 0) {
-      const allTags = new Set(
-        [
-          ...j.matchedSkills,
-          ...j.unconfirmedSkills,
-          ...j.missingSkills,
-          ...(j.platformTags ?? []),
-        ].map((s) => s.trim().toLowerCase()),
-      );
-      for (const reqTag of selectedTagKeys) {
-        if (!allTags.has(reqTag)) return false;
-      }
-    }
-    return true;
-  });
+  const visibleJobs = useMemo(
+    () =>
+      baseVisibleJobs.filter((j) => {
+        if (hiddenIds.includes(j.id)) return false;
+        if (showSavedOnly && !savedIds.includes(j.id)) return false;
+        if (selectedEngine && formatEngineLabel(j.sourceEngine) !== selectedEngine) return false;
+        if (selectedWorkMode && extractWorkModeTag(j) !== selectedWorkMode) return false;
+        if (selectedJobType && !extractJobTypeTags(j).includes(selectedJobType)) return false;
+        if (strongMatchOnly && j.matchScore < 75) return false;
+        if (salaryOnly && !j.salaryRange) return false;
+        if (recentOnly && !isRecentJob(j)) return false;
+        if (highRatedOnly && !(typeof j.companyRating === "number" && j.companyRating >= 4.0)) return false;
+        if (selectedTagKeys.size > 0) {
+          const allTags = new Set(
+            [
+              ...j.matchedSkills,
+              ...j.unconfirmedSkills,
+              ...j.missingSkills,
+              ...(j.platformTags ?? []),
+            ].map((s) => s.trim().toLowerCase()),
+          );
+          for (const reqTag of selectedTagKeys) {
+            if (!allTags.has(reqTag)) return false;
+          }
+        }
+        return true;
+      }),
+    [
+      baseVisibleJobs,
+      hiddenIds,
+      showSavedOnly,
+      savedIds,
+      selectedEngine,
+      selectedWorkMode,
+      selectedJobType,
+      strongMatchOnly,
+      salaryOnly,
+      recentOnly,
+      highRatedOnly,
+      selectedTagKeys,
+    ],
+  );
 
   const selectedJob =
     visibleJobs.find((j) => j.id === selectedJobId) ?? visibleJobs[0] ?? computedJobs[0] ?? null;
@@ -1802,7 +1829,7 @@ export function RankedJobsPage({
                           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                             <div className="flex flex-wrap items-center gap-2">
                               {job.originalUrl ? <a
-                                href={job.originalUrl}
+                                href={safeHttpUrl(job.originalUrl)}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1 font-medium hover:underline underline-offset-2"

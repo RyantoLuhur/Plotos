@@ -25,7 +25,7 @@ from urllib.parse import urlparse
 
 from app.core.config import get_settings
 from app.db.base import SessionLocal
-from app.db.models import ExploreFact, ExploreRun
+from app.db.models import ExploreFact
 from app.services import explore as explore_svc
 from app.services import explore_d6
 
@@ -491,7 +491,3 @@ async def run_explore_pipeline(
     logger.info("[explore/%s] Pipeline finished: %s", run_id, totals)
     return result
 
-
-def compiled_explore_graph() -> None:
-    """Retained for compatibility; execution lives in ``run_explore_pipeline``."""
-    return None

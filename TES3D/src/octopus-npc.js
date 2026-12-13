@@ -18,6 +18,26 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const TARGET_HEIGHT = 0.40;      // how tall the toy reads in world units
 const HOVER_BASE = 0.42;         // resting gap under the body centre
 
+// OPT-017: the 1.33 MB Octopus_toy.glb (2048² texture) is loaded once and
+// cloned for every companion, instead of re-downloading and re-uploading it.
+let octopusTemplatePromise = null;
+function loadOctopusTemplate() {
+  if (!octopusTemplatePromise) {
+    octopusTemplatePromise = new Promise((resolve, reject) => {
+      new GLTFLoader().load(
+        './assets/Octopus_toy.glb',
+        (gltf) => resolve(gltf.scene),
+        undefined,
+        (err) => {
+          octopusTemplatePromise = null;
+          reject(err);
+        }
+      );
+    });
+  }
+  return octopusTemplatePromise;
+}
+
 function rand(a, b) {
   return a + Math.random() * (b - a);
 }
@@ -105,15 +125,18 @@ export function createOctopusNPC({
     if (spinTime < 0) spinTime = 0;
   }
 
-  const loader = new GLTFLoader();
-  loader.load(
-    './assets/Octopus_toy.glb',
-    (gltf) => {
+  loadOctopusTemplate()
+    .then((template) => {
       if (disposed) return;
-      gltf.scene.traverse((child) => {
+      const instance = template.clone(true);
+      instance.traverse((child) => {
         if (!child.isMesh) return;
         mesh = child;
-        mat = child.material;
+        // Clone the material per companion so each shader has its own uniforms.
+        mat = Array.isArray(child.material)
+          ? child.material.map((m) => m.clone())
+          : child.material.clone();
+        child.material = mat;
         child.castShadow = false;
         child.receiveShadow = false;
         child.frustumCulled = false; // shader wobble can push tips out of bounds
@@ -132,12 +155,10 @@ export function createOctopusNPC({
       injectShaders(mat, uniforms);
       normGroup.add(mesh);
       ready = true;
-    },
-    undefined,
-    (err) => {
+    })
+    .catch((err) => {
       console.warn('Octopus NPC failed to load', err);
-    }
-  );
+    });
 
   function update(elapsed, dt) {
     uniforms.uTime.value = elapsed;
@@ -246,9 +267,14 @@ export function createOctopusNPC({
     collisionBox.geometry.dispose();
     collisionBox.material.dispose();
     if (mesh) {
-      mesh.geometry.dispose();
+      // Geometry is shared with the cached template via .clone(), so only the
+      // per-instance material is disposed here.
       mat?.dispose();
-      mat?.map?.dispose();
+      if (Array.isArray(mat)) {
+        mat.forEach((m) => m?.map?.dispose());
+      } else {
+        mat?.map?.dispose();
+      }
     }
   }
 

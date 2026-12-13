@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api/client";
 import { StatusBadge } from "./StatusBadge";
+import { safeHttpUrl } from "../utils/url";
 import type {
   JobPostingItem,
   RequirementEvidence,
@@ -103,14 +104,17 @@ export function JobDetailDrawer({
   const [confirmSkill, setConfirmSkill] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<RequirementEvidence[]>([]);
   const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [detailDescription, setDetailDescription] = useState<string | null>(null);
 
   useEffect(() => {
     setDescExpanded(false);
     setConfirmSkill(null);
+    setDetailDescription(null);
   }, [job?.id, open]);
 
-  // The list response is lean; the detail response carries requirement-level
-  // evidence, so fetch it only when the drawer opens in live mode.
+  // The list response is lean; the detail response carries the full description
+  // and requirement-level evidence, so fetch it only when the drawer opens in
+  // live mode.
   useEffect(() => {
     if (!open || !job?.id || !liveMode) {
       setEvidence(job?.requirementEvidence ?? []);
@@ -121,7 +125,10 @@ export function JobDetailDrawer({
     setEvidenceLoading(true);
     void api<JobPostingItem>(`/jobs/${encodeURIComponent(job.id)}`)
       .then((detail) => {
-        if (!cancelled) setEvidence(detail.requirementEvidence ?? []);
+        if (!cancelled) {
+          setEvidence(detail.requirementEvidence ?? []);
+          setDetailDescription(detail.description ?? null);
+        }
       })
       .catch(() => {
         if (!cancelled) setEvidence([]);
@@ -164,7 +171,7 @@ export function JobDetailDrawer({
     return rankA - rankB;
   });
 
-  const descriptionText = (job.description ?? "").trim();
+  const descriptionText = (detailDescription ?? job.description ?? "").trim();
   const canToggleDesc = descriptionText.length > 220 || descriptionText.includes("\n");
 
   return (
@@ -628,7 +635,7 @@ export function JobDetailDrawer({
                   job.applyOptions.map((opt) => (
                     <a
                       key={`${opt.title}-${opt.link}`}
-                      href={opt.link}
+                      href={safeHttpUrl(opt.link)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors hover:underline underline-offset-2"
@@ -644,7 +651,7 @@ export function JobDetailDrawer({
                   ))
                 ) : job.originalUrl ? (
                   <a
-                    href={job.originalUrl}
+                    href={safeHttpUrl(job.originalUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors hover:underline underline-offset-2"
@@ -670,7 +677,7 @@ export function JobDetailDrawer({
         >
           {job.originalUrl ? (
             <a
-              href={job.originalUrl}
+              href={safeHttpUrl(job.originalUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-medium transition-colors hover:underline underline-offset-2"

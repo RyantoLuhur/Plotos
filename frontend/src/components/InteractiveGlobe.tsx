@@ -202,10 +202,19 @@ export function InteractiveGlobe({
       const dotSize = variantNow === "hero" ? 1.5 : 1.1;
       const halfDot = dotSize / 2;
       ctx.fillStyle = "#1E293B";
+      // OPT-020: bucket the depth alpha into a few levels so we set
+      // ctx.globalAlpha a handful of times per frame instead of ~2,800.
+      const ALPHA_BUCKETS = 8;
+      let lastBucket = -1;
       for (let i = 0; i < LAND_DOTS.length; i++) {
         rotateWith(LAND_DOTS[i], cosY, sinY, cosP, sinP, rot);
         if (rot.z > -0.05) {
-          ctx.globalAlpha = Math.max(0.14, Math.min(0.72, (rot.z + 0.05) * 0.75));
+          const alpha = Math.max(0.14, Math.min(0.72, (rot.z + 0.05) * 0.75));
+          const bucket = Math.round(alpha * ALPHA_BUCKETS);
+          if (bucket !== lastBucket) {
+            ctx.globalAlpha = bucket / ALPHA_BUCKETS;
+            lastBucket = bucket;
+          }
           ctx.fillRect(
             cx + rot.x * radius - halfDot,
             cy + rot.y * radius - halfDot,

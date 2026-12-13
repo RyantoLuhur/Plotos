@@ -482,10 +482,14 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
   let lastTime = 0;
   let elapsed = 0;
   let running = true;
+  let rafId = 0;
 
   function setOpen(open) {
     isOpen = open;
     target = open ? 1 : 0;
+    // OPT-016: the render loop sleeps while the modal is closed; opening it
+    // wakes the loop so we never tick a hidden WebGL scene at 60fps forever.
+    if (open) scheduleTick();
 
     if (open) {
       clearTimeout(closeTimer);
@@ -586,13 +590,19 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   // The embedded page's own "Back" button asks the world to close the modal.
   window.addEventListener('message', (e) => {
+    if (e.source !== frame.contentWindow) return;
     if (e.data?.type === 'plotos:close-modal') close();
   });
 
   // --- Animation loop ----------------------------------------------------
+  function scheduleTick() {
+    if (!running || rafId) return;
+    rafId = requestAnimationFrame(tick);
+  }
+
   function tick(now) {
+    rafId = 0;
     if (!running) return;
-    requestAnimationFrame(tick);
 
     const t = now * 0.001;
     const dt = lastTime ? Math.min(t - lastTime, 0.05) : 0.016;
@@ -633,13 +643,19 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
     });
 
     if (frameReady) renderer.render(scene, camera);
+
+    // Keep ticking only while the modal is open or still fading out.
+    scheduleTick();
   }
 
-  requestAnimationFrame(tick);
+  scheduleTick();
 
   return {
     open,
     close,
+    isOpen() {
+      return isOpen;
+    },
     get element() {
       return overlay;
     },

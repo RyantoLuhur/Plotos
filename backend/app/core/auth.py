@@ -68,11 +68,16 @@ def owns_explore(
     if not token and not user_id:
         return False
     with SessionLocal() as db:
-        run = db.get(ExploreRun, explore_id)
-        if run is None:
+        row = db.execute(
+            select(ExploreRun.owner_token_hash, ExploreRun.user_id).where(
+                ExploreRun.id == explore_id
+            )
+        ).first()
+        if row is None:
             return False
-        if token and run.owner_token_hash and run.owner_token_hash == token_digest(token):
+        owner_token_hash, owner_user_id = row
+        if token and owner_token_hash and owner_token_hash == token_digest(token):
             return True
-        if user_id and run.user_id and run.user_id == user_id:
+        if user_id and owner_user_id and owner_user_id == user_id:
             return True
         return False

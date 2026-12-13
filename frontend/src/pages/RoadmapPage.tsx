@@ -6,6 +6,7 @@ import { RoadmapIntakeSheet } from "../components/RoadmapIntakeSheet";
 import { StatusBadge } from "../components/StatusBadge";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
+import { safeHttpUrl } from "../utils/url";
 import {
   INITIAL_RANKED_JOBS,
   type JobPostingItem,
@@ -1611,7 +1612,7 @@ export function RoadmapPage({
                             {(step.links ?? []).map((link, idx) => (
                               <a
                                 key={link.id || `${link.url}-${idx}`}
-                                href={link.url}
+                                href={safeHttpUrl(link.url)}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-medium hover:underline underline-offset-2"
@@ -1780,7 +1781,7 @@ export function RoadmapPage({
                   {activeTask.links.slice(0, 5).map((link, idx) => (
                     <a
                       key={link.id || `${link.url}-${idx}`}
-                      href={link.url}
+                      href={safeHttpUrl(link.url)}
                       target="_blank"
                       rel="noreferrer"
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-[var(--color-warm-fog)]"

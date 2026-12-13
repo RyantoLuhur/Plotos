@@ -18,7 +18,7 @@ export function createBackgroundMusic() {
 
   const audio = new Audio(encodeURI(TRACK_URL));
   audio.loop = true;
-  audio.preload = "auto";
+  audio.preload = "none";
   audio.volume = 0;
 
   let fading = 0;

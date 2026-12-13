@@ -1,4 +1,12 @@
-"""Lightweight in-process per-IP sliding-window rate limiter for public endpoints."""
+"""Lightweight in-process per-IP sliding-window rate limiter for public endpoints.
+
+OPT-025 (single-worker design): buckets live in this process only. The app is
+deployed as a single Uvicorn worker, so this is the whole view of traffic. If
+the deployment scales to multiple workers/instances, move these counters to a
+shared store (Redis ``INCR``/sorted sets) so limits stay global. Until then a
+Redis dependency would add ops cost without changing behavior.
+"""
+
 
 from __future__ import annotations
 

@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
+from app.core.http import get_httpx_client
 from app.services import cost
 
 logger = logging.getLogger(__name__)
@@ -437,8 +438,10 @@ def find_reusable_explore(
             ExploreRun.mode == mode,
             ExploreRun.prompt_version == prompt_version,
             ExploreRun.finished_at.isnot(None),
+            ExploreRun.finished_at >= cutoff,
         )
         .order_by(ExploreRun.finished_at.desc())
+        .limit(50)
         .all()
     )
     for run in candidates:
@@ -745,30 +748,30 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
         "api_key": settings.search_api_key,
         "query": query,
         "max_results": max_results,
-        "search_depth": "advanced",
+        "search_depth": "basic",
         "include_answer": False,
         "include_raw_content": False,
     }
     try:
         cost.record_search()
-        with httpx.Client(timeout=30.0) as client:
-            response = client.post("https://api.tavily.com/search", json=payload)
-            response.raise_for_status()
-            data = response.json()
-            results = data.get("results", []) or []
-            cleaned: list[dict[str, Any]] = []
-            for item in results:
-                cleaned.append(
-                    {
-                        "title": str(item.get("title") or ""),
-                        "url": str(item.get("url") or ""),
-                        "content": str(item.get("content") or ""),
-                        "snippet": str(item.get("content") or item.get("snippet") or ""),
-                        "score": item.get("score"),
-                    }
-                )
-            logger.info(f"Tavily search '{query[:60]}' -> {len(cleaned)} results")
-            return cleaned
+        client = get_httpx_client(30.0)
+        response = client.post("https://api.tavily.com/search", json=payload)
+        response.raise_for_status()
+        data = response.json()
+        results = data.get("results", []) or []
+        cleaned: list[dict[str, Any]] = []
+        for item in results:
+            cleaned.append(
+                {
+                    "title": str(item.get("title") or ""),
+                    "url": str(item.get("url") or ""),
+                    "content": str(item.get("content") or ""),
+                    "snippet": str(item.get("content") or item.get("snippet") or ""),
+                    "score": item.get("score"),
+                }
+            )
+        logger.info(f"Tavily search '{query[:60]}' -> {len(cleaned)} results")
+        return cleaned
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily search failed for '{query[:60]}': {exc}")
         return []
@@ -776,8 +779,6 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
 
 def tavily_extract(urls: list[str]) -> dict[str, str]:
     """Call Tavily Extract API. Returns {url: extracted_text}. Never raises."""
-    import httpx
-
     settings = get_settings()
     if not settings.search_api_key or not urls:
         return {}
@@ -788,18 +789,18 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
         "urls": urls_to_extract,
     }
     try:
-        with httpx.Client(timeout=45.0) as client:
-            response = client.post("https://api.tavily.com/extract", json=payload)
-            response.raise_for_status()
-            data = response.json()
-            out: dict[str, str] = {}
-            for item in data.get("results", []) or []:
-                url = str(item.get("url") or "")
-                text = str(item.get("raw_content") or item.get("content") or "")
-                if url:
-                    out[url] = text
-            logger.info(f"Tavily extract -> {len(out)}/{len(urls_to_extract)} pages")
-            return out
+        client = get_httpx_client(45.0)
+        response = client.post("https://api.tavily.com/extract", json=payload)
+        response.raise_for_status()
+        data = response.json()
+        out: dict[str, str] = {}
+        for item in data.get("results", []) or []:
+            url = str(item.get("url") or "")
+            text = str(item.get("raw_content") or item.get("content") or "")
+            if url:
+                out[url] = text
+        logger.info(f"Tavily extract -> {len(out)}/{len(urls_to_extract)} pages")
+        return out
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily extract failed: {exc}")
         return {}

@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../api/client";
 import { PlotosMark } from "./PlotosMark";
 import { useRefreshGuard } from "../utils/useRefreshGuard";
+import { safeHttpUrl } from "../utils/url";
 
 interface CapstoneActivityItem {
   label: string;
@@ -79,8 +80,39 @@ export function CapstoneReviewModal({
   const [error, setError] = useState("");
   const [result, setResult] = useState<CapstoneReviewResponse | null>(null);
   const [confirmedResult, setConfirmedResult] = useState<CapstoneConfirmResponse | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useRefreshGuard(busy || confirmBusy);
+
+  // OPT-026: Escape closes the dialog and Tab focus is trapped inside it.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const root = dialogRef.current;
+      if (!root) return;
+      const focusable = root.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   useEffect(() => {
     if (!open) {
@@ -170,6 +202,7 @@ export function CapstoneReviewModal({
 
   return (
     <div
+      ref={dialogRef}
       className="fixed inset-0 z-50 overflow-y-auto"
       style={{ backgroundColor: "var(--color-warm-fog)" }}
       role="dialog"
@@ -493,7 +526,7 @@ export function CapstoneReviewModal({
                     <div className="pt-2 border-t flex flex-wrap items-center gap-3 text-xs" style={{ borderColor: "var(--color-mist)" }}>
                       {result.evidenceUrl && (
                         <a
-                          href={result.evidenceUrl}
+                          href={safeHttpUrl(result.evidenceUrl)}
                           target="_blank"
                           rel="noreferrer"
                           className="font-medium underline underline-offset-2 break-all"

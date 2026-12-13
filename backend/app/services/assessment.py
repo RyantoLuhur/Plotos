@@ -13,7 +13,6 @@ from app.db.base import SessionLocal
 from app.services import cost as cost_service
 from app.db.models import (
     AnalysisRun,
-    Course,
     CurriculumMapping,
     JobListing,
     JobMatch,
@@ -34,14 +33,13 @@ from app.services.coverage import (
     Coverage,
     year_number,
 )
-from app.services.links import find_learning_links, links_for, suggested_search
+from app.services.links import find_learning_links, suggested_search
 from app.services.match import demand_stats, valid_postings
 from app.services.roadmap import (
     COMPLETED_EVIDENCE,
     COMPLETED_SELF,
     DONE_STATUSES,
     build_tasks,
-    recalculate,
 )
 from app.services.run_start import result_fetched_at
 from app.services.roadmap_validation import RESOURCE_MISSING
@@ -1236,24 +1234,32 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
                 db.delete(stale)
 
         requirement_ids = [requirement.id for requirement in job.requirements]
+        # OPT-007: preserve existing curriculum mappings. Deleting every row and
+        # re-inserting only the current gaps wiped COVERED mappings, forcing
+        # repeat LLM curriculum-mapping calls and zero initial match scores.
+        existing_mappings: dict[tuple[str, str], CurriculumMapping] = {}
         if requirement_ids:
-            db.execute(
-                delete(CurriculumMapping).where(
+            for row in db.scalars(
+                select(CurriculumMapping).where(
                     CurriculumMapping.requirement_id.in_(requirement_ids)
                 )
-            )
+            ).all():
+                existing_mappings[(row.requirement_id, row.course_id)] = row
         for gap in gaps:
             if not gap["coverage"] or not gap["course_id"]:
                 continue
-            db.add(
-                CurriculumMapping(
+            key = (gap["requirement_id"], gap["course_id"])
+            mapping = existing_mappings.get(key)
+            if mapping is None:
+                mapping = CurriculumMapping(
                     course_id=gap["course_id"],
                     requirement_id=gap["requirement_id"],
-                    coverage_status=gap["coverage"],
-                    confidence=gap["coverage_confidence"] or "Low",
-                    evidence_excerpt=gap["coverage_reason"],
                 )
-            )
+                db.add(mapping)
+                existing_mappings[key] = mapping
+            mapping.coverage_status = gap["coverage"]
+            mapping.confidence = gap["coverage_confidence"] or "Low"
+            mapping.evidence_excerpt = gap["coverage_reason"]
         db.commit()
 
         evidenced = [
@@ -1297,93 +1303,6 @@ def compute_gaps(job_id: str, *, run_llm_curriculum: bool = True) -> dict[str, A
 # --------------------------------------------------------------------------- #
 # Roadmap persistence
 # --------------------------------------------------------------------------- #
-def create_roadmap(
-    job_id: str,
-    hours_per_week: float | None,
-    target_date: str | None,
-) -> dict[str, Any] | None:
-    analysis = compute_gaps(job_id)
-    if analysis is None:
-        return None
-
-    with SessionLocal() as db:
-        job = db.get(JobListing, job_id)
-        run = db.get(AnalysisRun, job.run_id) if job and job.run_id else None
-        user = db.get(User, run.user_id) if run and run.user_id else None
-        if job is None or user is None:
-            return None
-
-        known = {
-            skill_key(skill.skill_name)
-            for skill in user.skills
-            if level_index(skill.level) > 0
-        }
-        tasks = build_tasks(analysis["gaps"], job.title, known)
-        totals = recalculate(tasks, hours_per_week, target_date)
-
-        latest = db.scalars(
-            select(Roadmap)
-            .where(Roadmap.user_id == user.id, Roadmap.job_id == job.id)
-            .order_by(Roadmap.version.desc())
-        ).first()
-        roadmap = Roadmap(
-            user_id=user.id,
-            job_id=job.id,
-            version=(latest.version + 1) if latest else 1,
-            summary=totals["summary"],
-            total_hours=totals["totalHours"],
-            hours_per_week=hours_per_week,
-            target_date=target_date,
-            change_note=totals["fitNote"],
-            saved=True,
-            estimate_source="template_estimate",
-        )
-        db.add(roadmap)
-        db.flush()
-
-        for task in tasks:
-            row = RoadmapTask(
-                roadmap_id=roadmap.id,
-                gap_id=task.get("gapId"),
-                prerequisite_gap_id=task.get("prerequisiteGapId"),
-                phase=task["phase"],
-                order_index=task["orderIndex"],
-                title=task["title"],
-                task_type=task["taskType"],
-                is_prerequisite=task["isPrerequisite"],
-                status=task["status"],
-                current_level=task["currentLevel"],
-                target_level=task["targetLevel"],
-                priority=task["priority"],
-                curriculum_status=task["curriculumStatus"],
-                objective=task["objective"],
-                milestone=task["milestone"],
-                advice=task["advice"],
-                est_duration=task["estDuration"],
-                est_hours=task["estHours"],
-                estimate_source="template_estimate",
-            )
-            db.add(row)
-            db.flush()
-            for link in task["links"]:
-                db.add(
-                    LearningLink(
-                        task_id=row.id,
-                        title=str(link["title"]),
-                        url=str(link["url"]),
-                        provider=str(link["provider"]),
-                        level=str(link["level"]),
-                        cost=str(link["cost"]),
-                        tier=int(link["tier"]) if link.get("tier") is not None else None,
-                        kind=str(link["kind"]),
-                        last_checked=str(link["lastChecked"]),
-                        checked=bool(link["checked"]),
-                    )
-                )
-        db.commit()
-        return {"roadmap_id": roadmap.id, "version": roadmap.version}
-
-
 def get_roadmap(roadmap_id: str) -> dict[str, Any] | None:
     with SessionLocal() as db:
         roadmap = db.get(Roadmap, roadmap_id)

@@ -94,14 +94,9 @@ def _build_checklist_topics(roadmap: Roadmap) -> list[str]:
 
 
 def level_index(value: str | None) -> int:
-    v = (value or "").strip().lower()
-    if "advanced" in v:
-        return 3
-    if "intermediate" in v:
-        return 2
-    if "beginner" in v:
-        return 1
-    return 0
+    return {"none": 0, "beginner": 1, "intermediate": 2, "advanced": 3}.get(
+        (value or "").strip().lower(), 0
+    )
 
 
 def _next_level(current: str | None, target: str | None) -> str:
@@ -225,7 +220,12 @@ def review_capstone_submission(
         )
         current_level = current_skill_row.level if current_skill_row else "None"
         capstone_task = next(
-            (t for t in sorted(roadmap.tasks, key=lambda r: (r.order_index, r.id)) if t.phase.lower() == "prove"),
+            (
+                t
+                for t in sorted(roadmap.tasks, key=lambda r: (r.order_index, r.id))
+                if (t.objective or "").strip().lower() == "prove"
+                or (t.phase or "").strip().lower() == "prove"
+            ),
             None,
         )
         target_level = (capstone_task.target_level if capstone_task else None) or "Intermediate"
@@ -408,10 +408,32 @@ def confirm_capstone_level(
         if user is None:
             raise CapstoneError("User not found.", status_code=404)
 
+        review = roadmap.capstone_review_json or {}
+        suggestion = review.get("levelSuggestion") if isinstance(review, dict) else None
+        if not isinstance(suggestion, dict) or suggestion.get("eligible") is not True:
+            raise CapstoneError(
+                "A prior capstone review with verified evidence is required before confirming a level.",
+                status_code=403,
+            )
+        reviewed_level = str(suggestion.get("suggestedLevel") or "").strip()
+        if (suggested_level or "").strip() != reviewed_level:
+            raise CapstoneError(
+                "Requested level does not match the reviewed capstone suggestion.",
+                status_code=400,
+            )
+        if level_index(reviewed_level) <= 0:
+            raise CapstoneError("Reviewed capstone level is not valid.", status_code=400)
+        suggested_level = reviewed_level
+
         target_skill = roadmap.skill_name or "Target Skill"
         tasks = sorted(roadmap.tasks, key=lambda t: (t.order_index, t.id))
         capstone_task = next(
-            (t for t in tasks if t.phase.lower() == "prove"),
+            (
+                t
+                for t in tasks
+                if (t.objective or "").strip().lower() == "prove"
+                or (t.phase or "").strip().lower() == "prove"
+            ),
             tasks[-1] if tasks else None,
         )
         if capstone_task is not None:

@@ -174,7 +174,63 @@ def test_prompt_injection_ignored_and_no_level_change_without_confirmation(clien
         assert sk.level == "Beginner"
         assert jm.match_score == 30
 
-    # Now explicitly confirm level update
+    # Now an unreviewed / ineligible confirm must be rejected (OPT-003).
+    confirm_resp = client.post(
+        f"/api/roadmaps/{rm_id}/capstone/confirm",
+        json={"suggestedLevel": "Intermediate", "evidenceUrl": "https://github.com/test/sql-capstone"},
+    )
+    assert confirm_resp.status_code == 403
+
+    with SessionLocal() as db:
+        sk = db.query(UserSkill).filter_by(user_id=user_id, skill_name="SQL").one()
+        assert sk.level == "Beginner"
+
+    # An eligible review that actually verifies the target skill unlocks confirmation.
+    monkeypatch.setattr(
+        capstone_review,
+        "tavily_extract",
+        lambda urls: {urls[0]: "Wrote SQL JOIN queries joining orders and customers in orders.sql. GROUP BY and totals computed per customer."},
+    )
+
+    def eligible_llm(**kwargs):
+        return capstone_review.CapstoneLLMOutput(
+            checklist=[
+                capstone_review.CapstoneChecklistItemOut(
+                    topic="SQL",
+                    status="seen_in_evidence",
+                    source_label="submitted URL",
+                    quote="Wrote SQL JOIN queries joining orders and customers in orders.sql.",
+                ),
+                capstone_review.CapstoneChecklistItemOut(
+                    topic="JOIN across two tables",
+                    status="seen_in_evidence",
+                    source_label="submitted URL",
+                    quote="Wrote SQL JOIN queries joining orders and customers in orders.sql.",
+                ),
+                capstone_review.CapstoneChecklistItemOut(
+                    topic="GROUP BY and totals",
+                    status="seen_in_evidence",
+                    source_label="submitted URL",
+                    quote="GROUP BY and totals computed per customer.",
+                ),
+            ],
+            tips=["Include real SQL.", "Show table joins.", "Add sample output."],
+        )
+
+    monkeypatch.setattr(capstone_review, "run_structured_agent", eligible_llm)
+
+    review_resp = client.post(
+        f"/api/roadmaps/{rm_id}/capstone/review",
+        data={
+            "what_built": "Sales query repo",
+            "your_part": "Wrote SQL joins",
+            "where_skill_used": "In orders.sql",
+            "repo_url": "https://github.com/test/sql-capstone",
+        },
+    )
+    assert review_resp.status_code == 200
+    assert review_resp.json()["levelSuggestion"]["eligible"] is True
+
     confirm_resp = client.post(
         f"/api/roadmaps/{rm_id}/capstone/confirm",
         json={"suggestedLevel": "Intermediate", "evidenceUrl": "https://github.com/test/sql-capstone"},

@@ -22,7 +22,7 @@ import { createNpcDialog } from './npc-dialog.js';
 import { DIALOG, NPC, HUB_DIALOG, HUB_NPC } from './npc-dialog-data.js';
 import { MIRA_DIALOG, MIRA_NPC } from './npc-mira-data.js';
 import { createBackgroundMusic } from './audio.js';
-import { applyPlotosLogos } from './plotos-logo.js';
+import { applyPlotosLogos, disposePlotosLogos } from './plotos-logo.js';
 import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
 import { createSpawnDream } from './spawn-dream.js';
 import { createCelestialLogo } from './celestial-logo.js';
@@ -1407,9 +1407,6 @@ function loadGLBAsync(url) {
   });
 }
 
-let fountainWaterMat = null;
-let fountainDropsMat = null;
-
 // The Share Wall GLB's screen is an untextured slab with no UVs, so paint a
 // bright community panel and then project UVs onto the screen geometry.
 function makeShareWallScreenTexture() {
@@ -1482,108 +1479,6 @@ function makeShareWallScreenTexture() {
   return tex;
 }
 
-function addSpawnFountain(spawnRoot) {
-  // Animated cascading water on the spawn plaza fountain.
-  fountainWaterMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    uniforms: {
-      uTime: { value: 0 },
-      uColorTop: { value: new THREE.Color(0xe0f2fe) },
-      uColorBot: { value: new THREE.Color(0x38bdf8) },
-    },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      uniform float uTime;
-      uniform vec3 uColorTop;
-      uniform vec3 uColorBot;
-      void main() {
-        float flow = vUv.y + uTime * 2.4;
-        float streaks = 0.55 + 0.45 * sin(vUv.x * 36.0) * sin(flow * 14.0);
-        float foam = smoothstep(0.18, 0.0, vUv.y) * 0.75 + smoothstep(0.85, 1.0, vUv.y) * 0.5;
-        vec3 col = mix(uColorBot, uColorTop, clamp(streaks * 0.65 + foam, 0.0, 1.0));
-        float alpha = clamp(0.45 + streaks * 0.35 + foam * 0.3, 0.25, 0.92);
-        gl_FragColor = vec4(col, alpha);
-      }
-    `,
-  });
-
-  const upperCascade = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.56, 0.82, 0.56, 24, 1, true),
-    fountainWaterMat
-  );
-  upperCascade.position.y = 1.59;
-  spawnRoot.add(upperCascade);
-
-  const lowerCascade = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.02, 1.45, 0.72, 28, 1, true),
-    fountainWaterMat
-  );
-  lowerCascade.position.y = 0.87;
-  spawnRoot.add(lowerCascade);
-
-  const DROP_COUNT = 120;
-  const dropPos = new Float32Array(DROP_COUNT * 3);
-  const dropSeed = new Float32Array(DROP_COUNT);
-  for (let i = 0; i < DROP_COUNT; i++) {
-    const ang = (i / DROP_COUNT) * Math.PI * 2 + (i % 7) * 0.15;
-    dropPos[i * 3] = Math.cos(ang);
-    dropPos[i * 3 + 1] = i % 2 === 0 ? 1.0 : 0.0;
-    dropPos[i * 3 + 2] = Math.sin(ang);
-    dropSeed[i] = Math.random();
-  }
-  const dropGeo = new THREE.BufferGeometry();
-  dropGeo.setAttribute('position', new THREE.BufferAttribute(dropPos, 3));
-  dropGeo.setAttribute('aSeed', new THREE.BufferAttribute(dropSeed, 1));
-
-  fountainDropsMat = new THREE.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    uniforms: { uTime: { value: 0 } },
-    vertexShader: /* glsl */ `
-      attribute float aSeed;
-      uniform float uTime;
-      varying float vAlpha;
-      void main() {
-        float t = fract(uTime * 1.15 + aSeed);
-        float isUpper = position.y;
-        float rStart = mix(1.00, 0.56, isUpper);
-        float rEnd = mix(1.65, 0.92, isUpper);
-        float yStart = mix(1.22, 1.88, isUpper);
-        float yEnd = mix(0.50, 1.32, isUpper);
-        float r = mix(rStart, rEnd, t);
-        float y = mix(yStart, yEnd, t * t);
-        vec3 pos = vec3(position.x * r, y, position.z * r);
-        vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-        gl_PointSize = 28.0 / -mvPos.z;
-        vAlpha = sin(t * 3.14159) * 0.9;
-        gl_Position = projectionMatrix * mvPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying float vAlpha;
-      void main() {
-        float d = length(gl_PointCoord - vec2(0.5));
-        if (d > 0.5) discard;
-        float glow = smoothstep(0.5, 0.05, d);
-        gl_FragColor = vec4(0.75, 0.94, 1.0, glow * vAlpha);
-      }
-    `,
-  });
-
-  const fountainDrops = new THREE.Points(dropGeo, fountainDropsMat);
-  spawnRoot.add(fountainDrops);
-}
-
 // =====================================================================
 //   MERGED WORLD · 3 islands on one level
 //   explore pavilion (ours)  ·  Raoul's career academy  ·  spawn plaza
@@ -1601,85 +1496,6 @@ const EXPLORE_CENTER_X = 26;    // east gate (+X)
 const SPA_CENTER_X = -26;       // west gate (-X) · sky spa island
 const SPA_CENTER_Z = 0;
 const HUB_CENTER_Z = 26;        // south gate (+Z) · PLOTOS floating hub
-
-// The spawn plaza GLB baked its entrance staircase into the plaza meshes.
-// Strip every triangle beyond z = 9.2 (the plaza rim) so only the round
-// plaza remains — no stairs hanging into the void.
-function removeSpawnStairs(root, zCut = 9.2) {  root.updateMatrixWorld(true);
-  root.traverse((child) => {
-    if (!child.isMesh || !child.geometry) return;
-    const geo = child.geometry;
-    const pos = geo.getAttribute('position');
-    if (!pos) return;
-    const index = geo.getIndex();
-
-    if (index) {
-      const src = index.array;
-      const keep = [];
-      for (let i = 0; i < src.length; i += 3) {
-        const a = src[i], b = src[i + 1], c = src[i + 2];
-        // Drop any triangle that reaches past the rim, not just those whose
-        // centroid is past it — otherwise a single far vertex (a "torn" stair
-        // tread) leaves the bounding box stretched toward the void and the
-        // south gate looks misaligned.
-        if (pos.getZ(a) < zCut && pos.getZ(b) < zCut && pos.getZ(c) < zCut) {
-          keep.push(a, b, c);
-        }
-      }
-      if (keep.length === src.length) return;
-
-      // Compact the geometry: remap indices to only the surviving vertices and
-      // rebuild every attribute, so no orphaned stair vertex remains to skew
-      // geometry.boundingBox (which stoneBox()/normalizeBuilding() rely on).
-      const vertMap = new Map();
-      const newIndex = [];
-      for (const vi of keep) {
-        if (!vertMap.has(vi)) vertMap.set(vi, vertMap.size);
-        newIndex.push(vertMap.get(vi));
-      }
-      for (const key of Object.keys(geo.attributes)) {
-        const attr = geo.attributes[key];
-        const itemSize = attr.itemSize;
-        const old = attr.array;
-        const arr = new old.constructor(vertMap.size * itemSize);
-        for (const [oldIdx, newIdx] of vertMap) {
-          for (let k = 0; k < itemSize; k++) {
-            arr[newIdx * itemSize + k] = old[oldIdx * itemSize + k];
-          }
-        }
-        geo.setAttribute(key, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
-      }
-      const Type = newIndex.length > 65535 ? Uint32Array : Uint16Array;
-      geo.setIndex(new THREE.BufferAttribute(new Type(newIndex), 1));
-    } else {
-      // Non-indexed primitives: drop whole triangles from every attribute.
-      const triCount = pos.count / 3;
-      const keep = [];
-      for (let t = 0; t < triCount; t++) {
-        const a = t * 3, b = a + 1, c = a + 2;
-        if (pos.getZ(a) < zCut && pos.getZ(b) < zCut && pos.getZ(c) < zCut) {
-          keep.push(a, b, c);
-        }
-      }
-      if (keep.length === pos.count) return;
-      for (const key of Object.keys(geo.attributes)) {
-        const attr = geo.attributes[key];
-        const itemSize = attr.itemSize;
-        const old = attr.array;
-        const arr = new old.constructor(keep.length * itemSize);
-        for (let i = 0; i < keep.length; i++) {
-          const src = keep[i];
-          for (let k = 0; k < itemSize; k++) {
-            arr[i * itemSize + k] = old[src * itemSize + k];
-          }
-        }
-        geo.setAttribute(key, new THREE.BufferAttribute(arr, itemSize, attr.normalized));
-      }
-    }
-    geo.computeBoundingBox();
-    geo.computeBoundingSphere();
-  });
-}
 
 // The new spawn pavilion carries eight decorative lanterns around its rim.
 // They were nice on the old hub but now sit right beside the arrival point, so
@@ -1829,7 +1645,9 @@ function normalizeSpaIsland(root) {
 }
 
 function addBridgeLamps(bridgeRoot, sB) {
-  for (const pz of [-6.8, -2.3, 2.3, 6.8]) {
+  // OPT-016: two lamps per bridge instead of four; each PointLight is unrolled
+  // into every lit fragment shader, so fewer lights is a direct FPS win.
+  for (const pz of [-4.5, 4.5]) {
     const lLight = new THREE.PointLight(0xfde047, 0, 7, 1.6);
     lLight.position.set(0, 2.0, pz);
     bridgeRoot.add(lLight);
@@ -2013,8 +1831,10 @@ Promise.all([
 
   // Our toon/material + texture pipeline across all four islands. None of
   // Raoul's raw PBR look survives; clouds/water/crystals are visual-only.
-  prepareBuilding(exploreRoot);
-  prepareBuilding(academyRoot, { passThrough: /cloud/i });
+  // OPT-016: outer islands sit outside the ±14 shadow frustum, so casting
+  // shadows for them only burns fill-rate with no visible result.
+  prepareBuilding(exploreRoot, { castShadow: false });
+  prepareBuilding(academyRoot, { passThrough: /cloud/i, castShadow: false });
   prepareBuilding(
     spawnRoot,
     {
@@ -2152,9 +1972,9 @@ Promise.all([
 
   // Warm lamps around the spawn pavilion rim (world-space so sizing is stable).
   // They sit just inside the pavilion's own lantern ring and are flickered by
-  // the SpawnDream module below.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
+  // the SpawnDream module below. OPT-016: four instead of eight.
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
     const pLight = new THREE.PointLight(0xfde047, 0, 8, 1.6);
     pLight.position.set(
       SPAWN_CENTER_X + Math.cos(a) * 6.15,
@@ -3186,20 +3006,26 @@ function moveWithCollision(dx, dz) {
 
 const downRayOrigin = new THREE.Vector3();
 const downDir = new THREE.Vector3(0, -1, 0);
+const _groundCache = { x: Infinity, z: Infinity, y: 0 };
 
 function getGroundHeight(x, z, currentY) {
   if (pavilionMeshes.length === 0) return 0;
+  // OPT-016: reuse the last result while standing still so we do not raycast
+  // 1,100+ meshes every frame when the avatar is idle.
+  if (x === _groundCache.x && z === _groundCache.z) {
+    return _groundCache.y;
+  }
   // Start just above the tallest step we can climb so a raised stair tread is
   // found from above, while tall walls (whose top is well above this) are not.
   downRayOrigin.set(x, currentY + STEP_UP + 0.05, z);
   raycaster.far = 3.0;
   raycaster.set(downRayOrigin, downDir);
   const hits = raycaster.intersectObjects(pavilionMeshes, false);
-  if (hits.length > 0) {
-    return hits[0].point.y;
-  }
-  // No floor found: stay at deck level rather than sinking into the void.
-  return pavilionFloorY || 0;
+  const height = hits.length > 0 ? hits[0].point.y : (pavilionFloorY || 0);
+  _groundCache.x = x;
+  _groundCache.z = z;
+  _groundCache.y = height;
+  return height;
 }
 
 function updateCharacterMovement(dt) {
@@ -3399,7 +3225,7 @@ function notifyHost(type, payload = {}) {
   try {
     window.parent.postMessage(message, window.location.origin);
   } catch {
-    window.parent.postMessage(message, '*');
+    /* never fall back to a wildcard targetOrigin */
   }
 }
 
@@ -3651,6 +3477,7 @@ const screenHintText = document.querySelector('.screen-hint-text');
 const PORTAL_INTERACT_RADIUS = 2.5;
 const _portalBox = new THREE.Box3();
 const _portalPoint = new THREE.Vector3();
+const _portalBoxCache = new Map();
 let nearPortal = null;
 let hintMode = null;
 
@@ -3703,8 +3530,14 @@ function distanceToNearestPortal() {
   );
   Object.entries(portalBuildingRoots).forEach(([portalKey, root]) => {
     if (!root) return;
-    _portalBox.setFromObject(root);
-    const dist = _portalBox.distanceToPoint(_portalPoint);
+    // Building bounds are immutable, so compute each Box3 once instead of
+    // recursively traversing every static mesh each frame (OPT-016).
+    let box = _portalBoxCache.get(portalKey);
+    if (!box) {
+      box = new THREE.Box3().setFromObject(root);
+      _portalBoxCache.set(portalKey, box);
+    }
+    const dist = box.distanceToPoint(_portalPoint);
     if (dist < best) {
       best = dist;
       key = portalKey;
@@ -4320,6 +4153,16 @@ function stepDownSkyQuality() {
 function animate() {
   if (!renderLoopActive) return;
   requestAnimationFrame(animate);
+
+  // OPT-016: pause the heavy scene while the tab is hidden or the fantasy
+  // modal is covering the canvas. Without this the FPS watchdog falsely
+  // downgrades sky quality on tab switches and we render at 60fps behind the
+  // modal for no reason.
+  if (document.hidden || modalFrame.isOpen()) {
+    clock.getDelta();
+    return;
+  }
+
   const dt = Math.min(clock.getDelta(), 0.05);
   const elapsed = clock.elapsedTime;
 
@@ -4337,9 +4180,6 @@ function animate() {
   blueprintMaterial.uniforms.uTime.value = elapsed;
   skyMaterial.uniforms.uTime.value = elapsed;
   particleMat.uniforms.uTime.value = elapsed;
-
-  if (fountainWaterMat) fountainWaterMat.uniforms.uTime.value = elapsed;
-  if (fountainDropsMat) fountainDropsMat.uniforms.uTime.value = elapsed;
 
   const baseGlow = isNightMode ? 2.8 : 1.0;
   centerGlowLight.intensity = baseGlow + Math.sin(elapsed * 2.0) * 0.55;
@@ -4485,6 +4325,7 @@ window.addEventListener('pagehide', () => {
     teleportMenuFs.dispose();
     teleportMenuFs = null;
   }
+  disposePlotosLogos();
   scene.traverse((obj) => {
     if (obj.geometry) obj.geometry.dispose();
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];

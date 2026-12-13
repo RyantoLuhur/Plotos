@@ -7,6 +7,13 @@ import * as THREE from 'three';
 const LOGO_URL = './assets/plotos-mark.png';
 
 let logoPromise = null;
+const createdTextures = [];
+
+function track(texture) {
+  createdTextures.push(texture);
+  return texture;
+}
+
 function loadLogo() {
   if (!logoPromise) {
     logoPromise = new THREE.TextureLoader().loadAsync(LOGO_URL).catch((err) => {
@@ -49,7 +56,7 @@ function panelTexture(img) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.flipY = false;
-  return tex;
+  return track(tex);
 }
 
 function iconTexture(img) {
@@ -66,7 +73,26 @@ function iconTexture(img) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.flipY = false;
-  return tex;
+  return track(tex);
+}
+
+/**
+ * Dispose every CanvasTexture created by this module (OPT-021). The world is
+ * built once, but the assets still need an explicit teardown on full unload.
+ */
+export function disposePlotosLogos() {
+  for (const tex of createdTextures) {
+    try {
+      tex.dispose();
+    } catch {
+      /* already disposed */
+    }
+  }
+  createdTextures.length = 0;
+  if (logoPromise) {
+    logoPromise.then((tex) => tex?.dispose?.()).catch(() => {});
+    logoPromise = null;
+  }
 }
 
 export async function applyPlotosLogos({ workspaceRoot, hubRoot }) {

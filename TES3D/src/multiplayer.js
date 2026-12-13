@@ -28,7 +28,30 @@ const RING_OUTER = 0.21;
 
 function resolveSocketUrl() {
   const params = new URLSearchParams(window.location.search);
-  const base = params.get('api') || window.PLOTOS_API || window.location.origin;
+  const sameOrigin = window.location.origin;
+  const allowedOrigins = Array.isArray(window.PLOTOS_ALLOWED_API_ORIGINS)
+    ? window.PLOTOS_ALLOWED_API_ORIGINS.map((origin) => {
+        try {
+          return new URL(origin, sameOrigin).origin;
+        } catch {
+          return null;
+        }
+      }).filter(Boolean)
+    : [];
+  let base = window.PLOTOS_API || sameOrigin;
+  const requested = params.get('api');
+  if (requested) {
+    try {
+      const candidate = new URL(requested, sameOrigin);
+      if (candidate.protocol === 'https:' || candidate.protocol === 'http:') {
+        if (candidate.origin === sameOrigin || allowedOrigins.includes(candidate.origin)) {
+          base = candidate.origin;
+        }
+      }
+    } catch {
+      /* ignore malformed ?api= override */
+    }
+  }
   const url = new URL('/api/realtime/world', base);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   return url.toString();

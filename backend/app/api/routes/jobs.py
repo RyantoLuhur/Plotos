@@ -20,10 +20,19 @@ def _ranked(run_id: str) -> JobListResponse:
     jobs, result = assessment.ranked_jobs(run_id)
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Run not found")
+    # OPT-022: the list view only needs a short preview; the full description is
+    # served by GET /jobs/{id} (used by the detail drawer).
+    lean_jobs = []
+    for job in jobs:
+        row = dict(job)
+        description = str(row.get("description") or "")
+        if len(description) > 300:
+            row["description"] = description[:300].rstrip() + "…"
+        lean_jobs.append(RankedJob(**row))
     return JobListResponse(
         run_id=run_id,
         result=result,
-        jobs=[RankedJob(**job) for job in jobs],
+        jobs=lean_jobs,
     )
 
 

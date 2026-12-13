@@ -68,11 +68,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
   const sendToWorld = (message: Record<string, unknown>) => {
     const target = iframeRef.current?.contentWindow;
     if (!target) return;
-    try {
-      target.postMessage(message, window.location.origin);
-    } catch {
-      target.postMessage(message, "*");
-    }
+    target.postMessage(message, window.location.origin);
   };
 
   // Receive portal + readiness events from the embedded 3D world.

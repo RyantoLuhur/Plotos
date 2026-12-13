@@ -84,6 +84,7 @@ async def stream_run_events(
             stored_events = db.scalars(
                 select(RunEvent)
                 .where(RunEvent.run_id == run_id)
+                .where(RunEvent.seq > parsed_id if parsed_id is not None else RunEvent.seq > 0)
                 .order_by(RunEvent.seq)
             ).all()
             replay = [
@@ -98,7 +99,6 @@ async def stream_run_events(
                     "at": event.created_at.isoformat(),
                 }
                 for event in stored_events
-                if parsed_id is None or event.seq > parsed_id
             ]
             terminal = run.status in {"completed", "failed"}
 

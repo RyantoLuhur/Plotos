@@ -88,17 +88,19 @@ export function createTeleportMenu({
     }
   });
 
-  // Clicking anywhere else closes the dropdown.
-  document.addEventListener('pointerdown', (e) => {
+  // Clicking anywhere else closes the dropdown. Keep a named reference so
+  // dispose() can remove this exact handler (OPT-021).
+  const onDocumentPointerDown = (e) => {
     if (open && !e.target.closest(containerSelector)) close();
-  });
+  };
+  document.addEventListener('pointerdown', onDocumentPointerDown);
 
   render();
 
   return {
     isOpen: () => open,
     dispose: () => {
-      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('pointerdown', onDocumentPointerDown);
       btn.replaceWith(btn.cloneNode(true));
       list.remove();
     },

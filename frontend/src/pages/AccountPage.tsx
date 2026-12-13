@@ -5,6 +5,7 @@ import { JobDetailDrawer } from "../components/JobDetailDrawer";
 import { PlotosMark } from "../components/PlotosMark";
 import { RoadmapPage } from "./RoadmapPage";
 import type { JobPostingItem } from "../types/assessment";
+import { safeHttpUrl } from "../utils/url";
 
 type ApplicationStatus = "interested" | "applied" | "interview";
 
@@ -160,6 +161,18 @@ export function AccountPage() {
     };
   }, [account, refresh]);
 
+  // OPT-026: Escape closes whichever dialog is open (never while busy).
+  useEffect(() => {
+    if (!editProfileOpen && !deleteRoadmapTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || busy) return;
+      if (deleteRoadmapTarget) setDeleteRoadmapTarget(null);
+      else if (editProfileOpen) setEditProfileOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [editProfileOpen, deleteRoadmapTarget, busy]);
+
   async function authenticate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
@@ -179,8 +192,15 @@ export function AccountPage() {
       setAccount(result.id);
       setPassword("");
       const nextParam = new URLSearchParams(window.location.search).get("next");
-      if (nextParam && nextParam.startsWith("/")) {
-        window.location.replace(nextParam);
+      if (nextParam) {
+        try {
+          const nextUrl = new URL(nextParam, window.location.origin);
+          if (nextUrl.origin === window.location.origin) {
+            window.location.replace(nextUrl.pathname + nextUrl.search + nextUrl.hash);
+          }
+        } catch {
+          /* ignore malformed redirect targets */
+        }
       }
     } catch (err) {
       setError((err as Error).message);
@@ -776,7 +796,7 @@ export function AccountPage() {
                                   <div className="shrink-0 flex items-center gap-2">
                                     {proof.url ? (
                                       <a
-                                        href={proof.url}
+                                        href={safeHttpUrl(proof.url)}
                                         target="_blank"
                                         rel="noreferrer"
                                         className="text-[11px] font-medium hover:underline underline-offset-2"
@@ -981,7 +1001,7 @@ export function AccountPage() {
                                   Detail
                                 </button>
                                 <a
-                                  href={job.url}
+                                  href={safeHttpUrl(job.url)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-xs font-semibold px-2.5 py-1.5 rounded-[8px] border"

@@ -913,9 +913,11 @@ input[type="range"] {
   display: block;
   width: 100%;
   height: 100%;
-  filter:
-    drop-shadow(0 0 16px rgba(198, 182, 255, 0.28))
-    drop-shadow(0 0 38px rgba(255, 222, 168, 0.14));
+  /* OPT-021: a static border glow instead of two chained drop-shadow filters,
+     which forced the compositor to re-blur the full canvas every frame. */
+  box-shadow:
+    0 0 16px rgba(198, 182, 255, 0.28),
+    0 0 38px rgba(255, 222, 168, 0.14);
 }
 
 /* The actual web page shown inside the ornate frame's aperture. Its position

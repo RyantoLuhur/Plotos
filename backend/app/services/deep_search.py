@@ -17,6 +17,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app.core.config import Settings, get_settings
+from app.core.http import get_httpx_client
+from app.core.redact import redact_text
 from app.db.base import SessionLocal
 from app.db.models import SerpApiCache, SerpApiCreditLedger, utcnow
 from app.services import cost, telemetry
@@ -542,8 +544,8 @@ def _call_serpapi_raw(
     for attempt in range(2):
         t0 = time.monotonic()
         try:
-            with httpx.Client(timeout=timeout) as client:
-                response = client.get(SERPAPI_ENDPOINT, params=full_params)
+            client = get_httpx_client(timeout)
+            response = client.get(SERPAPI_ENDPOINT, params=full_params)
             latency_ms = int((time.monotonic() - t0) * 1000)
 
             if response.status_code >= 500:
@@ -878,7 +880,7 @@ def run_deep_search(
     cache_key = build_cache_key("deep_bundle", clean_query, clean_loc, search_mode=mode)
     with telemetry.span("search", "deep_cache_read"):
         cached = read_serpapi_cache(cache_key)
-    if cached is not None:
+    if cached is not None and not cached.get("isEmpty"):
         cached_postings = _upgrade_cached_postings(list(cached.get("postings") or []))
         cached_older = _upgrade_cached_postings(list(cached.get("olderPostings") or []))
         cached_telemetry = dict(cached.get("telemetry") or {})
@@ -1038,8 +1040,8 @@ def run_deep_search(
                     0.0,
                     error=type(exc).__name__,
                 )
-                logger.warning("SerpApi engine %s failed in Deep Search: %s", engine_name, exc)
-                warnings.append(f"{engine_name} unavailable ({exc}); continuing with partial results.")
+                logger.warning("SerpApi engine %s failed in Deep Search: %s", engine_name, redact_text(exc))
+                warnings.append(f"{engine_name} unavailable ({redact_text(exc)}); continuing with partial results.")
         # Do not block on an engine that is still waiting on the network.
         pool.shutdown(wait=False, cancel_futures=True)
 

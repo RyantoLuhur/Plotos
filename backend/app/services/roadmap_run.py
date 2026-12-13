@@ -111,6 +111,12 @@ async def _run_roadmap_job(
             db.commit()
 
     loop = asyncio.get_running_loop()
+    pending_emits: set[asyncio.Task[None]] = set()
+
+    def _schedule_emit(stage: str, status: str, message: str, payload: dict[str, Any]) -> None:
+        task = asyncio.create_task(emit(stage, status, message, payload))
+        pending_emits.add(task)
+        task.add_done_callback(pending_emits.discard)
 
     def progress(phase: str, current: int = 0, total: int = 0) -> None:
         if phase == "steps" and total:
@@ -119,7 +125,7 @@ async def _run_roadmap_job(
             message = _PHASE_MESSAGES.get(phase, phase)
         payload = {"current": current, "total": total} if total else {}
         loop.call_soon_threadsafe(
-            lambda: asyncio.create_task(emit(phase, "running", message, payload))
+            lambda: _schedule_emit(phase, "running", message, payload)
         )
 
     with timed("roadmap.job.total", status="error") as job_timer:
@@ -176,8 +182,11 @@ async def _run_roadmap_job(
             job_timer.meta["error"] = type(exc).__name__
             logger.warning("roadmap job failed run_id=%s: %s", run_id, message)
         finally:
+            if pending_emits:
+                await asyncio.gather(*list(pending_emits), return_exceptions=True)
             if channel is not None:
                 channel.close()
+            registry.drop(run_id)
 
 
 def start_roadmap_run(

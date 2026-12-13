@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 
 from fastapi import Depends, FastAPI
@@ -66,7 +67,20 @@ async def lifespan(_: FastAPI):
 
     cost.load_persisted()
 
+    # OPT-023: bound expired cache tables on startup and then periodically.
+    purge_task = None
+    try:
+        from app.db.maintenance import purge_expired, purge_periodically
+
+        purge_expired()
+        purge_task = asyncio.create_task(purge_periodically())
+    except Exception as e:
+        logging.error(f"Retention purge init error: {e}")
+
     yield
+
+    if purge_task is not None:
+        purge_task.cancel()
 
 
 def create_app() -> FastAPI:

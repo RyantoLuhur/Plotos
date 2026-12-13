@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, IS_DUMMY_MODE, type ApiError } from "../api/client";
 import { PlotosMark } from "../components/PlotosMark";
+import { safeHttpUrl } from "../utils/url";
 
 interface ShareWallPageProps {
   onBackHome: () => void;
@@ -113,7 +114,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
   // page the visitor was exploring.
   const handleBack = () => {
     if (window.parent !== window) {
-      window.parent.postMessage({ type: "plotos:close-modal" }, "*");
+      window.parent.postMessage({ type: "plotos:close-modal" }, window.location.origin);
       return;
     }
     onBackHome();
@@ -361,7 +362,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                     <div className="mt-auto flex flex-wrap gap-3 pt-4 text-[12px] font-semibold">
                       {post.linkedinUrl ? (
                         <a
-                          href={post.linkedinUrl}
+                          href={safeHttpUrl(post.linkedinUrl)}
                           target="_blank"
                           rel="noreferrer noopener"
                           className="text-[var(--color-ember)] underline-offset-2 hover:underline"
@@ -371,7 +372,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
                       ) : null}
                       {post.portfolioUrl ? (
                         <a
-                          href={post.portfolioUrl}
+                          href={safeHttpUrl(post.portfolioUrl)}
                           target="_blank"
                           rel="noreferrer noopener"
                           className="text-[var(--color-ember)] underline-offset-2 hover:underline"

@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse, urlunparse
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.http import get_httpx_client
 from app.services import cost, telemetry
 from app.services.search import is_search_result_page
 from app.services.skills import canonical_skill
@@ -225,19 +226,19 @@ def _live_links(settings: Settings, query: str, limit: int) -> list[dict[str, An
 def _tavily_search(
     settings: Settings, api_key: str, query: str, limit: int
 ) -> list[dict[str, Any]]:
-    with httpx.Client(timeout=settings.link_search_timeout) as client:
-        response = client.post(
-            "https://api.tavily.com/search",
-            json={
-                "api_key": api_key,
-                "query": query,
-                "max_results": max(1, min(settings.link_search_max_results, 10)),
-                "search_depth": "advanced",
-                "include_answer": False,
-            },
-        )
-        response.raise_for_status()
-        items = response.json().get("results", [])
+    client = get_httpx_client(settings.link_search_timeout)
+    response = client.post(
+        "https://api.tavily.com/search",
+        json={
+            "api_key": api_key,
+            "query": query,
+            "max_results": max(1, min(settings.link_search_max_results, 10)),
+            "search_depth": "basic",
+            "include_answer": False,
+        },
+    )
+    response.raise_for_status()
+    items = response.json().get("results", [])
     output: list[dict[str, Any]] = []
     for item in items:
         if not isinstance(item, dict):

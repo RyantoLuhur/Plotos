@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { RoadmapStepItem } from "../types/assessment";
+import { safeHttpUrl } from "../utils/url";
 
 const DONE_STATUSES = new Set(["completed_evidence_linked", "completed_self_reported"]);
 
@@ -449,7 +450,7 @@ export function DuolingoSkillTree({
                     {activeStep.links.slice(0, 2).map((link, lIdx) => (
                       <a
                         key={link.id || `${link.url}-${lIdx}`}
-                        href={link.url}
+                        href={safeHttpUrl(link.url)}
                         target="_blank"
                         rel="noreferrer"
                         className="flex items-center justify-between gap-2 rounded-[10px] border px-3 py-2 text-xs transition-colors hover:underline underline-offset-2"

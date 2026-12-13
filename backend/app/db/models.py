@@ -136,7 +136,7 @@ class Course(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(240), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -160,6 +160,7 @@ class AnalysisRun(TimestampMixin, Base):
 
     __tablename__ = "analysis_runs"
     __table_args__ = (
+        Index("ix_analysis_runs_user_status", "user_id", "status"),
         Index(
             "uq_active_run_user_kind",
             "user_id",
@@ -320,6 +321,7 @@ class SkillGap(TimestampMixin, Base):
     __tablename__ = "skill_gaps"
     __table_args__ = (
         UniqueConstraint("user_id", "job_id", "skill_name", name="uq_skill_gap"),
+        Index("ix_skill_gaps_user_job", "user_id", "job_id"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -439,6 +441,8 @@ class RoadmapTask(TimestampMixin, Base):
 
 class LearningLink(TimestampMixin, Base):
     __tablename__ = "learning_links"
+    __table_args__ = (Index("ix_learning_links_task_id", "task_id"),)
+
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     task_id: Mapped[str] = mapped_column(
         ForeignKey("roadmap_tasks.id", ondelete="CASCADE"), nullable=False
@@ -513,10 +517,10 @@ class ExploreRun(TimestampMixin, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     facts: Mapped[list[ExploreFact]] = relationship(
-        back_populates="run", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="run", cascade="all, delete-orphan", lazy="select"
     )
     summaries: Mapped[list[ExploreSummary]] = relationship(
-        back_populates="run", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="run", cascade="all, delete-orphan", lazy="select"
     )
 
 

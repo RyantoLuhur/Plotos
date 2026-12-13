@@ -13,22 +13,25 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.redact import redact_text
 from app.services import cost, telemetry
 from app.services.skills import canonical_skill, skills_in_text
 from app.timing import timed
@@ -70,6 +73,107 @@ _CLOSED_MARKERS = (
 )
 
 _ROBOTS_CACHE: dict[str, RobotFileParser] = {}
+_MAX_FETCH_BYTES = 2 * 1024 * 1024  # OPT-001: cap streamed posting bodies at 2 MB
+_MAX_REDIRECTS = 5
+
+
+class BlockedUrlError(Exception):
+    """Raised when a URL resolves to a private/loopback/link-local address."""
+
+
+def _ip_is_disallowed(raw_ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(raw_ip.split("%")[0])
+    except ValueError:
+        return True
+    return (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_multicast
+        or addr.is_unspecified
+    )
+
+
+async def _host_is_public(host: str) -> bool:
+    """True when ``host`` is a literal or resolves only to public addresses.
+
+    A DNS failure allows the request to proceed: no connection can be made, so
+    there is no SSRF surface. A host that resolves to any blocked address is
+    rejected outright.
+    """
+    host = (host or "").strip().strip("[]").lower()
+    if not host:
+        return False
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        return not _ip_is_disallowed(str(literal))
+    try:
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError, OSError):
+        return True
+    addresses = {info[4][0] for info in infos if info[4]}
+    if not addresses:
+        return True
+    return not any(_ip_is_disallowed(ip) for ip in addresses)
+
+
+async def _assert_public_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise BlockedUrlError("URL must be http(s) with a host")
+    if not await _host_is_public(parsed.hostname):
+        raise BlockedUrlError("URL resolves to a blocked (private/loopback/link-local) address")
+
+
+async def _fetch_limited(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    headers: dict[str, str],
+    timeout: float | httpx.Timeout,
+) -> tuple[httpx.Response, bytes]:
+    """Fetch ``url`` with per-hop SSRF checks and a 2 MB streamed body cap."""
+    current = url
+    for _ in range(_MAX_REDIRECTS + 1):
+        await _assert_public_url(current)
+        request = client.build_request("GET", current, headers=headers, timeout=timeout)
+        response = await client.send(request, follow_redirects=False, stream=True)
+        location = response.headers.get("location")
+        if response.status_code in {301, 302, 303, 307, 308} and location:
+            await response.aclose()
+            current = urljoin(current, location)
+            continue
+        try:
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                remaining = _MAX_FETCH_BYTES - total
+                if remaining <= 0:
+                    break
+                if len(chunk) > remaining:
+                    chunks.append(chunk[:remaining])
+                    total += remaining
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            return response, b"".join(chunks)
+        finally:
+            await response.aclose()
+    raise BlockedUrlError("too many redirects")
+
+
+def _decode_body(body: bytes, response: httpx.Response) -> str:
+    encoding = response.encoding or "utf-8"
+    try:
+        return body.decode(encoding, errors="replace")
+    except (LookupError, UnicodeError):
+        return body.decode("utf-8", errors="replace")
 _TAG_RE = re.compile(r"<[^>]+>")
 _SCRIPT_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
 _JSONLD_RE = re.compile(
@@ -734,6 +838,8 @@ async def robots_allows(client: httpx.AsyncClient, url: str, user_agent: str) ->
         return True, ""
     parsed = urlparse(url)
     base = f"{parsed.scheme}://{parsed.netloc}"
+    if not await _host_is_public(parsed.hostname or ""):
+        return False, "Source resolves to a blocked network address."
     parser = _ROBOTS_CACHE.get(base)
     if parser is None:
         parser = RobotFileParser()
@@ -791,15 +897,19 @@ async def _open_posting(
         return base
 
     try:
-        response = await client.get(
+        response, body = await _fetch_limited(
+            client,
             url,
             headers={
                 "User-Agent": settings.search_user_agent,
                 "Accept": "text/html,application/xhtml+xml",
             },
             timeout=settings.search_fetch_timeout_seconds,
-            follow_redirects=True,
         )
+    except BlockedUrlError:
+        base["validationStatus"] = "Inaccessible / Blocked network address"
+        base["description"] = "The original URL resolves to a private or internal address."
+        return base
     except httpx.HTTPError as exc:
         base["validationStatus"] = "Inaccessible / Fetch failed"
         base["description"] = f"Could not open the original posting ({type(exc).__name__})."
@@ -824,7 +934,7 @@ async def _open_posting(
 
     posting = posting_from_html(
         str(response.url),
-        response.text,
+        _decode_body(body, response),
         today,
         title_hint=title_hint,
     )
@@ -1612,7 +1722,7 @@ async def _discover_postings_inner(
                 partial_reason=partial_reason,
                 canonical=canonical_payload,
                 search_key=search_key,
-                warnings=list(deep.warnings)
+                warnings=[redact_text(w) for w in (list(deep.warnings) or [])]
                 or [
                     f"Deep Search run on {deep.searched_at or today.isoformat()} for {location}; "
                     f"{len(valid)} of {len(postings)} unique posting(s) verified active."
@@ -1620,7 +1730,7 @@ async def _discover_postings_inner(
             )
         except Exception as exc:  # noqa: BLE001
             serpapi_error = exc
-            logger.info("SerpApi Deep Search fallback triggered (%s)", exc)
+            logger.info("SerpApi Deep Search fallback triggered (%s)", redact_text(exc))
 
     key = _query_key(settings, search_role, search_location)
     if not use_deep:
@@ -1655,7 +1765,7 @@ async def _discover_postings_inner(
                     raise
                 logger.info(
                     "SerpApi Google Jobs unavailable or empty (%s); falling back to %s live search",
-                    exc,
+                    redact_text(exc),
                     settings.search_provider,
                 )
 
@@ -1738,12 +1848,12 @@ async def _discover_postings_inner(
                     canonical=canonical_payload,
                     search_key=search_key,
                     warnings=[
-                        f"Live search failed ({exc}). Showing cached results retrieved {retrieved_date} (within 7-day window)."
+                        f"Live search failed ({redact_text(exc)}). Showing cached results retrieved {retrieved_date} (within 7-day window)."
                     ],
                 )
         return _fallback(
             role_family,
-            f"Live search failed ({exc}).",
+            f"Live search failed ({redact_text(exc)}).",
             today.isoformat(),
             location,
             query_label=label,

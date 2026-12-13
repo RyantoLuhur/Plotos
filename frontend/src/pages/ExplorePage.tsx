@@ -3,6 +3,7 @@ import { api, streamSse } from "../api/client";
 import { ExploreD6Section } from "../components/ExploreD6Section";
 import { ExploreHeader } from "../components/ExploreHeader";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
+import { safeHttpUrl } from "../utils/url";
 import type {
   ExploreInputPayload,
   ExploreProfileResponse,
@@ -1123,7 +1124,7 @@ function SourceCard({ fact, number, active, onSelect }: { fact: Fact; number: nu
             {cleanDisplayText(fact.claim)}
           </span>
           <a
-            href={fact.sourceUrl}
+            href={safeHttpUrl(fact.sourceUrl)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}

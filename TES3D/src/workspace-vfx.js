@@ -648,6 +648,8 @@ export function createWorkspaceVFX({
     ringGeoCache.clear();
     dotTex.dispose();
     indicatorTex.dispose();
+    sweepTex.dispose();
+    orbitTex.dispose();
   }
 
   return {
