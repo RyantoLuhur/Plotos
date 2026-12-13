@@ -20,8 +20,8 @@ export const MIRA_DIALOG = {
       { label: 'What is this place?', next: 'about' },
       { label: 'Explain the Project Stations', next: 'stations' },
       { label: 'Where do I submit proof?', next: 'proof' },
-      { label: 'Mau submit capstone kamu sekarang?', next: 'capstone_offer' },
-      { label: 'Antar aku ke Explore', action: { type: 'teleport', target: 'explore' } },
+      { label: 'Do you want to submit your capstone now?', next: 'capstone_offer' },
+      { label: 'Take me to Explore', action: { type: 'teleport', target: 'explore' } },
       { label: 'Not now', action: { type: 'close' } },
     ],
   },
@@ -45,24 +45,24 @@ export const MIRA_DIALOG = {
   proof: {
     text: 'Use the Submission Podium by the entrance. Paste a public link (repo, notebook, write-up) and the reviewer checks that the evidence actually shows the skill instead of just claiming it.',
     choices: [
-      { label: 'Mau submit capstone sekarang?', next: 'capstone_offer' },
+      { label: 'Submit your capstone now?', next: 'capstone_offer' },
       { label: 'Back', next: 'root' },
     ],
   },
 
   capstone_offer: {
-    text: 'Mau submit capstone kamu sekarang? I can open the capstone review screen for your latest saved roadmap.',
+    text: 'Do you want to submit your capstone now? I can open the capstone review screen for your latest saved roadmap.',
     choices: [
       {
-        label: 'Ya, buka sekarang',
+        label: 'Yes, open it now',
         action: { type: 'open', page: '/account?capstone=1' },
       },
-      { label: 'Nanti saja', next: 'root' },
+      { label: 'Not now', next: 'root' },
     ],
   },
 
   fallback: {
-    text: 'Belum ada yang bisa kubuka di sini. Kalau capstone belum muncul, simpan roadmap dulu dari halaman Roadmap, lalu kembali dan tanya aku lagi.',
+    text: 'There is nothing I can open here yet. If your capstone is not showing, save a roadmap from the Roadmap page first, then come back and ask me again.',
     choices: [{ label: 'Back', next: 'root' }],
   },
 };

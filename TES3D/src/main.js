@@ -2465,7 +2465,7 @@ Promise.all([
   };
   syncNameButton();
   nameButton?.addEventListener('click', () => {
-    const next = window.prompt('Nama karakter kamu', multiplayer?.playerName() || 'Builder');
+    const next = window.prompt('Your character name', multiplayer?.playerName() || 'Builder');
     if (next && multiplayer?.setName(next)) syncNameButton();
   });
 
