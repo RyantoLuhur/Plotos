@@ -1238,7 +1238,6 @@ export function App() {
           onExploreStart={trackExplore}
           onExploreReset={() => setExploreResume(null)}
           onBusyChange={setExploreBusy}
-          onExploreCampus={navigateToWorld}
           onFindPostings={() => {
             navigateToUpload();
           }}
@@ -1268,7 +1267,6 @@ export function App() {
           roadmapRunId={roadmapRunId}
           onRoadmapRun={trackRoadmap}
           onBusyChange={setRoadmapBusy}
-          onExploreCampus={navigateToWorld}
           jobTitleHint={activeJob?.title}
           companyHint={activeJob?.company}
           jobs={roadmapJobs}
@@ -1338,7 +1336,6 @@ export function App() {
           reassessSummary={reassessSummary}
           onConfirmSkill={confirmSkill}
           onBackHome={navigateHome}
-          onExploreCampus={navigateToWorld}
           coaching={coaching}
           sampleNotice={liveMode
             ? backendSearchNotice || null

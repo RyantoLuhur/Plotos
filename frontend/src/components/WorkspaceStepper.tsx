@@ -18,6 +18,7 @@ export function WorkspaceStepper({
   onNavigateStep,
   onBackHome,
 }: WorkspaceStepperProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   const steps = STEPS;
   const activeStep = steps.find((s) => s.num === currentStep) ?? steps[0];
 
@@ -110,19 +111,21 @@ export function WorkspaceStepper({
           >
             {localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}
           </a>
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="text-xs font-medium px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              backgroundColor: "var(--color-paper)",
-              borderColor: "var(--color-mist)",
-              color: "var(--color-ink)",
-              outlineColor: "var(--color-ember)",
-            }}
-          >
-            Back to Overview
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="text-xs font-medium px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+                outlineColor: "var(--color-ember)",
+              }}
+            >
+              Back to Overview
+            </button>
+          )}
         </div>
       </div>
     </header>

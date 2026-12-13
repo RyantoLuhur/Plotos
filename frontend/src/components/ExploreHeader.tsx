@@ -5,6 +5,7 @@ interface ExploreHeaderProps {
 }
 
 export function ExploreHeader({ onBackHome }: ExploreHeaderProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   return (
     <header
       className="sticky top-0 z-30 border-b"
@@ -23,17 +24,19 @@ export function ExploreHeader({ onBackHome }: ExploreHeaderProps) {
           <PlotosMark />
           <span className="workspace-wordmark">plotos</span>
         </button>
-        <button
-          type="button"
-          onClick={onBackHome}
-          className="text-sm font-medium px-3 py-2 rounded"
-          style={{
-            backgroundColor: "var(--color-mist)",
-            color: "var(--color-ink)",
-          }}
-        >
-          Back
-        </button>
+        {!embedded && (
+          <button
+            type="button"
+            onClick={onBackHome}
+            className="text-sm font-medium px-3 py-2 rounded"
+            style={{
+              backgroundColor: "var(--color-mist)",
+              color: "var(--color-ink)",
+            }}
+          >
+            Back
+          </button>
+        )}
       </div>
     </header>
   );

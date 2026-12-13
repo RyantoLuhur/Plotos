@@ -47,7 +47,6 @@ interface RankedJobsPageProps {
   reassessSummary?: ReassessSummary | null;
   onConfirmSkill?: (skillName: string) => void;
   onBackHome: () => void;
-  onExploreCampus?: () => void;
   coaching?: Coaching | null;
   sampleNotice?: string | null;
   jobsOverride?: JobPostingItem[] | null;
@@ -261,7 +260,6 @@ export function RankedJobsPage({
   reassessSummary = null,
   onConfirmSkill,
   onBackHome,
-  onExploreCampus,
   coaching = null,
   sampleNotice = null,
   jobsOverride,
@@ -835,16 +833,6 @@ export function RankedJobsPage({
                       <strong>You can leave this page.</strong> The search keeps running in the
                       background and we will message you in the campus when the results are ready.
                     </p>
-                    {onExploreCampus && (
-                      <button
-                        type="button"
-                        onClick={onExploreCampus}
-                        className="shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
-                        style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
-                      >
-                        Back to campus
-                      </button>
-                    )}
                   </div>
                 </>
               )}

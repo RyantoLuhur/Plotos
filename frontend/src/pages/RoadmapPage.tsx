@@ -25,7 +25,6 @@ interface RoadmapPageProps {
   roadmapRunId?: string;
   onRoadmapRun?: (info: { runId: string; jobId: string; skill: string; jobTitle?: string }) => void;
   onBusyChange?: (busy: boolean) => void;
-  onExploreCampus?: () => void;
   jobTitleHint?: string;
   companyHint?: string;
   jobs?: JobPostingItem[];
@@ -336,7 +335,6 @@ export function RoadmapPage({
   roadmapRunId,
   onRoadmapRun,
   onBusyChange,
-  onExploreCampus,
   jobTitleHint,
   companyHint,
   jobs,
@@ -1172,25 +1170,15 @@ export function RoadmapPage({
                 subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
                 variant="two-col"
               />
-              {onExploreCampus && (
-                <div
-                  className="flex flex-col gap-2 rounded-[12px] border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                  style={{ backgroundColor: "var(--color-ember-50)", borderColor: "var(--color-ember-100)", color: "var(--color-ink)" }}
-                >
-                  <p className="leading-relaxed">
-                    <strong>You can leave this page.</strong> We will message you in the campus
-                    when the roadmap is ready.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={onExploreCampus}
-                    className="shrink-0 rounded-[10px] px-3 py-1.5 text-xs font-semibold"
-                    style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
-                  >
-                    Back to campus
-                  </button>
-                </div>
-              )}
+              <div
+                className="flex flex-col gap-2 rounded-[12px] border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                style={{ backgroundColor: "var(--color-ember-50)", borderColor: "var(--color-ember-100)", color: "var(--color-ink)" }}
+              >
+                <p className="leading-relaxed">
+                  <strong>You can leave this page.</strong> We will message you in the campus
+                  when the roadmap is ready.
+                </p>
+              </div>
             </div>
           ) : roadmap && (
             <>

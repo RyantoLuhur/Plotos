@@ -33,7 +33,6 @@ interface ExplorePageProps {
   }) => void;
   onExploreReset?: () => void;
   onBusyChange?: (busy: boolean) => void;
-  onExploreCampus?: () => void;
 }
 
 type PageState = "input" | "clarify" | "progress" | "result" | "error";
@@ -142,7 +141,6 @@ export function ExplorePage({
   onExploreStart,
   onExploreReset,
   onBusyChange,
-  onExploreCampus,
 }: ExplorePageProps) {
   const [pageState, setPageState] = useState<PageState>("input");
   const [query, setQuery] = useState("");
@@ -618,16 +616,6 @@ export function ExplorePage({
                 You can leave this page. The research keeps running and we will message you in
                 the campus when it is ready.
               </p>
-              {onExploreCampus && (
-                <button
-                  type="button"
-                  onClick={onExploreCampus}
-                  className="w-fit rounded-lg px-4 py-2 text-sm font-semibold"
-                  style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
-                >
-                  Back to campus
-                </button>
-              )}
             </div>
 
             <div className="space-y-2">

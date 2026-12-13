@@ -206,6 +206,7 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
     "w-full rounded-[10px] border border-[var(--color-border)] bg-[var(--color-surface)] px-3.5 py-2.5 text-sm text-[var(--color-ink)] placeholder:text-[var(--color-pewter)] transition-colors focus:border-[var(--color-ember)] focus:outline-none focus:ring-[3px] focus:ring-[rgba(55,48,163,0.12)]";
   const labelClass =
     "mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-pewter)]";
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
 
   return (
     <div className="workspace-screen min-h-screen bg-[var(--color-canvas)]">
@@ -220,13 +221,15 @@ export function ShareWallPage({ onBackHome }: ShareWallPageProps) {
             <PlotosMark className="h-6 w-auto" />
             <span className="workspace-wordmark">plotos</span>
           </button>
-          <button
-            type="button"
-            onClick={handleBack}
-            className="rounded-[10px] border border-[var(--color-border)] bg-white px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-ember-200)] hover:bg-[var(--color-ember-50)]"
-          >
-            Back
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="rounded-[10px] border border-[var(--color-border)] bg-white px-3 py-2 text-sm font-medium text-[var(--color-ink)] transition-colors hover:border-[var(--color-ember-200)] hover:bg-[var(--color-ember-50)]"
+            >
+              Back
+            </button>
+          )}
         </div>
       </header>
 
