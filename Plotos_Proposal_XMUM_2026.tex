@@ -11,7 +11,6 @@
 \usepackage[utf8]{inputenc}
 \usepackage{mathptmx}          % Times New Roman (text + math)
 \usepackage[nopatch=footnote]{microtype}
-\usepackage{fancyvrb}
 \usepackage{graphicx}
 \usepackage{float}
 
@@ -28,34 +27,17 @@
 \usepackage{caption}
 \usepackage{subcaption}
 \captionsetup{font=small, labelfont=bf}
-\usepackage[table,xcdraw]{xcolor}
+\usepackage{xcolor}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta, positioning, shapes.geometric, fit}
+\usetikzlibrary{arrows.meta, positioning}
 
-% ── Tables ────────────────────────────────────────────────────
+% ── Tables, Lists, Maths ──────────────────────────────────────
 \usepackage{booktabs}
 \usepackage{array}
-\usepackage{multirow}
-\usepackage{longtable}
 \usepackage{tabularx}
-
-% ── Math & Code ───────────────────────────────────────────────
+\usepackage{enumitem}
+\usepackage{setspace}
 \usepackage{amsmath, amssymb}
-\usepackage{listings}
-\lstset{
-  basicstyle=\small\ttfamily,
-  breaklines=true,
-  frame=single,
-  numbers=left,
-  numberstyle=\tiny\color{gray},
-  keywordstyle=\color{blue!70!black}\bfseries,
-  commentstyle=\color{green!50!black}\itshape,
-  stringstyle=\color{red!70!black},
-  language=Python
-}
-
-% ── Hyperlinks ────────────────────────────────────────────────
-\usepackage[hidelinks, breaklinks]{hyperref}
 
 % ── Header / Footer ───────────────────────────────────────────
 \usepackage{fancyhdr}
@@ -66,22 +48,8 @@
 \fancyhead[C]{\normalsize XIAMEN UNIVERSITY MALAYSIA}
 \setlength{\headheight}{14.5pt}
 
-% ── Misc ──────────────────────────────────────────────────────
-\usepackage{enumitem}
-\usepackage{setspace}
-
-% ── Figure Placeholder Macro ──────────────────────────────────
-\newcommand{\figureplaceholder}[3][5.2cm]{%
-  \begin{center}
-    \fcolorbox{gray!70}{gray!8}{%
-      \begin{minipage}[c][#1][c]{0.94\linewidth}
-        \centering
-        \textbf{[FIGURE PLACEHOLDER: #2]}\\[0.5em]
-        {\small\color{black!70}#3}
-      \end{minipage}%
-    }
-  \end{center}
-}
+% ── Hyperlinks (load last) ────────────────────────────────────
+\usepackage[hidelinks, breaklinks]{hyperref}
 
 % ================================================================
 %  Document Start
@@ -92,42 +60,37 @@
 \begin{titlepage}
   \thispagestyle{empty}
   \centering
-  \vspace*{0.8cm}
+  \vspace*{0.6cm}
 
   {\large\bfseries XIAMEN UNIVERSITY MALAYSIA}\\[0.25cm]
   {\normalsize Innovation \& Entrepreneurship Centre (IEC)}\\[0.15cm]
   {\normalsize XMUM AI Agent Innovation Competition 2026}
 
-  \vspace{1.6cm}
+  \vspace{1.4cm}
   \rule{\linewidth}{1pt}\\[0.5cm]
   {\LARGE\bfseries Plotos: An Evidence-First Multi-Agent Platform\\for Career Readiness and Skill Gap Intelligence}\\[0.35cm]
   {\large Project Proposal \& Technical Report}\\[0.3cm]
   \rule{\linewidth}{1pt}
 
-  \vspace{1.2cm}
+  \vspace{1cm}
   \begin{singlespace}
-  \begin{table}[H]
-    \centering
-    \renewcommand{\arraystretch}{1.35}
-    \begin{tabularx}{0.92\linewidth}{@{}p{4.4cm}X@{}}
-      \toprule
-      \textbf{Competition Theme} & Education, Teaching \& Research Support \\
-      \textbf{Project Type} & Working AI Agent Web Application (MVP) \\
-      \textbf{Team Name} & \textit{[Insert Team Name]} \\
-      \textbf{Team Leader} & \textit{[Insert Team Leader Name \& Student ID]} \\
-      \textbf{Team Members} & \textit{[Insert Member Names \& Student IDs]} \\
-      \textbf{Live Demo / Prototype} & \textit{[Insert Deployed Vercel URL or Local Demo Details]} \\
-      \textbf{Submission Date} & December 2026 \\
-      \bottomrule
-    \end{tabularx}
-  \end{table}
+  \renewcommand{\arraystretch}{1.35}
+  \begin{tabularx}{0.92\linewidth}{@{}p{4.4cm}X@{}}
+    \toprule
+    \textbf{Competition Theme} & Education, Teaching \& Research Support \\
+    \textbf{Project Type} & Operational AI Agent Web Application (MVP) \\
+    \textbf{Team Name} & \textit{[Insert Team Name]} \\
+    \textbf{Team Leader} & \textit{[Insert Team Leader Name \& Student ID]} \\
+    \textbf{Team Members} & \textit{[Insert Member Names \& Student IDs]} \\
+    \textbf{Live Demo / Prototype} & \textit{[Insert Deployed Vercel URL or Local Demo Details]} \\
+    \textbf{Submission Date} & December 2026 \\
+    \bottomrule
+  \end{tabularx}
   \end{singlespace}
 
-  \vspace{0.6cm}
-  \begin{center}
-    \setlength{\fboxsep}{0pt}%
-    \fbox{\includegraphics[width=0.88\linewidth]{report_pic/home_landingpage.png}}
-  \end{center}
+  \vspace{0.5cm}
+  \setlength{\fboxsep}{0pt}%
+  \fbox{\includegraphics[width=0.8\linewidth]{report_pic/home_landingpage.png}}
 
   \vfill
   {\small Prepared in English in accordance with the XMUM AI Agent Innovation Competition 2026 Handbook.}
@@ -144,38 +107,36 @@
 % ================================================================
 \section{Executive Summary}
 
-\textbf{Plotos} is an AI-powered web application that helps university students and fresh graduates see how well their degree courses and personal skills match real job openings today. Many students rely on ordinary job websites or general AI chatbots for career advice, but those tools often give vague answers, use outdated information, or completely ignore what a student is learning at university.
+\textbf{Plotos} is an evidence-first multi-agent web application that helps university students and fresh graduates measure how well their academic curriculum and personal skills match live job market requirements. Existing job portals match keywords without inspecting university syllabi, while general-purpose AI chatbots rely on static training data, fabricate links or salary figures, and produce inconsistent scores across prompts.
 
-Instead of letting one AI chatbot guess a score, Plotos splits the work across a fixed multi-agent workflow (coordinated with \textbf{LangGraph}) powered by the \textbf{DeepSeek} language model, multi-engine live job search (\textbf{SerpApi Deep Search} across Google Jobs, Glassdoor, Indeed, and Upwork, with \textbf{Tavily Search} fallback), and deterministic \textbf{Python} engines. The AI handles unstructured tasks, including parsing PDFs, planning search queries, extracting job requirements, mapping courses, and authoring study steps. Python computes every match percentage, demand frequency, fairness check, and citation verification so results remain auditable and consistent.
+Rather than delegating career assessment to a single conversational prompt, Plotos separates semantic interpretation from deterministic computation. A LangGraph multi-agent state machine (\texttt{StateGraph}) and an asynchronous six-dimension research pipeline coordinate DeepSeek language models (\texttt{deepseek-flash}), multi-engine live job search (SerpApi across Google Jobs, Glassdoor, Indeed, and Upwork, with Tavily Search/Extract as fallback), and pure-Python verification engines. Language models parse unstructured PDFs, normalise search queries, extract job requirements, map degree courses, draft study plans, and review capstone evidence; Python deterministically computes every match score, market demand percentage, gap priority, study-hour estimate, fairness projection, and source-citation check.
 
-Plotos delivers four integrated capabilities in the live web application:
+The operational prototype delivers four integrated capabilities:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Guides users from uploading a CV and optional university curriculum PDF, confirming extracted skills and courses (Human-in-the-Loop), viewing ranked live postings with Standard/Freelance search modes, skill/attribute tag filters, and a slide-over detail drawer, and inspecting prioritized skill gaps, to generating a personalized single-skill sequential roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an optional Roadmap Intake Sheet and structured LLM coach rationale.
-  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Lets anyone search an occupation and location (with up to 8 clarification options or custom role input for broad queries) to generate a source-backed six-dimension brief: role scope (\texttt{D1}), entry credentials (\texttt{D2}), live skill demand (\texttt{D3}), seniority-separated pay bands (\texttt{D4}), market outlook (\texttt{D5}), and workplace challenges, trade-offs, risks, and non-deterministic career-fit insights (\texttt{D6}).
-  \item \textbf{Personal Workspace \& Capstone Verification (\texttt{/account}):} Allows users to bookmark jobs, track application statuses (\textit{Interested}, \textit{Applied}, \textit{Interview}), manage saved roadmaps (with duplicate/similar-roadmap detection), submit repository/PDF capstone work for AI quote-verified review, and run reassessments that promote skills backed by verified evidence.
-  \item \textbf{3D World / Virtual Social Campus (\texttt{/world}):} Invites users into an explorable Three.js archipelago featuring a spawn plaza, workspace, Explore pavilion, sky spa, Plotos Hub, and Share Wall, all linked by cloud bridges. The \textbf{Share Wall} turns the world into a social layer where students publish a career profile (headline, university, major, skills, portfolio, LinkedIn, and one achievement) and discover peers with similar goals. In-world portals open the matching product flows, a floating teleport menu moves the avatar instantly, game-style fullscreen hides the page chrome, and a shader-only celestial sky adapts its quality to the device. Real-time multiplayer presence is the next step on this social roadmap.
+  \item \textbf{5-Step Career Assessment:} Students upload a CV and an optional curriculum PDF, verify and edit extracted data at a mandatory human-in-the-loop (HITL) gate, inspect ranked live job postings and market demand, review prioritised skill gaps with course coverage states, and generate a personalised \textit{Learn $\rightarrow$ Build $\rightarrow$ Prove} roadmap.
+  \item \textbf{Explore Mode (Career Deep Dive):} Any user can query an occupation and location to receive a six-dimension brief (\texttt{D1}--\texttt{D6}) covering role scope, entry credentials, live job-posting skill demand, pay bands by seniority, market outlook, and workplace realities.
+  \item \textbf{Authenticated Workspace and Capstone Verification:} Users bookmark jobs, track application stages, save versioned roadmaps, submit GitHub URLs or PDF/text artefacts for quote-verified AI capstone review, and run reassessments that promote evidence-backed skills.
+  \item \textbf{Multiplayer 3D Campus and Share Wall:} A browser-rendered Three.js campus (\texttt{/world}) with real-time WebSocket presence and chat (\texttt{WS /api/realtime/world}, supporting up to 32 concurrent visitors), persistent building modal portals into all web workflows, cross-iframe background job notifications, and a public Share Wall (\texttt{/sharewall}).
 \end{enumerate}
 
-The latest build also adds a \textbf{Career Coach card} on the jobs and gaps pages, unified \textbf{requirement evidence states} (\textit{matched}, \textit{unconfirmed / needs proof}, \textit{missing}) across the job card, gap page, and ``Why this match'' drawer, and a backend \textbf{career agent API} (\texttt{POST /api/agent/ask}) that answers questions from stored run data with deterministic replies first. Repeat searches are faster: the role and location are normalized into a cross-user cache identity, and an identical search with an unchanged profile within 30 minutes returns the recent completed run instead of rerunning the pipeline. The conversational in-product agent console is deferred.
-
-Cost and reliability are measured, not estimated. On real CV and curriculum PDFs, a first full session (assessment plus Explore) cost \textbf{RM1.24}, and an immediate repeat with warm caches cost \textbf{RM0.17}, an \textbf{86\% reduction}. The assessment alone fell from RM0.72 to RM0.17, while Explore fell from RM0.52 to RM0.00 because its dimensions, pages, and search results were reused. This keeps a 100-student pilot with one repeat per student at roughly \textbf{RM141}, inside the RM150 reimbursement cap. Plotos runs as a static React/Vite frontend on \textbf{Vercel} and a FastAPI/LangGraph service on \textbf{Render} with PostgreSQL, and it works across any academic major, not just Computer Science. The 3D World adds no LLM calls and no extra sky draw calls; its social layer is profile-based today (Share Wall), and it degrades gracefully to the standard web experience when WebGL or campus assets are unavailable.
+End-to-end cost and latency were measured using \texttt{backend/scripts/cost\_bench.py} on real CV and AI-engineering curriculum PDFs. A cold first full session (assessment plus Explore) cost \textbf{RM1.24} in 130.0\,s, while an immediate warm-cache repeat dropped to \textbf{RM0.17} in 30.6\,s---an \textbf{86.4\% cost reduction} and \textbf{4.2$\times$ speedup}. Projecting to a 100-student pilot with one repeat per student yields roughly \textbf{RM141.33}, remaining within the RM150 competition reimbursement cap. Plotos is built for all academic disciplines and deploys cleanly on Vercel (static React/Three.js) and Render (FastAPI/LangGraph with PostgreSQL).
 
 % ================================================================
-%  2. Problem Identification and Relevance
+%  2. Background, Problem Statement, and Relevance
 % ================================================================
-\section{Problem Identification and Relevance}
+\section{Background, Problem Statement, and Relevance}
 
-\subsection{What Problem Are We Solving?}
-Every university student eventually asks the same question: \textit{``Are the subjects I am taking at university actually enough to get the job I want, and what skills am I still missing?''}
+\subsection{Problem Definition}
+University students preparing for internships and graduate roles face a recurring decision bottleneck: \textit{``Are the courses in my degree and the skills on my CV actually sufficient for the jobs I want, and which missing competencies should I learn first?''}
 
-Right now, finding an honest answer takes hours of manual work. A student has to open dozens of job ads, read through long requirement lists, compare them against their university syllabus, and guess which skills matter most. Existing tools do not solve this well:
+Answering this reliably requires opening dozens of live job advertisements, extracting implicit and explicit requirements, cross-referencing them against a multi-year university curriculum, filtering out skills scheduled for upcoming semesters, and locating credible learning resources. Existing tools leave a clear gap:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Job websites (like LinkedIn, JobStreet, and Indeed)} focus on matching simple keywords so people can apply quickly. They cannot read a university course PDF, cannot tell whether a student will learn a skill in Year 3, and do not build a study plan.
-  \item \textbf{General AI chatbots (like standard ChatGPT)} answer from old training data rather than live job postings. They can easily invent fake course links or salary numbers, and they often give a different match score every time you ask.
+  \item \textbf{Job portals (LinkedIn, JobStreet, Indeed):} Optimised for keyword matching and application submission. They do not parse university degree outlines, cannot distinguish an already-covered course from a future Year 3/4 module, and do not generate structured upskilling plans.
+  \item \textbf{General AI chatbots:} Rely primarily on static pre-training weights rather than live multi-engine postings, lack deterministic scoring rubrics (causing scores to fluctuate between prompts), and frequently hallucinate unverified URLs, salaries, or course equivalences.
 \end{itemize}
 
-\subsection{Who Are the Users and What Do They Need?}
-Plotos is built for three main groups in a university community like Xiamen University Malaysia (XMUM), as shown in Table~\ref{tab:users}.
+\subsection{Target Users and Needs Analysis}
+Plotos addresses three distinct stakeholder groups within a university ecosystem such as Xiamen University Malaysia (XMUM), summarised in Table~\ref{tab:users}.
 
 \begin{singlespace}
 \begin{table}[H]
@@ -184,25 +145,25 @@ Plotos is built for three main groups in a university community like Xiamen Univ
   \renewcommand{\arraystretch}{1.3}
   \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{User Group} & \textbf{Main Struggle} & \textbf{How Plotos Helps} \\
+    \textbf{User Group} & \textbf{Pain Points \& Context} & \textbf{How Plotos Addresses the Need} \\
     \midrule
-    Final-year students \& fresh graduates & Not sure which real jobs fit their CV, or which missing skills to learn first. & \textbf{5-Step Assessment} ranks live job ads against confirmed skills and builds a step-by-step learning and capstone plan. \\
-    Year 1--2 university students & Have limited work experience, and want to know how their degree courses align with market demand. & \textbf{Optional Curriculum Upload + Explore Mode} maps course titles and years against live job requirements and role briefs. \\
-    Career Services \& Lecturers & Checking whether a degree programme still matches fast-changing industry skills takes a lot of manual effort. & \textbf{Market Snapshot \& Explore Mode} give fast, evidence-based snapshots of what employers are asking for now. \\
+    Final-year students and fresh graduates & Unsure which live roles fit their profile, how to prove unverified CV skills, and which missing skills carry the highest market demand. & The 5-Step Assessment ranks live multi-engine postings against confirmed skills, separates \textit{learn} vs.\ \textit{prove} gaps, and builds a capstone-backed roadmap. \\
+    Year 1--2 undergraduates & Limited prior work experience; need to know whether current and upcoming courses cover industry expectations. & Optional curriculum PDF upload maps course titles and years against live postings, while Explore Mode (\texttt{D1}--\texttt{D6}) clarifies role entry routes and realities. \\
+    Career Services and faculty committees & Auditing whether a programme syllabus keeps pace with shifting industry requirements across faculties is slow and manual. & Explore Mode and curriculum coverage outputs provide rapid, citation-backed snapshots of current employer skill demand. \\
     \bottomrule
   \end{tabularx}
-  \caption{Main user groups, their problems, and how Plotos helps each group.}
+  \caption{Target user groups, identified pain points, and Plotos workflow alignment.}
   \label{tab:users}
 \end{table}
 \end{singlespace}
 
-\subsection{Why Does This Problem Matter?}
-When students do not know what employers actually want, they may pick the wrong electives, build portfolio projects that recruiters overlook, or waste weeks applying to unsuitable jobs. At the same time, industries like AI, green energy, and digital law change faster than printed university handbooks. Giving students and educators a fast, fact-checked way to compare courses against live job postings saves time and helps graduates prepare with confidence.
+\subsection{Problem Significance}
+When students lack grounded visibility into employer expectations, they invest study hours in low-demand skills, select suboptimal electives, or submit applications without targeted portfolio proof. Across fast-evolving fields---from Artificial Intelligence and Chemical Engineering to Intellectual Property Law---employer toolchains shift faster than printed degree handbooks. Providing a fast, source-verified bridge between academic syllabi and live job postings reduces wasted preparation time and improves graduate readiness across disciplines.
 
-\subsection{Student Survey: What the Problem Looks Like in Practice}
-To check the problem beyond desk research, we surveyed \textbf{15 students} from Year 1 to Year 4+ and one fresh graduate across different majors. The sample is small, so the results are \textbf{indicative rather than statistically representative}; they show which pains recur, not how common they are across the whole university.
+\subsection{Exploratory Student Survey}
+To ground the problem beyond desk research, we conducted an exploratory survey of \textbf{15 respondents} spanning Year 1 to Year 4+ students and a fresh graduate across multiple majors. Because the sample size is small ($n=15$), the findings are \textbf{indicative rather than statistically representative}; they establish recurring student pain points and trust requirements.
 
-Respondents selected the challenges they face (multiple choices allowed), shown in Table~\ref{tab:survey_challenges}. The most common was uncertainty about whether their current skills are enough (10 of 15). Employer expectations, practical experience, and finding a suitable job were each selected by 7 of 15.
+Table~\ref{tab:survey_challenges} reports the career-preparation challenges selected (multiple selections permitted). Uncertainty over whether current skills are sufficient was the most frequent concern (10 of 15 respondents).
 
 \begin{singlespace}
 \begin{table}[H]
@@ -221,38 +182,14 @@ Respondents selected the challenges they face (multiple choices allowed), shown 
     Unsure how university courses relate to job requirements & 4 \\
     \bottomrule
   \end{tabularx}
-  \caption{Challenges selected by survey respondents. Multiple selections were allowed.}
+  \caption{Challenges selected by exploratory survey respondents (multiple selections allowed).}
   \label{tab:survey_challenges}
 \end{table}
 \end{singlespace}
 
-Self-rated clarity was also modest (Table~\ref{tab:survey_scores}). The lowest score was \textit{clarity about which skill to prioritise} at \textbf{2.7 out of 5}, followed by confidence in judging whether skills meet job requirements and clarity about which industry skills the curriculum covers, both at \textbf{2.9}. Readiness for an internship or first job averaged 3.2, and confidence in knowing employer expectations averaged 3.1.
+On a 1--5 clarity scale, the lowest mean rating was \textit{clarity about which skill to prioritise} (\textbf{2.7}), followed by confidence that current skills meet job requirements (\textbf{2.9}) and clarity about which industry skills the curriculum covers (\textbf{2.9}). Ease of knowing employer expectations averaged 3.1, readiness for an internship or first job 3.2, and perceived course preparation 3.3. Crucially, \textbf{13 of 15 respondents had spent time learning a skill that later proved irrelevant} to their target job (2 often, 11 sometimes), while 6 reported a gap between courses and employer expectations (7 were unsure, 2 saw none).
 
-\begin{singlespace}
-\begin{table}[H]
-  \centering
-  \small
-  \renewcommand{\arraystretch}{1.25}
-  \begin{tabularx}{\linewidth}{@{}Xr@{}}
-    \toprule
-    \textbf{Self-assessment aspect (scale 1--5)} & \textbf{Average} \\
-    \midrule
-    Readiness for an internship or first job & 3.2 \\
-    Ease of knowing the skills employers expect & 3.1 \\
-    Confidence that current skills meet job requirements & 2.9 \\
-    Clarity about which skill to prioritise & \textbf{2.7} \\
-    Clarity about which industry skills the curriculum covers & 2.9 \\
-    Rating of how well courses prepare students for a career & 3.3 \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Self-rated clarity and readiness. Lower is worse.}
-  \label{tab:survey_scores}
-\end{table}
-\end{singlespace}
-
-The waste from unclear priorities is visible: \textbf{13 of 15 respondents had spent time learning a skill that later turned out to be irrelevant} to their target job (2 often, 11 sometimes; 1 was unsure and 1 said never). On the curriculum side, 6 respondents had experienced a gap between what their courses covered and what employers expected, 7 were unsure, and 2 saw no gap. This uncertainty is exactly why Plotos shows course coverage and labels it honestly instead of assuming a course title proves mastery.
-
-Trust in AI career recommendations averaged \textbf{3.0 out of 5} (1 respondent gave 1, three gave 2, seven gave 3, three gave 4, and one gave 5). Asked what would increase their trust (Table~\ref{tab:survey_trust}), respondents most often chose clear provenance, an explanation of why a skill is recommended, and the ability to compare advice with their own profile, each at 11 of 15. This aligns with Plotos's evidence-first design: source links, sample size, retrieval dates, explicit reasoning, and a user-owned confirmed profile.
+Trust in AI career recommendations averaged \textbf{3.0 out of 5} (one gave 1, three gave 2, seven gave 3, three gave 4, and one gave 5). As shown in Table~\ref{tab:survey_trust}, respondents most frequently required clear provenance, explicit reasoning for why a skill is recommended, and comparison against their own profile (11 of 15 each). Open-ended responses further highlighted anxiety over real workplace conditions: \textit{``Knowing what to expect when I actually get on the job''}, \textit{``Workload and work environment''}, and \textit{``Competitive candidates in the selection process''}. These findings directly motivated Plotos's evidence-first scoring, course-coverage buckets, and Explore Dimension~\texttt{D6} (workplace challenges and trade-offs).
 
 \begin{singlespace}
 \begin{table}[H]
@@ -272,70 +209,67 @@ Trust in AI career recommendations averaged \textbf{3.0 out of 5} (1 respondent 
     Human verification by a career advisor & 6 \\
     \bottomrule
   \end{tabularx}
-  \caption{What would make respondents trust an AI career recommendation.}
+  \caption{Conditions required for respondents to trust an AI career recommendation.}
   \label{tab:survey_trust}
 \end{table}
 \end{singlespace}
 
-In the open-ended question, respondents described their biggest concern as the reality of the job itself: \textit{``Knowing what to expect when I actually get on the job''}; \textit{``Workload and work environment''}; \textit{``Competitive candidates in the selection process''}; \textit{``intervirw''} [sic]; \textit{``The skills require and how to make ourselves appeal more interesting for the company''}; and \textit{``A highly competitive job market in Singapore, especially in the semiconductor industry''}. These answers point to the same needs the product addresses: realistic role expectations, prioritised skills, and evidence about a competitive market rather than generic encouragement.
-
-% ================================================================
-%  3. Proposed Solution and Innovation
-% ================================================================
-\section{Proposed Solution and Innovation}
-
-\subsection{What Makes Plotos Different?}
-Plotos improves on normal job portals and standard chatbots in five practical ways:
+\subsection{Project Objectives}
+To address these verified needs, Plotos targets four concrete engineering objectives:
 \begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Compares Both Skills and University Courses Against Real Jobs:} Alongside CV skills, Plotos optionally reads a degree's course list and classifies job requirements into coverage buckets (\textit{Covered}, \textit{Needs review / Scheduled later}, and \textit{Not covered}).
-  \item \textbf{AI Reads, Python Calculates:} AI is great at reading messy PDFs and job descriptions, but bad at consistent maths. In Plotos, \textbf{Python calculates every match percentage, skill demand share, gap priority, and hour total}, while stripping 14 protected demographic attributes before scoring.
-  \item \textbf{User Confirmation Before Scoring (Human-in-the-Loop):} Before any jobs are ranked, Plotos pauses at Step 2 so the user can check, edit, or add to the extracted skills, projects, and courses. This stops PDF parsing mistakes from skewing the results.
-  \item \textbf{No Made-Up Facts or Fake Links:} In Explore Mode, deterministic validation rules (\texttt{V1}--\texttt{V4}) verify quotes, numeric bounds, source URLs, and source tiers before synthesis. In single-skill roadmaps, every URL comes strictly from Python-retrieved Tavily results and passes structural anti-hallucination checks.
-  \item \textbf{A Social Virtual Campus Instead of a Plain Menu:} A Three.js floating campus lets students walk, teleport, and explore themed spaces. The \textbf{Share Wall} lets each student post a career snapshot with skills, portfolio, LinkedIn, and one achievement so peers can find collaborators, study partners, or role models with similar ambitions. Portals then open Workspace, Explore, Share Wall, or the Plotos Hub, and a session-integrity rule prevents a browser refresh from resurrecting a stale assessment step.
+  \item \textbf{Objective 1 (Evidence-First Matching):} Automate live multi-engine job retrieval and structured skill-gap analysis while keeping 100\% of match scores, demand shares, and priorities deterministic and auditable in Python.
+  \item \textbf{Objective 2 (Curriculum-Aware Personalisation):} Map optional university course PDFs onto live job requirements so students distinguish already-covered or upcoming Year 3/4 modules from genuine external learning gaps.
+  \item \textbf{Objective 3 (Anti-Hallucination & Human Oversight):} Enforce HITL profile confirmation before ranking, Python quote/URL validation on Explore claims and capstone reviews, and strict URL grounding on learning roadmaps.
+  \item \textbf{Objective 4 (Campus-Scale Cost & Social Engagement):} Keep per-session API spend sustainable under the RM150 competition cap via multi-layer privacy-safe caching, while offering a multiplayer 3D campus and Share Wall to foster peer discovery.
 \end{enumerate}
+
+% ================================================================
+%  3. Proposed AI Agent Solution, Capabilities, and Innovation
+% ================================================================
+\section{Proposed AI Agent Solution, Capabilities, and Innovation}
+
+\subsection{Core Features and Functionalities}
+Plotos delivers four integrated modules accessible from both the standard React web interface and the 3D campus portals:
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{5-Step Career Assessment (Figures~\ref{fig:intake_ranked} and~\ref{fig:gaps_roadmap}):}
+    \begin{itemize}[leftmargin=1.3em, itemsep=1pt]
+      \item \textit{Step 1 (Intake):} In-memory parsing of CV PDFs and optional curriculum PDFs (up to 5\,MB, \texttt{\%PDF-} header verified), extracting skills, projects, education, and courses with inferred academic years.
+      \item \textit{Step 2 (HITL Confirmation):} Editable profile review where students confirm, edit, or delete extracted skills and courses before any scoring runs.
+      \item \textit{Step 3 (Live Job Discovery \& Ranking):} Multi-engine discovery (Standard and Freelance modes), deduplication, deterministic scoring, Market Snapshot ($N$ postings, demand percentages, low-sample notice when $N<30$), and a slide-over Job Detail drawer.
+      \item \textit{Step 4 (Skill Gaps \& Course Coverage):} Classifies missing/unconfirmed requirements into \textit{prove}, \textit{learn}, \textit{scheduled}, or \textit{unclear} buckets with demand-weighted priorities (\textit{High}, \textit{Medium}, \textit{Low}).
+      \item \textit{Step 5 (Single-Skill Roadmap):} Generates an on-demand \textit{Learn $\rightarrow$ Build $\rightarrow$ Prove} roadmap shaped by optional learner preferences (goal, learning style, weekly hours, target date, free-only filter, and sanitised focus note), enriched with Tavily-retrieved learning links.
+    \end{itemize}
+  \item \textbf{Explore Mode — Career Deep Dive (Figure~\ref{fig:explore}):} Normalises any occupation and location (offering up to 8 specialisations if broad), then researches six evidence-backed dimensions: role scope (\texttt{D1}), entry credentials (\texttt{D2}), live posting skill demand (\texttt{D3}), seniority-separated pay bands (\texttt{D4}), market outlook (\texttt{D5}), and workplace challenges, trade-offs, risks, and non-deterministic career-fit insights (\texttt{D6}).
+  \item \textbf{Authenticated Workspace and Capstone Verification:} Provides saved job bookmarking, application status tracking (\textit{Interested}, \textit{Applied}, \textit{Interview}), versioned saved roadmaps with cross-job similarity detection, quote-verified AI capstone review (via GitHub/project URL or uploaded PDF/text file), and explicit level confirmation that recalculates all saved job match scores and feeds subsequent reassessments.
+  \item \textbf{Multiplayer 3D Campus and Share Wall:} An archipelago of floating islands (\texttt{/world}) with animated avatars, teleportation, NPC guides (Otty and Mira), persistent building modal frames, live WebSocket multiplayer presence and chat, and a public Share Wall (\texttt{/sharewall}) for peer discovery.
+\end{enumerate}
+
+\subsection{AI Agent Workflow, Decision-Making, and Bounded Autonomy}
+Plotos qualifies as a genuine **tool-using multi-agent system** rather than a single-prompt chatbot or static script because it autonomously interprets open-ended career inputs, selects external tools across multiple engines, observes deterministic validation signals, executes bounded self-correction retries, and enforces explicit human-in-the-loop gates.
 
 \begin{singlespace}
 \begin{table}[H]
   \centering
   \small
-  \renewcommand{\arraystretch}{1.3}
-  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}*{3}{>{\raggedright\arraybackslash}X}@{}}
+  \renewcommand{\arraystretch}{1.28}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Feature} & \textbf{Job Portals (LinkedIn / JobStreet)} & \textbf{Standard AI Chatbots} & \textbf{Plotos (Ours)} \\
+    \textbf{Agentic Dimension} & \textbf{Concrete Implementation in Plotos} \\
     \midrule
-    Uses live job postings & Yes & Usually no & \textbf{Yes (SerpApi 4 Engines + Tavily)} \\
-    Reads CV \& curriculum PDFs & No & Manual copy-paste only & \textbf{In-memory PDF intake + Step 2 edit} \\
-    Consistent match scores & Hidden / keyword only & Changes each prompt & \textbf{Exact Python calculation} \\
-    Fact \& link checking & N/A & Can make up links & \textbf{Validated \texttt{V1--V4} \& real URLs} \\
-    User review step & No & None & \textbf{Built-in Step 2 check} \\
-    Works for any major & Yes & Yes & \textbf{Yes (STEM, Law, Business)} \\
-    Explorable 3D interface & No & No & \textbf{Yes (avatar, portals, teleport)} \\
-    Student social layer & No & No & \textbf{Yes (Share Wall profiles)} \\
+    Task Interpretation & \texttt{query\_normalize.canonicalize\_search} and \texttt{explore.normalise\_input} classify arbitrary role strings, detect overly broad queries (triggering clarification), and reject non-career inputs (\texttt{422}). \\
+    Multi-Step Planning & Assessment runs a compiled LangGraph \texttt{StateGraph(AgentState)} (\texttt{plan} $\rightarrow$ \texttt{profile} $\rightarrow$ \texttt{market} $\rightarrow$ conditional \texttt{curriculum} $\rightarrow$ \texttt{validator} $\rightarrow$ conditional \texttt{retry} $\rightarrow$ \texttt{finalize}; \texttt{coach} node registered but bypassed in live Step 3 to reduce latency). Explore runs \texttt{plan\_research} across \texttt{D1}--\texttt{D6}. \\
+    Autonomous Execution & \texttt{deep\_search.py} selects budget tiers (\texttt{full}, \texttt{light}, \texttt{google\_only}), invokes 4 SerpApi engines in parallel, triggers an expansion wave if fresh unique postings fall below target (25), and falls back to Tavily + \texttt{robots.txt}-checked page extraction if SerpApi fails. \\
+    Tool \& Knowledge Use & Binds \texttt{PROFILE\_TOOLS}, \texttt{MARKET\_TOOLS}, and deterministic Python tools (\texttt{app/tools/deterministic.py}) alongside SerpApi, Tavily Search/Extract, and \texttt{pypdf}. \\
+    Memory & Short-term state uses LangGraph \texttt{InMemorySaver} per \texttt{thread\_id}; durable facts and run summaries persist in \texttt{agent\_memory} (\texttt{long\_term} and \texttt{episodic}, capped at 50 episodes/user). \\
+    Verification \& Recovery & \texttt{validator\_node} audits sample size and source fields and triggers up to 1 bounded \texttt{retry}; Explore enforces \texttt{V1}--\texttt{V4} and \texttt{V10}; Roadmaps enforce \texttt{validate\_roadmap}; Capstone Review verifies verbatim quotes in evidence text with 1 retry. \\
+    Human Oversight & Mandatory Step 2 profile confirmation (\texttt{POST /confirm}), clarification selection in Explore, explicit roadmap save approval, and explicit capstone skill-level confirmation. \\
     \bottomrule
   \end{tabularx}
-  \caption{How Plotos compares with existing career tools.}
-  \label{tab:comparison}
-\end{table}
+  \caption{How Plotos implements core AI agent capabilities with bounded autonomy.}
+  \label{tab:agentic}
 \end{singlespace}
 
-\subsection{3D World as a Virtual Social Campus}
-Career readiness is also a social problem: many students do not know peers who share their target role, cannot find collaborators for portfolio projects, and have no low-pressure place to talk about skills. Plotos turns its 3D campus into that place. The world is a common archipelago of themed islands that include a spawn plaza, workspace, explore pavilion, sky spa, Plotos Hub, and Share Wall. Students move an avatar, teleport between areas, and open product flows through buildings and holo-screens instead of a flat menu.
-
-The social layer that ships today is the \textbf{Share Wall}: a profile board where a student posts their name, headline, university, major, skills, portfolio and LinkedIn links, a short description, and one achievement. Because every post is a compact career snapshot, peers can scan the wall and find someone who is learning the same stack, targeting the same role, or building a similar project. The wall also gives quieter students a way to be visible without speaking in a forum, and it gives the world a reason to exist beyond decoration.
-
-This is deliberately a \textbf{single-player shared space for now}: users see the wall and each other's profiles, but they do not yet see live avatars moving in real time. The next step on the roadmap is real-time presence (visible avatars, proximity chat or emoji, and shared events such as portfolio clinics or role-based meetups in a pavilion), followed by mentor and recruiter lounges. We describe this as a roadmap rather than a shipped feature so the proposal stays accurate to the current build. The 3D World also stays cheap and safe: it makes no LLM calls, the sky is a single shader dome with zero extra draw calls, quality tiers adapt to the device, and the standard web product remains fully usable if WebGL is unavailable.
-
-\subsection{Why We Use Multiple AI Agents}
-A single chat prompt cannot search multiple websites, filter out expired job ads, standardise different skill names (like ``JS'' and ``JavaScript''), match university courses, and check website links reliably all at once. Plotos solves this by organising the work into two clear agent workflows:
-
-\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Assessment Workflow (8-Node LangGraph \texttt{StateGraph}):} Executes a deterministic-first graph (\texttt{plan} $\rightarrow$ \texttt{profile} $\rightarrow$ \texttt{market} $\rightarrow$ optional \texttt{curriculum} $\rightarrow$ \texttt{validator} $\rightarrow$ up to one conditional \texttt{retry} $\rightarrow$ \texttt{coach} $\rightarrow$ \texttt{finalize}) in a worker thread, streaming live progress events to the browser via Server-Sent Events (SSE) and persisting them to \texttt{run\_events}.
-  \item \textbf{Explore Research Pipeline (Async F14 Pipeline):} When a user enters a job role and location, the normaliser checks if the role is too broad and offers up to 8 specialization options (plus custom text input) if needed. Next, it runs live skill demand (\texttt{D3}) concurrently while researching dimensions \texttt{D1}--\texttt{D6} in parallel (Tavily Search $\rightarrow$ Tavily Extract $\rightarrow$ LLM fact extraction $\rightarrow$ Python \texttt{V1}--\texttt{V4} validation $\rightarrow$ grounded synthesis). Dimension \texttt{D6} adds workplace challenges, career trade-offs, domain risks, and non-deterministic career-fit considerations with isolated error handling and a 3-layer cache.
-\end{itemize}
-
-Both workflows follow the same agentic loop: \textbf{plan} (the LLM proposes search queries or a research plan), \textbf{act} (tools call SerpApi, Tavily, or the PDF parser), \textbf{observe} (Python validates, deduplicates, and scores the returned evidence), and \textbf{refine} (a bounded retry or fallback when evidence is missing or malformed). Autonomy is deliberately bounded: the user confirms the profile before scoring, approves the roadmap before saving, and can override every extracted field. This is why Plotos behaves like an agent rather than a single prompt: it selects tools, inspects its own intermediate results, and stops or retries when the evidence is weak.
-
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
     node distance=0.55cm and 0.45cm,
@@ -347,7 +281,7 @@ Both workflows follow the same agentic loop: \textbf{plan} (the LLM proposes sea
     % Row 1: 5-Step Assessment
     \node[box] (s1) {1. Intake\\(CV + Curr.)};
     \node[gate, right=of s1] (s2) {2. Confirm\\(HITL Edit)};
-    \node[py, right=of s2] (s3) {3. Deep Search\\+ Rank};
+    \node[py, right=of s2] (s3) {3. LangGraph\\+ Deep Search};
     \node[py, right=of s3] (s4) {4. Skill Gaps\\+ Coverage};
     \node[box, right=of s4] (s5) {5. Roadmap\\+ Capstone};
     \draw[arr] (s1) -- (s2);
@@ -355,10 +289,10 @@ Both workflows follow the same agentic loop: \textbf{plan} (the LLM proposes sea
     \draw[arr] (s3) -- (s4);
     \draw[arr] (s4) -- (s5);
 
-    % Row 2: F14 Explore
-    \node[box, below=0.85cm of s1] (e1) {F14 Input\\Role + Loc.};
+    % Row 2: Explore
+    \node[box, below=0.85cm of s1] (e1) {Explore Input\\Role + Loc.};
     \node[gate, right=of e1] (e2) {Normalise\\($\le 8$ opts)};
-    \node[box, right=of e2] (e3) {Parallel D1--D6\\Search/Extract};
+    \node[box, right=of e2] (e3) {Async DAG D1--D6\\Search/Extract};
     \node[py, right=of e3] (e4) {Python V1--V4\\+ 3L Cache};
     \node[box, right=of e4] (e5) {Grounded\\D1--D6 Brief};
     \draw[arr] (e1) -- (e2);
@@ -366,380 +300,372 @@ Both workflows follow the same agentic loop: \textbf{plan} (the LLM proposes sea
     \draw[arr] (e3) -- (e4);
     \draw[arr] (e4) -- (e5);
   \end{tikzpicture}
-  \caption{Overview of the Plotos multi-agent 5-step assessment workflow (top) and F14 Explore Career Deep Dive pipeline (bottom), highlighting Human-in-the-Loop gates and Python deterministic validation.}
+  \caption{The 5-step assessment workflow (top) and the Explore Career Deep Dive pipeline (bottom), highlighting human-in-the-loop gates and Python deterministic validation.}
   \label{fig:workflow}
 \end{figure}
 
-% ================================================================
-%  4. Functionality and Technical Implementation
-% ================================================================
-\section{Functionality and Technical Implementation}
-
-\subsection{Balancing Automation and User Control}
-Plotos automates the repetitive work while keeping the student in charge of important decisions:
-\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{What the AI Does Automatically:} Plans search queries, fetches live job listings, removes duplicates and expired ads, groups similar skill names together, maps courses to skills, and finds real learning resources while showing live status updates on screen.
-  \item \textbf{Where the User Stays in Control:} Right after uploading a PDF, Plotos stops at \textbf{Step 2 (Confirm Profile)}. The user can fix typos, remove extra items, edit skill levels, or add optional courses before running an assessment.
-  \item \textbf{Unified Assessment with Optional Curriculum:} On Step 1 (Upload), users upload their CV and can optionally include a university curriculum PDF. The pipeline automatically adapts: if courses are present, the \texttt{curriculum} LangGraph node maps course coverage alongside CV skills.
-\end{itemize}
-
-\subsection{System Components and Full Tool Disclosure}
-As required by the competition handbook, Table~\ref{tab:stack} lists every AI model, external service, and software tool used to build Plotos.
+\subsection{Competitive Differentiation}
+Plotos differentiates from job boards and standard LLM wrappers through four architectural guarantees (Table~\ref{tab:comparison}):
+\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Course-to-Posting Coverage Mapping:} Optionally inspects degree courses and distinguishes already-covered topics from scheduled future-year modules and true external gaps.
+  \item \textbf{AI Reads, Python Calculates:} Language models extract semantics, while Python computes all scores, demand percentages, priorities, and hour totals after projecting requirements to strip 14 protected demographic attributes.
+  \item \textbf{Grounded Evidence & Anti-Hallucination Gates:} Explore rules \texttt{V1}--\texttt{V4} and \texttt{V10} verify quotes, numeric matches, retrieved URLs, and source tiers; roadmaps only permit Tavily-retrieved URLs; capstone reviews verify verbatim evidence quotes.
+  \item \textbf{Multiplayer 3D Campus as a Persistent Product Shell:} Instead of a static dashboard, the 3D campus unifies real-time peer presence, NPC guidance, Share Wall discovery, and persistent iframe portals that keep SSE assessments running while exploring.
+\end{enumerate}
 
 \begin{singlespace}
 \begin{table}[H]
   \centering
   \small
   \renewcommand{\arraystretch}{1.3}
-  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}X@{}}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.6cm}*{3}{>{\raggedright\arraybackslash}X}@{}}
     \toprule
-    \textbf{Part of System} & \textbf{Tool / Service} & \textbf{What It Does in Plotos} \\
+    \textbf{Capability} & \textbf{Job Portals (LinkedIn / JobStreet)} & \textbf{Standard AI Chatbots} & \textbf{Plotos (Ours)} \\
     \midrule
-    AI Language Model & \textbf{DeepSeek API} (\texttt{deepseek-flash}) & Extracts PDF fields into structured JSON, expands job search queries, extracts job requirements, maps course coverage, writes grounded Explore summaries, authors single-skill roadmaps, and reviews capstone submissions (with deterministic fallbacks when offline). \\
-    Agent Workflow & \textbf{LangGraph + Async Pipeline} & Runs the 8-node assessment \texttt{StateGraph} with conditional retry and orchestrates the F14 Explore research pipeline. \\
-    Live Job Search & \textbf{SerpApi Deep Search} (4 Engines) & Queries Google Jobs, Glassdoor Jobs, Indeed Jobs, and Upwork Jobs with LLM query planning, 24-hour DB caching, monthly credit ledger, and per-engine circuit breakers. A normalized role/location key (30-day cache) shares public postings across users, and identical searches with an unchanged profile can reuse a completed run for 30 minutes. \\
-    Web \& Link Search & \textbf{Tavily Search \& Extract API} & Powers Explore Mode \texttt{D1}--\texttt{D6} research (7-day search \& per-URL extract cache plus versioned 7d/6h \texttt{D6} payload cache), backup job search (6 hours), and verified learning links (12 hours). \\
-    PDF Reader & \textbf{\texttt{pypdf}} & Extracts plain text in memory from uploaded CV and curriculum PDFs (with \texttt{\%PDF-} magic-byte and size enforcement) without writing raw user PDFs to disk. \\
-    Backend Server & \textbf{FastAPI + SQLAlchemy 2.0} & Serves REST endpoints and SSE streams, enforces Bearer and \texttt{X-Explore-Token} ownership checks, runs deterministic pure-Python scoring/validation (\texttt{pandas}-free), enforces SQLite \texttt{PRAGMA foreign\_keys=ON}, and persists 23 relational tables in SQLite (local) or PostgreSQL (cloud). \\
-    Career Agent & \textbf{\texttt{POST /api/agent/ask}} & Answers questions about a stored assessment run (job, gaps, roadmap) from server-loaded data only. A deterministic reply is the default; optional LLM phrasing is validated against the same allowlist and never mutates data. The conversational console is deferred. \\
-    Web Interface & \textbf{React 19 + TypeScript + Vite 6 + Tailwind CSS v4} & Responsive SPA covering Landing, Explore, 5-step Assessment (\texttt{/upload}--\texttt{/roadmap}), Account Workspace (\texttt{/account}), and Share Wall (\texttt{/sharewall}) with shared \texttt{TabLoadingSkeleton} processing locks, \texttt{4xx}-safe SSE streaming, and static deep-link fallbacks. A deterministic Career Coach card and per-requirement evidence states (matched, unconfirmed, missing) are shared across the job list, gap page, and detail drawer. \\
-    3D World & \textbf{Three.js 0.170 (TES3D)} & Embeds a floating campus in an iframe at \texttt{/world} with avatar movement, ten teleport destinations, proximity portals, game-style fullscreen, a GLSL celestial sky, and adaptive quality tiers. \texttt{postMessage} keeps routing and assessment state in the host React app; the Share Wall board provides the in-world social layer. \\
-    Hosting & \textbf{Vercel \& Render} & Hosts the frontend website (Vercel) and backend API server (Render, with \texttt{PLOTOS\_SERPAPI\_API\_KEY}, LLM, and Tavily keys configured via secret env vars). \\
+    Live multi-engine postings & Yes (per platform) & Optional web search & \textbf{Yes (SerpApi 4 engines + Tavily)} \\
+    Maps university curriculum to job requirements & No & Manual paste only, unstructured & \textbf{Yes (curriculum PDF, coverage buckets)} \\
+    Reproducible match scores & Opaque keyword ranking & Varies across prompts & \textbf{Deterministic Python scoring} \\
+    Fact, quote, and URL verification & Not applicable & URLs/stats can be invented & \textbf{\texttt{V1}--\texttt{V4}, quote checks, retrieved URLs} \\
+    User review before scoring & No & Unstructured chat edits & \textbf{Mandatory Step 2 HITL confirmation} \\
+    Multiplayer 3D campus & No & No & \textbf{Yes (32-player WS + Share Wall)} \\
     \bottomrule
   \end{tabularx}
-  \caption{Full list of AI models, APIs, and software tools used in Plotos.}
+  \caption{Comparison of Plotos against job portals and general-purpose AI chatbots.}
+  \label{tab:comparison}
+\end{table}
+\end{singlespace}
+
+\subsection{3D Social Campus Architecture (\texttt{TES3D})}
+Career readiness has a social dimension: students often struggle to find peers targeting similar roles or collaborators for capstone projects. Plotos provides a Three.js campus (\texttt{/world}) featuring five themed areas (Spawn Pavilion, Career Academy/Workspace, Explore Pavilion, Plotos Hub, and Sky Spa Island), 10 teleport destinations, NPC dialogs, and a Share Wall.
+
+The 3D World implements \textbf{real-time multiplayer presence and chat} via \texttt{WS /api/realtime/world} (\texttt{backend/app/api/routes/realtime.py} and \texttt{TES3D/src/multiplayer.js}), supporting up to 32 concurrent visitors per backend process with throttled pose updates (10\,Hz moving, 2\,Hz idle), rate-limited live chat bubbles, and animated \texttt{SkeletonUtils} avatars. A 3-layer iframe bridge (\texttt{WorldPage.tsx} $\leftrightarrow$ \texttt{TES3D/src/modal.js} $\leftrightarrow$ persistent modal iframes) lets users open \texttt{/upload}, \texttt{/explore}, \texttt{/account}, and \texttt{/sharewall} inside a 3D frame without interrupting active SSE streams, while \texttt{useInbox.ts} mirrors background job completion notifications via \texttt{postMessage}. Crucially, the 3D World makes \textbf{zero LLM calls} and degrades cleanly to the standard web interface if WebGL is unavailable.
+
+% ================================================================
+%  4. Technical Architecture, Implementation Status, and Reliability
+% ================================================================
+\section{Technical Architecture, Implementation Status, and Reliability}
+
+\subsection{Full Tool and Technology Disclosure}
+In accordance with the XMUM AI Agent Innovation Competition 2026 guidelines, Table~\ref{tab:stack} discloses every AI model, external service, and software component in Plotos.
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.28}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{System Layer} & \textbf{Tool / Service} & \textbf{Role in Plotos} \\
+    \midrule
+    AI language model & \textbf{DeepSeek API} (\texttt{deepseek-flash}); optional OpenAI / Google Gemini & Structured JSON extraction from PDFs, query normalisation, requirement extraction, course coverage mapping, Explore synthesis, roadmap authoring, and capstone grading, with deterministic offline mode (\texttt{none}). \\
+    Agent orchestration & \textbf{LangGraph + \texttt{asyncio} DAG} & Compiled 8-node \texttt{StateGraph} for assessment (with 1 conditional retry) and semaphore-bounded \texttt{asyncio} DAG for Explore \texttt{D1}--\texttt{D6}. \\
+    Live job search & \textbf{SerpApi Deep Search} & Queries Google Jobs, Glassdoor, Indeed, and Upwork with LLM query planning, SQL cache, credit ledger, and circuit breakers. \\
+    Web \& link search & \textbf{Tavily Search \& Extract} & Powers Explore \texttt{D1}--\texttt{D6}, backup job discovery, learning resource links, and capstone URL extraction. \\
+    PDF ingestion & \textbf{\texttt{pypdf}} (plus native Gemini PDF option) & Extracts text in memory from CV and curriculum PDFs after 5\,MB size and \texttt{\%PDF-} magic-byte validation; raw PDFs are never saved to disk. \\
+    Backend \& realtime & \textbf{FastAPI + Uvicorn + SQLAlchemy 2.0} & Serves 51 REST/SSE/WebSocket routes, enforces token ownership, runs deterministic scoring, and persists 24 tables in SQLite (WAL) or PostgreSQL. \\
+    Web frontend & \textbf{React 19, TypeScript, Vite 6, Tailwind CSS v4} & Single-page application for landing, 5-step assessment, Explore, workspace, Share Wall, and cross-iframe job inbox. \\
+    3D World & \textbf{Three.js 0.170 + Draco 1.5.7 + WebSockets} & Embedded at \texttt{/world} with \texttt{WS /api/realtime/world} multiplayer, GLSL sky, persistent modal iframes, and \texttt{postMessage} sync. \\
+    Hosting \& ops & \textbf{Vercel, Render, GitHub Actions} & Static frontend on Vercel; single-worker backend on Render; 5-minute cron ping to \texttt{/api/health} keeps the free tier warm. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Full disclosure of AI models, external APIs, and software components.}
   \label{tab:stack}
 \end{table}
 \end{singlespace}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{tikzpicture}[
     node distance=0.6cm and 0.65cm,
-    ui/.style={draw=blue!60!black, rounded corners=3pt, fill=blue!5, minimum width=2.7cm, minimum height=1.0cm, font=\scriptsize\sffamily, align=center},
-    api/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!6, minimum width=3.1cm, minimum height=1.0cm, font=\scriptsize\sffamily, align=center},
-    ext/.style={draw=black!60, rounded corners=3pt, fill=gray!6, minimum width=2.8cm, minimum height=0.72cm, font=\scriptsize\sffamily, align=center},
-    arr/.style={-{Stealth[length=4pt]}, thick, draw=black!70},
+    ui/.style={draw=blue!60!black, rounded corners=3pt, fill=blue!5, minimum width=3.0cm, minimum height=1.05cm, font=\scriptsize\sffamily, align=center},
+    api/.style={draw=teal!70!black, rounded corners=3pt, fill=teal!6, minimum width=3.2cm, minimum height=1.05cm, font=\scriptsize\sffamily, align=center},
+    ext/.style={draw=black!60, rounded corners=3pt, fill=gray!6, minimum width=2.9cm, minimum height=0.72cm, font=\scriptsize\sffamily, align=center},
     bi/.style={{Stealth[length=4pt]}-{Stealth[length=4pt]}, thick, draw=black!70}
   ]
-    \node[ui] (fe) {\textbf{React 19 + Vite SPA}\\Vercel (\texttt{/upload}, \texttt{/explore},\\\texttt{/account}, \texttt{/world}, SSE + Skeletons)};
-    \node[api, right=1.1cm of fe] (be) {\textbf{FastAPI + LangGraph}\\Render (Auth, Rate Limit,\\\texttt{pypdf}, Python Scoring)};
+    \node[ui] (fe) {\textbf{React 19 SPA + TES3D}\\Vercel (Assessment, Explore,\\Account, 3-Layer 3D Campus)};
+    \node[api, right=1.25cm of fe] (be) {\textbf{FastAPI + LangGraph}\\Render (Auth Middleware,\\SSE Bus, WS Room, Scoring)};
     \node[ext, above right=0.55cm and 1.1cm of be] (llm) {\textbf{DeepSeek API}\\(\texttt{deepseek-flash})};
-    \node[ext, right=1.1cm of be] (srch) {\textbf{SerpApi (4 Engines)}\\+ \textbf{Tavily Search/Extract}};
-    \node[ext, below right=0.55cm and 1.1cm of be] (db) {\textbf{SQLite / PostgreSQL}\\23 Tables + JSON Cost Guard};
+    \node[ext, right=1.1cm of be] (srch) {\textbf{SerpApi (4 engines)}\\+ \textbf{Tavily Search/Extract}};
+    \node[ext, below right=0.55cm and 1.1cm of be] (db) {\textbf{SQLite / PostgreSQL}\\(24 Tables + Cost Guard)};
 
-    \draw[bi] (fe) -- node[above, font=\tiny\sffamily]{REST / SSE} (be);
+    \draw[bi] (fe) -- node[above, font=\tiny\sffamily]{REST / SSE / WSS} (be);
     \draw[bi] (be) -- (llm);
     \draw[bi] (be) -- (srch);
     \draw[bi] (be) -- (db);
   \end{tikzpicture}
-  \caption{Technical system architecture showing how the React frontend connects via REST/SSE to the FastAPI + LangGraph backend, external APIs, and relational storage.}
+  \caption{System architecture showing REST, SSE, and WebSocket (\texttt{WSS}) communication between the Vercel frontend/3D campus and the Render FastAPI backend.}
   \label{fig:architecture}
 \end{figure}
 
-\subsection{Keeping Results Accurate, Fast, and Reliable}
-To make sure Plotos works smoothly during real use and live demos, we built several safety and speed features:
+\subsection{Relational Data Model and Persistence}
+The backend manages \textbf{24 SQLAlchemy tables} grouped into five domains:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Shorter, Cleaner AI Formats:} When reading CVs and course PDFs, the AI only outputs essential fields instead of long extra notes. This makes extraction faster, cheaper, and less likely to break.
-  \item \textbf{Automatic Fact Checking:} In Explore Mode, Python rules (\texttt{V1}--\texttt{V4}) verify that every extracted claim cites a direct quote, matches numeric values, comes from a retrieved Tavily URL, and excludes Tier-4 sources from numeric claims. Similarly, single-skill roadmaps reject ungrounded percentages, job titles, generic filler skills, and unverified URLs.
-  \item \textbf{Multi-Layer Caching and Traffic Limits:} SerpApi results and extracted job requirements are cached in SQL for 24 hours. Explore research is cached for 7 days, Tavily job searches for 6 hours, and learning links for 12 hours. The v7.5 search identity also caches LLM role/location normalization for 30 days, and reuses a completed run for 30 minutes when the search key and profile are unchanged. Limits on concurrent assessment and Explore runs, per-engine circuit breakers, and proxy-safe rate limiting to 30 requests per minute keep the server stable.
-  \item \textbf{Safe Data Saving:} When running locally on SQLite, API usage totals are saved safely to a separate JSON file so simultaneous background tasks do not lock the database. If a temporary database lock happens while logging progress, the system retries automatically instead of crashing.
-  \item \textbf{Built-In Budget Guard:} Plotos tracks every token and search call against a \textbf{RM150} limit (viewable at \texttt{/api/cost}) so the team never accidentally overspends.
+  \item \textbf{Identity \& Profile:} \texttt{users}, \texttt{accounts}, \texttt{user\_skills}, \texttt{user\_projects}, \texttt{courses}.
+  \item \textbf{Assessment \& Matching:} \texttt{analysis\_runs}, \texttt{run\_events}, \texttt{job\_listings}, \texttt{job\_requirements}, \texttt{job\_matches}, \texttt{curriculum\_mappings}, \texttt{skill\_gaps}, \texttt{agent\_memory}.
+  \item \textbf{Roadmaps \& Evidence:} \texttt{roadmaps} (with partial unique index on saved skill roadmaps), \texttt{roadmap\_tasks}, \texttt{learning\_links}.
+  \item \textbf{Explore Deep Dive:} \texttt{explore\_runs}, \texttt{explore\_facts}, \texttt{explore\_summaries}.
+  \item \textbf{Shared Caches, Accounting \& Social:} \texttt{skill\_aliases}, \texttt{serpapi\_cache}, \texttt{serpapi\_credit\_ledger}, \texttt{requirement\_extraction\_cache}, \texttt{share\_wall\_posts}.
 \end{itemize}
 
-Reliability is enforced at the boundary between the LLM and the rest of the system. Table~\ref{tab:failures} summarises the main failure modes and how the prototype responds instead of silently producing a wrong answer.
+\subsection{Implementation Status Verification}
+To maintain strict technical transparency, Table~\ref{tab:status} separates features operational in the prototype from items deferred or planned.
 
 \begin{singlespace}
 \begin{table}[H]
   \centering
   \small
   \renewcommand{\arraystretch}{1.25}
-  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X@{}}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Failure Mode} & \textbf{System Behaviour} \\
+    \textbf{Status} & \textbf{Verified Features and Components} \\
     \midrule
-    Invalid, fake, or oversized PDF & Rejected with \texttt{413}/\texttt{422} before extraction; no partial profile is created. \\
-    Missing or expired API key & The pipeline degrades to its deterministic/offline path where supported, or returns a clear configuration error instead of a fabricated result. \\
-    LLM returns malformed roadmap or evidence JSON & Schema validation rejects the output, retries once within the configured bound, and never saves invented steps or numbers. \\
-    Too few job postings for a niche role & The Market Snapshot shows an explicit low-sample warning ($N<30$) rather than implying statistical certainty. \\
-    Search timeout or provider failure & Per-engine circuit breakers, cached results, and rate-limit responses keep the rest of the request usable. \\
-    Concurrent database writes during progress logging & Bounded retries; on SQLite, cost counters are written to a separate JSON file to avoid lock contention. \\
+    \textbf{IMPLEMENTED} & 5-Step Career Assessment (PDF intake, HITL confirm, SerpApi/Tavily discovery, gaps, single-skill roadmaps); Explore \texttt{D1}--\texttt{D6} pipeline with \texttt{V1}--\texttt{V4}/\texttt{V10} checks; Authenticated Workspace (\texttt{/account}) with saved jobs, roadmaps, capstone review, and reassessments; 3D World (\texttt{/world}) with \texttt{WS /api/realtime/world} multiplayer presence/chat, NPC portals, and Share Wall (\texttt{/sharewall}); RM150 budget guard (\texttt{/api/cost}) and 195-test \texttt{pytest} suite. \\
+    \textbf{IN DEVELOPMENT} & Pre-pilot security & performance hardening (SSRF IP filtering on redirect chains, API key log redaction, strict eligibility check on capstone level confirmation, React bundle splitting, and 3D Draco asset compression). \\
+    \textbf{PROPOSED} & Frontend conversational Career Coach console (backend \texttt{POST /api/agent/ask} is live, UI deferred); Explore \texttt{deep} mode; YouTube/Google CSE link providers; Redis-backed multi-worker scaling; Share Wall moderation controls; XMUM pre-loaded degree catalogue; Bahasa Melayu and Mandarin support. \\
     \bottomrule
   \end{tabularx}
-  \caption{Failure-mode handling in the assessment and Explore pipelines.}
+  \caption{Verified implementation status of Plotos capabilities.}
+  \label{tab:status}
+\end{table}
+\end{singlespace}
+
+\subsection{Accuracy, Verification, and Failure Handling}
+Plotos enforces reliability at the boundary between LLM outputs and persistent state:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{Explore Verification (\texttt{V1}--\texttt{V4} \& \texttt{V10}):} Python rules verify quote overlap against extracted page text (\texttt{V1}), numeric digit presence (\texttt{V2}), exact Tavily URL provenance (\texttt{V3}), and exclusion of Tier-4 domains from numeric claims (\texttt{V4}). \texttt{V10} removes summary sentences containing ungrounded numbers.
+  \item \textbf{Roadmap & Capstone Guardrails:} \texttt{validate\_roadmap} rejects ungrounded demand percentages, generic filler skills, missing capstone steps, and unretrieved URLs. \texttt{capstone\_review.py} checks that every ``seen'' checklist quote exists verbatim (whitespace-normalised) in extracted repository/PDF text before suggesting a skill-level upgrade.
+  \item \textbf{Layered Caching & Budget Guard:} Completed assessment runs, cross-user job postings, Explore runs, and SerpApi Deep Search bundles are cached for \textbf{24 hours} (anchored to non-sliding \texttt{dataFetchedAt}); requirement extractions and Explore \texttt{D1}--\texttt{D6} caches last \textbf{7 days}; LLM role/location normalisation caches last \textbf{30 days}; learning links cache for \textbf{12 hours}; and Tavily job searches cache for \textbf{6 hours}. Every LLM and search call is tracked against the RM150 cap.
+\end{itemize}
+
+\begin{singlespace}
+\begin{table}[H]
+  \centering
+  \small
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}X@{}}
+    \toprule
+    \textbf{Failure Mode} & \textbf{System Response} \\
+    \midrule
+    Invalid, fake, or $>$5\,MB PDF & Rejected with HTTP \texttt{413}/\texttt{415}/\texttt{422} before extraction; no partial profile created. \\
+    Missing API key or budget exceeded & Falls back to deterministic/offline path where supported, or returns HTTP \texttt{429}/\texttt{503} without fabricating data. \\
+    Malformed LLM JSON & Schema validation rejects output and triggers one bounded retry; invented steps or quotes are discarded. \\
+    Niche role with $<30$ postings & Market Snapshot flags an explicit \textit{Low sample size} warning ($N<30$) instead of claiming statistical confidence. \\
+    Search provider timeout / error & Per-engine circuit breaker (3 failures $\rightarrow$ 600\,s cooldown), Tavily/stale cache fallback, and 35\,s soft deadline keep runs responsive. \\
+    Concurrent SQLite write lock & Bounded 4-attempt retry on event logging; cost counters write to a separate JSON file on SQLite. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Graceful failure-mode handling across Plotos pipelines.}
   \label{tab:failures}
 \end{table}
 \end{singlespace}
 
-\subsection{Working Prototype Features}
-All four core journeys are built and working end-to-end, with shared \texttt{TabLoadingSkeleton} processing locks preventing accidental edits while background runs execute:
-\begin{enumerate}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{5-Step Career Assessment (\texttt{/upload} $\rightarrow$ \texttt{/roadmap}):} Upload a CV (and optional university curriculum PDF) $\rightarrow$ confirm skills, projects, and courses $\rightarrow$ view ranked live jobs from 4 engines with Standard/Freelance search modes, skill/attribute tag filters, Market Snapshot, and slide-over \texttt{JobDetailDrawer} $\rightarrow$ inspect prioritized skill gaps $\rightarrow$ shape preferences in the optional Roadmap Intake Sheet and generate a verified single-skill roadmap (\textit{Learn $\rightarrow$ Build $\rightarrow$ Prove}) with an LLM coach rationale. The jobs and gaps pages also show a deterministic \textbf{Career Coach} card, and every requirement displays whether it is matched, unconfirmed (needs proof), or missing.
-  \item \textbf{Explore Mode / Career Deep Dive (\texttt{/explore}):} Supports live searches for any occupation and location (with up to 8 clarification options plus custom role input) and a ready-to-view demo (\textit{Intellectual Property Lawyer, Beijing}) covering six evidence-backed dimensions (\texttt{D1}--\texttt{D6}), including workplace challenges, trade-offs, domain risks, and non-deterministic career-fit insights.
-  \item \textbf{Account Workspace \& Capstone Review (\texttt{/account}):} Authenticated personal workspace for managing saved jobs, tracking application statuses, deleting or resuming saved roadmaps (with LLM similar-roadmap checks on save), submitting GitHub/PDF capstone projects for quote-verified AI evaluation, and running reassessments to promote verified skills.
-  \item \textbf{3D World \& Share Wall (\texttt{/world}, \texttt{/sharewall}):} A Three.js floating campus with avatar movement (top/orbit/first-person), sprint and jump, ten teleport destinations, proximity prompts for buildings and holo-screens, game-style fullscreen, and a shader-only celestial sky with adaptive quality. The Share Wall board lets students publish a career snapshot and browse peers; the same board is reachable as a full page at \texttt{/sharewall}. Real-time avatar presence and shared social events are on the roadmap, not part of the shipped build.
-\end{enumerate}
+\subsection{Security, Authentication, and Privacy (PNC Compliance)}
+Plotos follows the XMUM competition rules on Personal, Non-Public, and Confidential (PNC) information:
+\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
+  \item \textbf{No Confidential Institutional Data:} Plotos never accesses university student databases; all demos and tests use sample or public data only.
+  \item \textbf{Authentication & Ownership:} Anonymous sessions receive a 32-byte URL-safe token stored as a SHA-256 digest (\texttt{users.auth\_token\_hash}); returning accounts hash passwords with PBKDF2-HMAC-SHA256 (16-byte random salt, 600,000 iterations) and constant-time comparison. \texttt{enforce\_user\_ownership} verifies resource ownership on every protected endpoint, while Explore runs use scoped capability tokens (\texttt{X-Explore-Token}).
+  \item \textbf{In-Memory PDFs & Privacy-Safe Caching:} Uploaded PDFs are never persisted to disk, users can delete CV-derived data via \texttt{DELETE /api/users/\{id\}/cv}, and shared caches key solely on normalised role, location, and posting fingerprints---never CV identity.
+  \item \textbf{Fairness Guardrail:} \texttt{match.py} projects requirements via \texttt{fairness.scoring\_record()}, excluding 14 protected attributes (\texttt{age}, \texttt{gender}, \texttt{race}, etc.) from scoring.
+\end{itemize}
 
-A backend career agent endpoint (\texttt{POST /api/agent/ask}) is live and tested; it answers from stored run data and returns UI action intents rather than changing data. The in-product conversational Otty console has not shipped, so the demo does not claim a chat interface.
-
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/intake.png}
-    \caption{Step 1: CV \& optional curriculum PDF intake.}
+    \caption{Step 1: CV and optional curriculum PDF intake.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/confirm.png}
-    \caption{Step 2: Human-in-the-Loop profile \& course confirmation.}
-  \end{subfigure}
-  \caption{Assessment Steps 1--2: In-memory PDF extraction and editable profile/course verification using sample data.}
-  \label{fig:intake_confirm}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/ranked_job1.png}
-    \caption{Step 3: Search controls (Standard Deep Search vs.\ Freelance).}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/ranked_job2.png}
-    \caption{Step 3: Ranked live postings, tag filters, and Market Snapshot.}
+    \caption{Step 2: human-in-the-loop profile and course confirmation.}
   \end{subfigure}\\[0.6em]
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{report_pic/ranked_job3.png}
-    \caption{Step 3: Slide-over \texttt{JobDetailDrawer} with apply options.}
+    \includegraphics[width=\linewidth]{report_pic/ranked_job2.png}
+    \caption{Step 3: ranked live postings, tag filters, and Market Snapshot.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{report_pic/career_gap.png}
-    \caption{Step 4: Prioritized Career Gap Analysis \& curriculum status.}
+    \includegraphics[width=\linewidth]{report_pic/ranked_job3.png}
+    \caption{Step 3: slide-over job detail drawer with apply options.}
   \end{subfigure}
-  \caption{Assessment Steps 3--4: Multi-engine live job ranking, detail drawer inspection, and deterministic skill gap analysis.}
-  \label{fig:ranked_gaps}
+  \caption{Assessment Steps 1--3 using sample data: in-memory PDF extraction, editable confirmation, and multi-engine live job ranking.}
+  \label{fig:intake_ranked}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{report_pic/roadmap1.png}
-    \caption{Step 5: Personalized Roadmap Intake Sheet.}
+    \includegraphics[width=\linewidth]{report_pic/career_gap.png}
+    \caption{Step 4: prioritised career gap analysis and curriculum status.}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/roadmap2.png}
-    \caption{Step 5: Sequential skill tree \& verified resources.}
+    \caption{Step 5: sequential skill tree and verified resources.}
   \end{subfigure}\\[0.6em]
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/capstone.png}
-    \caption{Capstone Review submission form (URL/PDF).}
+    \caption{Capstone Review submission form (URL or PDF).}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/workspace.png}
     \caption{My Workspace (\texttt{/account}) saved library.}
   \end{subfigure}
-  \caption{Assessment Step 5, Capstone Review, and Account Workspace.}
-  \label{fig:roadmap_capstone}
+  \caption{Assessment Steps 4--5, Capstone Review, and Account Workspace.}
+  \label{fig:gaps_roadmap}
 \end{figure}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
   \centering
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/explore_page1.png}
-    \caption{Explore entry: occupation and location query.}
-  \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/D1.png}
-    \caption{D1 role and specialisations with citations.}
-  \end{subfigure}\\[0.6em]
+    \caption{D1: role and specialisations, with citations.}
+  \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
     \includegraphics[width=\linewidth]{report_pic/D2.png}
-    \caption{D2 entry route with expandable quotes.}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/D3.png}
-    \caption{D3 live skill demand (N=20 postings).}
-  \end{subfigure}
-  \caption{Explore Mode entry and evidence-backed dimensions D1 to D3.}
-  \label{fig:explore_d1_d3}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/d4.png}
-    \caption{D4 pay and compensation bands.}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\linewidth}
-    \centering
-    \includegraphics[width=\linewidth]{report_pic/d5.png}
-    \caption{D5 market outlook.}
+    \caption{D2: entry route, with expandable quotes.}
   \end{subfigure}\\[0.6em]
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{report_pic/D6_1.png}
-    \caption{D6 workplace challenges and trade-offs.}
+    \includegraphics[width=\linewidth]{report_pic/D3.png}
+    \caption{D3: live skill demand ($N=20$ postings).}
   \end{subfigure}\hfill
   \begin{subfigure}[t]{0.48\linewidth}
     \centering
-    \includegraphics[width=\linewidth]{report_pic/d6_2.png}
-    \caption{D6 domain risks and career-fit considerations.}
+    \includegraphics[width=\linewidth]{report_pic/d4.png}
+    \caption{D4: pay and compensation bands.}
+  \end{subfigure}\\[0.6em]
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{report_pic/d5.png}
+    \caption{D5: market outlook.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{report_pic/D6_1.png}
+    \caption{D6: workplace challenges and trade-offs.}
   \end{subfigure}
-  \caption{Explore Mode dimensions D4 to D6, including workplace factors and domain risks.}
-  \label{fig:explore_d4_d6}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.72\linewidth]{report_pic/d6_3.png}
-  \caption{D6 career-fit reflection and next-step guidance for the AI Engineer role.}
-  \label{fig:explore_fit}
+  \caption{Explore Mode: evidence-backed dimensions D1 to D6 for an AI Engineer role.}
+  \label{fig:explore}
 \end{figure}
 
 % ================================================================
-%  5. Testing, Validation, and Cost Efficiency
+%  5. Testing, Validation, and Measured Cost Efficiency
 % ================================================================
-\section{Testing, Validation, and Cost Efficiency}
+\section{Testing, Validation, and Measured Cost Efficiency}
 
 \subsection{Automated Software Tests}
-We test Plotos automatically whenever we update the code:
+Plotos is verified across backend, frontend, and end-to-end layers:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Backend Tests (\texttt{pytest}):} \textbf{174 automated tests across 19 test files} cover authentication and ownership middleware, sliding-window rate limiting, PDF magic-byte and size validation, deterministic matching and demand calculations, fairness attribute stripping, SerpApi Deep Search, normalized search caching and repeat-run reuse, the career agent, F14 Explore \texttt{V1}--\texttt{V4} validation, \texttt{D6} evidence/caching/failure isolation, capstone review, and RM150 cost accounting. The full suite passes in offline CI mode (about 15 seconds locally, zero failures); roadmap and validator coverage uses a deterministic mocked LLM provider when external keys are disabled.
-  \item \textbf{Frontend Build Checks:} Every interface change is checked with TypeScript and Vite (\texttt{tsc -b \&\& vite build}, 64 modules transformed) to confirm zero type errors and a successful production bundle.
-  \item \textbf{End-to-End Regression Suite:} A Playwright project covers the critical journeys (upload, assessment, Explore, workspace, and 3D entry) and can run against either a local stack or the deployed Vercel/Render pair.
-  \item \textbf{3D World Smoke Checks:} Portal navigation, deep links, fullscreen entry/exit, teleport targets, and refresh-safe assessment behavior are verified manually on desktop and mobile viewports. Quality tiers are checked on low, mid, and high device profiles, and the campus is confirmed to fall back cleanly when WebGL is unavailable.
+  \item \textbf{Backend Suite (\texttt{pytest}):} \textbf{195 automated tests across 22 files} cover authentication, ownership checks, rate limiting, PDF upload validation, deterministic matching and demand math, fairness projection, SerpApi search and caching, Explore \texttt{V1}--\texttt{V4} and \texttt{D6} validation, capstone review, real-time WebSockets, and RM150 cost accounting. All \textbf{195 tests pass in offline mode ($\approx 19.05$\,s)} with deterministic mocked LLM providers.
+  \item \textbf{Frontend Build & E2E:} TypeScript + Vite (\texttt{tsc -b \&\& vite build}) verifies zero type errors, while a Playwright regression suite covers upload, assessment, Explore, workspace, and 3D campus entry.
+  \item \textbf{3D Campus Checks:} Portal navigation, deep links, fullscreen, teleport targets, multiplayer sync, and WebGL-unavailable fallbacks are verified across desktop and mobile viewports.
 \end{itemize}
 
-\subsection{Testing Across Different Majors}
-To prove Plotos works for students outside Computer Science, we tested it on three very different fields (Table~\ref{tab:validation}).
+\subsection{Cross-Discipline Functional Tests}
+To verify that Plotos is not restricted to Computer Science, we executed functional tests across three distinct majors and regions (Table~\ref{tab:validation}). These demonstrate multi-domain pipeline behaviour rather than a statistical accuracy study.
 
 \begin{singlespace}
 \begin{table}[H]
   \centering
   \small
-  \renewcommand{\arraystretch}{1.3}
+  \renewcommand{\arraystretch}{1.28}
   \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}X@{}}
     \toprule
-    \textbf{Test Role} & \textbf{Mode Used} & \textbf{Location} & \textbf{Result} \\
+    \textbf{Test Role} & \textbf{Mode Used} & \textbf{Location} & \textbf{Observed Outcome} \\
     \midrule
-    AI Engineer & Assessment (+ Curriculum) & America & Retrieved active jobs via SerpApi; calculated match scores and curriculum coverage (\textit{Covered} vs.\ \textit{Needs review / Scheduled later}). \\
-    Chemical Engineer & Assessment (+ Curriculum) & Malaysia & Read an engineering curriculum PDF and compared its courses against real Malaysian job ads. \\
-    IP Lawyer & Explore Mode & Beijing, China & Produced all 6 career research panels (\texttt{D1}--\texttt{D6}) with real \texttt{[F1]}--\texttt{[Fn]} citations and no made-up numbers. \\
+    AI Engineer & Assessment (+ Curriculum) & America & Retrieved active jobs via SerpApi; computed match scores and curriculum coverage (\textit{Covered} vs.\ \textit{Scheduled / Not found}). \\
+    Chemical Engineer & Assessment (+ Curriculum) & Malaysia & Parsed engineering curriculum PDF and compared modules against Malaysian job advertisements. \\
+    IP Lawyer & Explore Mode & Beijing, China & Produced all six panels (\texttt{D1}--\texttt{D6}) with \texttt{[F1]}--\texttt{[Fn]} citations; numeric claims passed \texttt{V1}--\texttt{V4}. \\
     \bottomrule
   \end{tabularx}
-  \caption{Sample tests showing Plotos working across different majors and countries.}
+  \caption{Cross-discipline functional tests across majors and regions.}
   \label{tab:validation}
 \end{table}
 \end{singlespace}
 
-\subsection{Measured Cost and Cache Efficiency}
-Rather than estimating spend, we instrumented every LLM and search call and ran a reproducible benchmark (\texttt{backend/scripts/cost\_bench.py}) end to end on real CV and curriculum PDFs. Table~\ref{tab:cost} separates the first, cold-cache run from an immediate warm-cache repeat.
+\subsection{Measured Cost, Token, and Latency Benchmark}\label{sec:cost}
+Using \texttt{backend/scripts/cost\_bench.py} on real CV and AI-engineering curriculum PDFs (with DeepSeek configured at conservative upper-bound rates of \$0.30/1M input tokens, \$1.20/1M output tokens, \$0.008/search call, and USD\,1 = RM4.70), we measured cold-cache vs.\ immediate warm-cache execution (Table~\ref{tab:cost}).
 
 \begin{singlespace}
 \begin{table}[H]
   \centering
   \small
-  \renewcommand{\arraystretch}{1.3}
-  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrrr@{}}
+  \renewcommand{\arraystretch}{1.28}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}Xrrrr@{}}
     \toprule
-    \textbf{Workflow} & \textbf{Cold run} & \textbf{Warm run} & \textbf{Saving} \\
+    \textbf{Workflow} & \textbf{Cold Cost} & \textbf{Warm Cost} & \textbf{Cold $\rightarrow$ Warm Time} & \textbf{Cost Saving} \\
     \midrule
-    Assessment (profile, matching, gaps, roadmap) & RM0.72 & RM0.17 & 76\% \\
-    Explore (dimensions \texttt{D1}--\texttt{D6}) & RM0.52 & RM0.00 & 100\% \\
+    Assessment (upload $\rightarrow$ roadmap) & RM0.72 & RM0.17 & 109.2\,s $\rightarrow$ 30.4\,s & 76.4\% \\
+    Explore (dimensions \texttt{D1}--\texttt{D6}) & RM0.52 & RM0.00 & 20.7\,s $\rightarrow$ 0.2\,s & 100.0\% \\
     \midrule
-    Full session (assessment + one Explore) & \textbf{RM1.24} & \textbf{RM0.17} & \textbf{86\%} \\
+    Full session (assessment + Explore) & \textbf{RM1.24} & \textbf{RM0.17} & \textbf{130.0\,s $\rightarrow$ 30.6\,s} & \textbf{86.4\%} \\
     \bottomrule
   \end{tabularx}
-  \caption{Measured API cost per session on real documents, cold cache versus warm cache.}
+  \caption{Measured API cost and end-to-end latency on real documents (cold vs.\ warm cache).}
   \label{tab:cost}
 \end{table}
 \end{singlespace}
 
-Warm runs reuse 46 requirement-extraction rows and 43 Explore cache files instead of re-querying the providers. That keeps a 100-student pilot with one repeat per student at roughly \textbf{RM141}, inside the competition's \textbf{RM150} reimbursement cap. Costs stay low because the system uses DeepSeek (\texttt{deepseek-flash}), compact structured prompts, deterministic Python for scoring, SQL plus runtime caching, and per-engine circuit breakers; the live total is always visible at \texttt{/api/cost}. The benchmark above was measured before v7.5; the normalized 30-day search cache and 30-minute run reuse should lower repeat-search work further, but no new benchmark has been run, so the report does not claim a larger saving.
+Warm runs reused 46 requirement-extraction DB rows (covering 47 jobs) and 43 Explore cache files, reducing Assessment LLM calls from \textbf{24 to 5} ($-79.2\%$) and tokens from \textbf{82,440 to 7,893} ($-90.4\%$), while Explore LLM calls dropped from \textbf{13 to 0} ($-100\%$). Projecting conservatively to a 100-student pilot where every student targets a unique role (no cross-student cache sharing) plus one repeat equals \textbf{RM141.33} ($100 \times (\text{RM1.24}+\text{RM0.17})$), remaining inside the RM150 cap (about 6\% margin; shared cohort caching would lower this further).
 
 % ================================================================
-%  6. Practical Application and Potential Impact
+%  6. Practical Application, Feasibility, Scalability, and Impact
 % ================================================================
-\section{Practical Application and Potential Impact}
+\section{Practical Application, Feasibility, Scalability, and Impact}
 
-\subsection{Easy to Deploy and Run}
-Plotos ships as a split production deployment that needs no graphics servers and no separate game infrastructure. The frontend is a static React/Vite bundle on \textbf{Vercel}; the backend is a FastAPI/LangGraph service on \textbf{Render}; and the database moves from local SQLite to cloud \textbf{PostgreSQL} by changing a single environment variable. The 3D campus is rendered entirely in the student's browser from static assets, so it adds no server cost.
+\subsection{Deployment Feasibility}
+Plotos deploys as a lightweight split stack requiring no dedicated GPU servers: Vercel serves the static React SPA and Three.js assets (all 3D rendering runs client-side in WebGL), while Render hosts the FastAPI/LangGraph service connected to PostgreSQL. On the Render free tier, idle sleep causes 30--60\,s cold starts and resets ephemeral \texttt{/tmp} caches; Plotos mitigates sleep during active periods via a scheduled GitHub Actions keep-alive ping to \texttt{/api/health} and relies on PostgreSQL for durable user, run, and SerpApi cache persistence.
 
-The deployment is deliberately small but production-shaped:
+\subsection{Everyday Value for Students}
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Separated build and runtime:} Vercel builds and serves the SPA with a rewrite fallback, so deep links such as \texttt{/upload}, \texttt{/explore}, and \texttt{/world} load directly.
-  \item \textbf{Configuration over code changes:} \texttt{VITE\_API\_URL} points the frontend at the Render origin, and \texttt{PLOTOS\_CORS\_ORIGINS} allows exactly that origin. Secrets are set in the hosting dashboards, never committed.
-  \item \textbf{Health and cost endpoints:} \texttt{/api/health} supports uptime monitoring and a scheduled keep-alive ping, while \texttt{/api/cost} exposes live spend against the RM150 guard.
-  \item \textbf{Honest scaling limits:} SSE streams, the in-process task registry, caches, and cost counters are process-local, so the service runs as a \textbf{single instance with one worker}. A durable PostgreSQL database is required in production because the Render filesystem is ephemeral.
+  \item \textbf{Eliminates manual board-to-syllabus comparison:} Automates multi-engine job retrieval and curriculum mapping in under two minutes cold (30\,s warm).
+  \item \textbf{Actionable from Year 1 to Graduation:} Early-year students gain clarity via Explore Mode and scheduled-course flags; finalists target high-demand gaps and verify capstones.
+  \item \textbf{Peer Discovery:} The Share Wall and multiplayer 3D campus connect students targeting similar roles for study groups and portfolio collaboration.
 \end{itemize}
 
-On the free tier the service sleeps after inactivity, so the first request may take 30--60 seconds and warm caches reset on restart. We handle this operationally: the backend is woken before any demo, and cost figures are always reported as cold and warm pairs rather than a single flattering number. This makes it realistic to pilot in a university department or career centre right away.
-
-\subsection{Clear Everyday Value for Students}
-\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Saves Hours of Research:} Turns hours of reading job boards and comparing syllabi into a measured \textbf{cold run of about two minutes} (assessment plus Explore) and \textbf{under 30 seconds} on a warm cache.
-  \item \textbf{Gives Clear Next Steps:} Shows exactly which skills appear most often in real job ads, which ones upcoming university courses already cover, and which real resources help fill the rest.
-  \item \textbf{Helpful Even in Year 1:} New students with minimal work experience can start with \textbf{Explore Mode} and upload their university curriculum alongside entry-level projects on day one.
-  \item \textbf{Find Peers, Not Just Postings:} The \textbf{Share Wall} in the 3D World lets students show a compact career profile and discover classmates with the same target role, stack, or project interests, which is useful for forming study groups, hackathon teams, and portfolio collaborations.
-\end{itemize}
-
-\subsection{Built to Grow Across the University}
-Because Plotos does not hardcode a fixed list of IT skills, any faculty, including engineering, business, science, or law, can upload its own programme structure. As more students search popular roles, shared SQL and runtime caching also keeps API costs low and response times fast.
-
-\subsection{Wider Impact Beyond Individual Students}
-Beyond helping students plan their careers, \textbf{XMUM Career Services Office} and faculty committees can use Plotos's \textit{curriculum coverage mapping} and \textit{Explore Mode} to regularly compare degree outlines with live job trends, making it easier to spot emerging industry skills and keep university electives up to date.
+\subsection{Scalability and Broader Institutional Impact}
+Because Plotos does not hardcode an IT-only skill taxonomy, any XMUM faculty (engineering, computing, business, science, or law) can adopt it immediately. Shared privacy-safe role/location caching ensures that the first student searching a popular role warms the cache for the cohort. Scaling beyond a single-worker pilot (e.g., university-wide deployment above ~30 concurrent 3D visitors or concurrent background pipelines) has a clear engineering path: introducing Redis for WebSocket pub/sub, SSE event replay, and distributed rate limiting, alongside a background worker queue. At the institutional level, XMUM Career Services and curriculum committees can use aggregated Explore and coverage outputs to identify emerging skill gaps and guide elective updates.
 
 % ================================================================
-%  7. Data Privacy, Ethics, and Compliance
+%  7. Limitations, Technical Risks, and Mitigation Roadmap
 % ================================================================
-\section{Data Privacy, Ethics, and Compliance}
+\section{Limitations, Technical Risks, and Mitigation Roadmap}
 
-Plotos strictly follows the XMUM AI Agent Innovation Competition 2026 rules on Personal, Non-Public, and Confidential (PNC) information:
+We acknowledge current prototype limitations and pre-pilot engineering risks transparently:
 \begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item Plotos does \textbf{not} access, collect, share, or include any personal, non-public, or confidential university or student records.
-  \item All demos, tests, and screenshots in this report and presentation use \textbf{sample or publicly available data} only.
-  \item Job listings and web facts are fetched only through permitted APIs (SerpApi job engines and Tavily Search/Extract) while respecting \texttt{robots.txt} rules, with no unauthorised scraping.
-  \item Uploaded PDFs are parsed in memory and never retained on disk, while 14 protected demographic attributes (\texttt{age}, \texttt{gender}, \texttt{race}, etc.) are explicitly stripped before scoring.
-  \item Shared caches never store CV identity. Cache keys are derived from \textbf{role, location, and job-posting fingerprints}, so two students targeting the same role share extracted requirements and search results without sharing each other's personal data.
-  \item All API keys are kept private in server environment files and are never uploaded to public code repositories.
+  \item \textbf{Niche-role sample sizes and language scope:} Niche titles or smaller cities may yield fewer than 30 live postings (flagged explicitly via $N<30$ warnings). Prompts and PDF parsing are currently English-first; Bahasa Melayu, Mandarin Chinese, and a pre-loaded XMUM degree catalogue are planned.
+  \item \textbf{Single-worker process-local state:} The SSE \texttt{RunRegistry}, WebSocket \texttt{WorldRoom} (capped at 32 visitors), rate-limit buckets, and cost counters live in process memory, binding production to one worker until Redis externalisation is added.
+  \item \textbf{Pre-pilot security and performance hardening backlog:} A recent codebase audit identified concrete items scheduled prior to open campus rollout: (1) adding private/loopback IP filtering across redirects in the Tavily fallback web fetcher and redacting SerpApi query parameters from exception warnings; (2) enforcing prior review eligibility in \texttt{confirm\_capstone\_level}; (3) optimising 3D campus asset size via Draco compression and caching static bounding boxes; and (4) syncing Alembic migrations with all 24 ORM tables and cleaning up leaked SSE channels in \texttt{roadmap\_run.py}.
+  \item \textbf{Deferred conversational UI:} \texttt{POST /api/agent/ask} is tested on the backend, but the front-end chat console is deferred; users receive deterministic coaching summaries and evidence labels directly on the jobs and gaps screens.
 \end{itemize}
 
 % ================================================================
-%  8. Limitations and Future Work
-% ================================================================
-\section{Limitations and Future Work}
-
-Like any early prototype, Plotos has a few known limits that we plan to improve next:
-\begin{itemize}[leftmargin=1.5em, itemsep=2pt]
-  \item \textbf{Fewer Listings for Niche Roles:} Very specific job titles or smaller cities may return fewer than 30 live postings. Plotos handles this honestly by showing a clear \textit{Low sample size (\texttt{N < 30})} notice in the Market Snapshot.
-  \item \textbf{English-First Support:} Currently, PDF reading and prompts work best with English CVs, syllabi, and job ads. In the future, we plan to support Bahasa Melayu and Mandarin Chinese as well.
-  \item \textbf{Direct Course Directory:} With university permission, future versions could let students pick their XMUM degree from a ready-made list instead of uploading a PDF manually.
-  \item \textbf{Detailed Cache-Hit Tracking:} Updating \texttt{/api/cost} to record DeepSeek prompt-cache hit token counts will make cost monitoring more accurate during larger campus pilots.
-  \item \textbf{Process-Local Runtime State:} Caches, the SSE task registry, and cost counters live in one process, so production must run a single instance with one worker and a durable PostgreSQL database. Horizontal scaling would require moving this state to Redis or a shared store.
-  \item \textbf{Occasional LLM Validation Retries:} Roadmap and evidence generation are schema-validated before saving, and a malformed response triggers one bounded retry. A run can therefore occasionally fail once and need a re-run rather than silently accepting invented steps or numbers.
-  \item \textbf{Single-Player Social Layer for Now:} The 3D World and Share Wall are live, but real-time multiplayer presence, including avatar visibility, proximity chat or emoji, and shared events, has not shipped yet. The next milestone is real-time presence plus themed meetups (portfolio clinics, role-based networking), followed by mentor and recruiter lounges, profile moderation, and privacy controls for public posts.
-  \item \textbf{Repeat-Run Reuse Window:} An identical search with an unchanged profile can reuse a completed run for 30 minutes. After that window the pipeline runs again because matches are personal; the cache still supplies public postings, and reassessment always bypasses reuse. Render free-tier cold starts and an ephemeral database can dominate latency even when caches are warm.
-  \item \textbf{Career Agent UI Not Shipped:} The backend \texttt{POST /api/agent/ask} endpoint accepts a message and run IDs and answers deterministically, but the conversational console is deferred. Users interact through the Career Coach card and the evidence states rather than a chat window.
-\end{itemize}
-
-% ================================================================
-%  9. Conclusion
+%  8. Conclusion
 % ================================================================
 \section{Conclusion}
 
-Plotos shows how an evidence-first multi-agent architecture can turn confusing career research into a fast, honest, and actionable workflow. By combining a deterministic-first LangGraph assessment pipeline, DeepSeek language understanding, exact Python scoring and fairness guardrails, human-in-the-loop confirmation, capstone verification, and multi-engine live job data, Plotos helps students from Year 1 through graduation and helps their universities make smarter, evidence-backed decisions about skills and careers. The Career Coach card and unified evidence states make every recommendation traceable, normalized cross-user caching keeps repeat searches fast and cheap, and the tested career agent API is ready for a future conversational surface. Its 3D World adds a social front door: a virtual campus where students can present a career snapshot, find peers with similar ambitions, and walk into the same evidence-backed flows, with real-time multiplayer networking as the next milestone.
+Plotos demonstrates how an evidence-first multi-agent architecture can transform fragmented career preparation into a fast, transparent, and auditable workflow. By pairing LangGraph and asynchronous research pipelines with deterministic Python scoring, fairness attribute projection, human-in-the-loop confirmation, quote-verified capstone grading, and a multiplayer 3D social campus, Plotos serves students from Year 1 through graduation while respecting strict RM150 budget and PNC compliance constraints.
+
+% ================================================================
+%  9. References
+% ================================================================
+\begin{singlespace}
+\begin{thebibliography}{9}
+  \bibitem{xmum_handbook} Innovation \& Entrepreneurship Centre (IEC), \textit{XMUM AI Agent Innovation Competition 2026 Handbook: Design, Build, Deploy}, Xiamen University Malaysia, 2026.
+  \bibitem{langgraph} LangChain AI, \textit{LangGraph StateGraph Documentation}, 2025--2026. Available: \url{https://langchain-ai.github.io/langgraph/}.
+  \bibitem{fastapi} S. Ram\'irez, \textit{FastAPI Framework Documentation}, 2025--2026. Available: \url{https://fastapi.tiangolo.com/}.
+  \bibitem{serpapi} SerpApi LLC, \textit{Google Jobs, Glassdoor, Indeed, and Upwork Search APIs}, 2026. Available: \url{https://serpapi.com/}.
+  \bibitem{tavily} Tavily, \textit{Tavily Search and Extract API Documentation}, 2026. Available: \url{https://docs.tavily.com/}.
+  \bibitem{threejs} Three.js Authors, \textit{Three.js Documentation (r170)}, 2025. Available: \url{https://threejs.org/docs/}.
+\end{thebibliography}
+\end{singlespace}
 
 \end{document}
