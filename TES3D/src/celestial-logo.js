@@ -16,10 +16,10 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const LOGO_URL = './assets/plotos_logo_celestial.glb';
 const TAU = Math.PI * 2;
 
-// The avatar is ~0.9 units tall (≈1.78 m), so the wordmark lands near 2.9 m
-// wide and hovers just above the avatar's head where the spawn camera frames it.
-const LOGO_SCALE = 0.26;       // 6.31 native width → ≈2.9 m at avatar scale
-const LOGO_LIFT = 2.4;         // centre ≈4.3 m above the spawn floor
+// The avatar is ~0.9 units tall, so the mark sits high enough to stay clear of
+// the character while reading clearly from the default spawn camera.
+const LOGO_SCALE = 0.42;       // 6.31 native width → ≈2.65 units
+const LOGO_LIFT = 2.7;         // centre well above the avatar's head
 const FLOAT_AMPLITUDE = 0.05;  // 5 cm
 const FLOAT_PERIOD = 6;        // seconds
 const RING_PERIOD = 45;        // seconds per orbit
@@ -214,6 +214,20 @@ export function createCelestialLogo({
   group.scale.setScalar(LOGO_SCALE);
   scene.add(group);
 
+  // Portrait screens see a much narrower horizontal FOV. Fit the mark to the
+  // viewport so the wordmark stays whole and readable instead of cropping.
+  let appliedScale = LOGO_SCALE;
+  function fitScale() {
+    const aspect = camera.aspect || 1;
+    const fit = Math.min(1, Math.max(0.68, 0.45 + aspect * 0.38));
+    const next = LOGO_SCALE * fit;
+    if (next !== appliedScale) {
+      appliedScale = next;
+      group.scale.setScalar(next);
+    }
+  }
+  fitScale();
+
   const fx = new THREE.Group();
   fx.name = 'PlotosCelestialLogoFx';
   scene.add(fx);
@@ -224,9 +238,9 @@ export function createCelestialLogo({
     map: backdropTex,
     transparent: true,
     depthWrite: false,
-    opacity: 0.85,
+    opacity: 0.82,
   });
-  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(14, 7.6), backdropMat);
+  const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(10, 5.4), backdropMat);
   backdrop.position.z = -1.6;
   backdrop.renderOrder = -1;
   group.add(backdrop);
@@ -263,7 +277,7 @@ export function createCelestialLogo({
     stardustMats: [],
     starBase: 1.15,
     crystalBase: 0.7,
-    haloBase: 0.34,
+    haloBase: 0.3,
     sparkleBase: 0.95,
   };
 
@@ -300,11 +314,11 @@ export function createCelestialLogo({
 
         if (/Letter_Face/i.test(name)) {
           tuneStandard(m, envMap, {
-            roughness: 0.26, metalness: 0.14, emissive: 0x8f7dff, intensity: 0.2, envIntensity: 0.6,
+            roughness: 0.22, metalness: 0.12, emissive: 0xa08cff, intensity: 0.3, envIntensity: 0.8,
           });
         } else if (/Letter_Side/i.test(name)) {
           tuneStandard(m, envMap, {
-            roughness: 0.46, metalness: 0.2, emissive: 0x6a5aa8, intensity: 0.12, envIntensity: 0.45,
+            roughness: 0.42, metalness: 0.18, emissive: 0x7d6bc4, intensity: 0.18, envIntensity: 0.55,
           });
         } else if (/Orbit/i.test(name)) {
           tuneStandard(m, envMap, {
@@ -422,6 +436,7 @@ export function createCelestialLogo({
 
   function update(time, dt) {
     if (!ready || disposed) return;
+    fitScale();
     const delta = Math.min(dt || 0.016, 0.05);
     localTime += delta;
 
@@ -477,7 +492,7 @@ export function createCelestialLogo({
         state.haloMats[i].opacity = level;
       }
     }
-    backdropMat.opacity = (reduce ? 0.85 : 0.78 + 0.07 * Math.sin(localTime * 0.5 + 1.2));
+    backdropMat.opacity = (reduce ? 0.82 : 0.74 + 0.06 * Math.sin(localTime * 0.5 + 1.2));
 
     if (state.sparkles && preset.twinkle) {
       const twinkle = reduce ? 1 : 0.62 + 0.38 * Math.sin(localTime * 1.05 + 0.8);

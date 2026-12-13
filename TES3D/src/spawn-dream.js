@@ -13,28 +13,28 @@ import * as THREE from 'three';
 
 const QUALITY_PRESETS = {
   low: {
-    ambient: 70,
-    firefly: 8,
+    ambient: 52,
+    firefly: 5,
     mist: 0,
-    arrival: 44,
-    floorBoost: 0.85,
+    arrival: 34,
+    floorBoost: 0.82,
     mistOpacity: 0,
   },
   medium: {
-    ambient: 150,
-    firefly: 16,
-    mist: 12,
-    arrival: 72,
-    floorBoost: 1.0,
-    mistOpacity: 0.055,
+    ambient: 105,
+    firefly: 11,
+    mist: 9,
+    arrival: 54,
+    floorBoost: 0.92,
+    mistOpacity: 0.032,
   },
   high: {
-    ambient: 250,
-    firefly: 26,
-    mist: 20,
-    arrival: 104,
-    floorBoost: 1.1,
-    mistOpacity: 0.075,
+    ambient: 170,
+    firefly: 18,
+    mist: 14,
+    arrival: 80,
+    floorBoost: 1.0,
+    mistOpacity: 0.045,
   },
 };
 
@@ -60,12 +60,12 @@ function makeAmbient(count, floorY, radius, height) {
   const sways = new Float32Array(count);
 
   for (let i = 0; i < count; i++) {
-    // Distribute in a soft disc (sqrt keeps it even, not clustered in the
-    // middle) so motes surround the whole pavilion instead of the camera.
+    // Distribute in a soft outer disc so the character, logo and dais keep a
+    // clear breathing space instead of being veiled by foreground motes.
     const a = rand(0, Math.PI * 2);
-    const r = Math.sqrt(Math.random()) * radius;
+    const r = radius * (0.22 + 0.78 * Math.sqrt(Math.random()));
     positions[i * 3] = Math.cos(a) * r;
-    positions[i * 3 + 1] = rand(0, height);
+    positions[i * 3 + 1] = rand(0.25, height * 0.85);
     positions[i * 3 + 2] = Math.sin(a) * r;
 
     const roll = Math.random();
@@ -76,8 +76,9 @@ function makeAmbient(count, floorY, radius, height) {
 
     seeds[i] = Math.random();
     speeds[i] = rand(0.035, 0.085);
-    sizes[i] = rand(3.5, 12.0);
-    sways[i] = rand(0.12, 0.55);
+    // Most motes are fine stardust; a small tail stays larger for depth.
+    sizes[i] = Math.random() > 0.94 ? rand(4.5, 7.5) : rand(1.2, 3.2);
+    sways[i] = rand(0.08, 0.42);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -98,7 +99,7 @@ function makeAmbient(count, floorY, radius, height) {
       uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
       uFloor: { value: floorY },
       uHeight: { value: height },
-      uOpacity: { value: 0.85 },
+      uOpacity: { value: 0.58 },
     },
     vertexShader: /* glsl */ `
       attribute vec3 aColor;
@@ -119,7 +120,7 @@ function makeAmbient(count, floorY, radius, height) {
         p.x += sin(uTime * 0.32 + aSeed * 6.283 + position.z * 0.55) * aSway;
         p.z += cos(uTime * 0.26 + aSeed * 6.283 + position.x * 0.5) * aSway * 0.85;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (70.0 / max(-mv.z, 0.1)), 1.0, 22.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (34.0 / max(-mv.z, 0.1)), 1.0, 14.0);
         float fade = smoothstep(0.0, 0.14, t) * (1.0 - smoothstep(0.7, 1.0, t));
         vAlpha = fade;
         vColor = aColor;
@@ -127,15 +128,16 @@ function makeAmbient(count, floorY, radius, height) {
       }
     `,
     fragmentShader: /* glsl */ `
+      uniform float uOpacity;
       varying vec3 vColor;
       varying float vAlpha;
       void main() {
         vec2 d = gl_PointCoord - 0.5;
         float r = clamp(length(d) * 2.0, 0.0, 1.0);
         float core = 1.0 - smoothstep(0.0, 1.0, r);
-        float glow = pow(core, 2.1);
+        float glow = pow(core, 2.4);
         if (glow < 0.01) discard;
-        gl_FragColor = vec4(vColor * (0.85 + glow * 0.75), glow * vAlpha * 0.9);
+        gl_FragColor = vec4(vColor * (0.8 + glow * 0.45), glow * vAlpha * uOpacity);
       }
     `,
   });
@@ -165,7 +167,7 @@ function makeFireflies(count, floorY, radius) {
 
     seeds[i] = Math.random();
     speeds[i] = rand(0.5, 1.15);
-    sizes[i] = rand(5.0, 10.0);
+    sizes[i] = rand(1.8, 4.2);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -199,9 +201,9 @@ function makeFireflies(count, floorY, radius) {
         p.z += cos(t * 0.49) * 0.7 + cos(t * 1.61) * 0.16;
         p.y += sin(t * 0.71) * 0.35;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (80.0 / max(-mv.z, 0.1)), 1.0, 18.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (44.0 / max(-mv.z, 0.1)), 1.0, 11.0);
         float blink = pow(0.5 + 0.5 * sin(uTime * 1.5 + aSeed * 19.0), 3.0);
-        vAlpha = 0.25 + blink * 0.75;
+        vAlpha = 0.18 + blink * 0.55;
         vColor = aColor;
         gl_Position = projectionMatrix * mv;
       }
@@ -214,7 +216,7 @@ function makeFireflies(count, floorY, radius) {
         float r = clamp(length(d) * 2.0, 0.0, 1.0);
         float glow = pow(1.0 - smoothstep(0.0, 1.0, r), 2.4);
         if (glow < 0.01) discard;
-        gl_FragColor = vec4(vColor * (1.0 + glow * 0.8), glow * vAlpha);
+        gl_FragColor = vec4(vColor * (1.0 + glow * 0.55), glow * vAlpha * 0.75);
       }
     `,
   });
@@ -236,7 +238,7 @@ function makeMist(count, floorY, radius, opacity) {
     positions[i * 3 + 2] = Math.sin(a) * r;
     seeds[i] = Math.random();
     speeds[i] = rand(0.03, 0.07);
-    sizes[i] = rand(90.0, 190.0);
+    sizes[i] = rand(58.0, 128.0);
   }
 
   const geo = new THREE.BufferGeometry();
@@ -269,7 +271,7 @@ function makeMist(count, floorY, radius, opacity) {
         p.z += cos(t * 0.33) * 1.2;
         p.y += sin(t * 0.52 + aSeed * 4.0) * 0.22;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (40.0 / max(-mv.z, 0.1)), 18.0, 320.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (40.0 / max(-mv.z, 0.1)), 18.0, 220.0);
         float breathe = 0.55 + 0.45 * sin(uTime * 0.22 + aSeed * 12.0);
         vAlpha = breathe * smoothstep(0.0, 0.35, aSeed) * (1.0 - smoothstep(0.75, 1.0, aSeed));
         gl_Position = projectionMatrix * mv;
@@ -343,6 +345,10 @@ function makeFloorEnergy(radius, floorY) {
                     + band(r, 0.735, 0.022) * (0.5 + 0.5 * sin(ang * 8.0 - uTime * 0.6))
                     + band(r, 0.93, 0.02) * (0.5 + 0.5 * sin(ang * 4.0 + uTime * 0.5));
 
+        // One restrained cyan/lavender highlight sweeping around the floor.
+        float arc = smoothstep(-0.2, 0.95, sin(ang - uTime * 0.42 + 0.7));
+        float detail = band(r, 0.70, 0.007) * (0.18 + arc * 0.82);
+
         // Central star / dais: gentle radial breathing.
         float core = (1.0 - smoothstep(0.0, 0.19, r)) * (0.55 + 0.45 * sin(uTime * 0.9));
         float halo = band(r, 0.0, 0.22) * 0.35;
@@ -355,10 +361,11 @@ function makeFloorEnergy(radius, floorY) {
 
         float arrival = uArrival * (0.25 + 0.75 * (1.0 - smoothstep(0.0, 0.85, r)));
 
-        float energy = (rings * 0.34 + core * 0.5 + halo * 0.3 + ripple * 0.45 + arrival * 0.8) * edge;
-        float alpha = energy * uIntensity * (0.16 + uNight * 0.1);
+        float energy = (rings * 0.28 + detail * 0.34 + core * 0.42 + halo * 0.24 + ripple * 0.34 + arrival * 0.8) * edge;
+        float alpha = energy * uIntensity * (0.13 + uNight * 0.08);
         vec3 col = mix(uCyan, uLavender, clamp(r * 0.85 + 0.15, 0.0, 1.0));
-        col = mix(col, vec3(1.0), core * 0.25);
+        col = mix(col, uCyan, detail * 0.32);
+        col = mix(col, vec3(1.0), core * 0.22);
         gl_FragColor = vec4(col, alpha);
       }
     `,
@@ -434,7 +441,7 @@ function makeArrivalParticles(count, radius, floorY) {
     positions[i * 3 + 1] = floorY + rand(0.05, 0.35);
     positions[i * 3 + 2] = Math.sin(a) * r;
     seeds[i] = Math.random();
-    sizes[i] = rand(4.0, 9.0);
+    sizes[i] = rand(2.4, 5.4);
     const col = Math.random() > 0.5 ? C.cyan : C.lavender;
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
@@ -473,7 +480,7 @@ function makeArrivalParticles(count, radius, floorY) {
         p.x += position.x * uProgress * 0.6 + sin(t * 6.283 + aSeed * 8.0) * 0.12;
         p.z += position.z * uProgress * 0.6 + cos(t * 6.283 + aSeed * 8.0) * 0.12;
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_PointSize = clamp(aSize * uPixelRatio * (75.0 / max(-mv.z, 0.1)), 1.0, 18.0);
+        gl_PointSize = clamp(aSize * uPixelRatio * (52.0 / max(-mv.z, 0.1)), 1.0, 12.0);
         float fade = smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.55, 1.0, t));
         vAlpha = fade * (1.0 - smoothstep(0.55, 1.0, uProgress)) * uActive;
         vColor = aColor;
@@ -488,7 +495,7 @@ function makeArrivalParticles(count, radius, floorY) {
         float r = clamp(length(d) * 2.0, 0.0, 1.0);
         float glow = pow(1.0 - smoothstep(0.0, 1.0, r), 2.2);
         if (glow < 0.01) discard;
-        gl_FragColor = vec4(vColor * (1.0 + glow * 0.9), glow * vAlpha);
+        gl_FragColor = vec4(vColor * (1.0 + glow * 0.6), glow * vAlpha * 0.8);
       }
     `,
   });
@@ -617,11 +624,13 @@ export function createSpawnDream({
     mist.material.uniforms.uOpacity.value = preset.mistOpacity;
 
     floorEnergy.material.uniforms.uIntensity.value = preset.floorBoost;
+    ambient.material.uniforms.uOpacity.value =
+      name === 'low' ? 0.42 : name === 'medium' ? 0.5 : 0.58;
 
     // Auto-downgrade must be a one-way, quiet transition; never rebuilds.
     if (auto) {
       // Lower layers stay gentle rather than snapping to zero.
-      ambient.material.uniforms.uOpacity.value = 0.72;
+      ambient.material.uniforms.uOpacity.value -= 0.04;
     }
   }
 
