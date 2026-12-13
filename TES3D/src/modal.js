@@ -590,8 +590,10 @@ export function createModalFrame({ trigger, canOpen, isScreenHit } = {}) {
 
   // The embedded page's own "Back" button asks the world to close the modal.
   window.addEventListener('message', (e) => {
-    if (e.source !== frame.contentWindow) return;
-    if (e.data?.type === 'plotos:close-modal') close();
+    if (e.data?.type !== 'plotos:close-modal') return;
+    const fromChild = Array.from(frames.values()).some((f) => f.contentWindow === e.source);
+    if (!fromChild) return;
+    close();
   });
 
   // --- Animation loop ----------------------------------------------------

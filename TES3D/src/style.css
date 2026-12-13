@@ -129,6 +129,10 @@ body {
   white-space: nowrap;
 }
 
+.badge[hidden] {
+  display: none;
+}
+
 .badge-brand {
   color: var(--color-ember-deep);
   background: var(--color-ember-50);

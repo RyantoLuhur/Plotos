@@ -25,26 +25,55 @@ const LERP = 10;                // higher = snappier remote avatars
 const TAG_Y = 1.3;              // name tag height (character is ~0.9 units tall)
 const RING_INNER = 0.16;        // matches the local player's floor ring
 const RING_OUTER = 0.21;
+const HEARTBEAT_INTERVAL = 25000;
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function readSameOriginParentApi(sameOrigin) {
+  try {
+    if (!window.parent || window.parent === window) return '';
+    if (window.parent.location.origin !== sameOrigin) return '';
+    return window.parent.__PLOTOS_API_ORIGIN__ || window.parent.PLOTOS_API || '';
+  } catch {
+    return '';
+  }
+}
 
 function resolveSocketUrl() {
   const params = new URLSearchParams(window.location.search);
   const sameOrigin = window.location.origin;
-  const allowedOrigins = Array.isArray(window.PLOTOS_ALLOWED_API_ORIGINS)
-    ? window.PLOTOS_ALLOWED_API_ORIGINS.map((origin) => {
-        try {
-          return new URL(origin, sameOrigin).origin;
-        } catch {
-          return null;
-        }
-      }).filter(Boolean)
-    : [];
-  let base = window.PLOTOS_API || sameOrigin;
+  const parentApiOrigin = readSameOriginParentApi(sameOrigin);
+  const allowedOrigins = new Set();
+  const addAllowedOrigin = (origin) => {
+    if (!origin) return;
+    try {
+      const parsed = new URL(origin, sameOrigin);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        allowedOrigins.add(parsed.origin);
+      }
+    } catch {
+      /* ignore malformed allowed origin */
+    }
+  };
+  if (Array.isArray(window.PLOTOS_ALLOWED_API_ORIGINS)) {
+    for (const origin of window.PLOTOS_ALLOWED_API_ORIGINS) addAllowedOrigin(origin);
+  }
+  addAllowedOrigin(parentApiOrigin);
+  addAllowedOrigin(window.PLOTOS_API);
+
+  let base = window.PLOTOS_API || parentApiOrigin || sameOrigin;
   const requested = params.get('api');
   if (requested) {
     try {
       const candidate = new URL(requested, sameOrigin);
       if (candidate.protocol === 'https:' || candidate.protocol === 'http:') {
-        if (candidate.origin === sameOrigin || allowedOrigins.includes(candidate.origin)) {
+        const bothLoopback =
+          LOOPBACK_HOSTS.has(window.location.hostname) &&
+          LOOPBACK_HOSTS.has(candidate.hostname);
+        if (
+          candidate.origin === sameOrigin ||
+          allowedOrigins.has(candidate.origin) ||
+          bothLoopback
+        ) {
           base = candidate.origin;
         }
       }
@@ -378,6 +407,7 @@ export function createMultiplayer({
   let disposed = false;
   let attempt = 0;
   let retryTimer = 0;
+  let heartbeatTimer = 0;
   let lastSent = 0;
   let lastPose = { x: 0, y: 0, z: 0, ry: 0 };
   let prevPose = { x: 0, y: 0, z: 0, ry: 0 };
@@ -385,6 +415,36 @@ export function createMultiplayer({
   const emitStatus = () => {
     if (onStatus) onStatus({ connected: !!socket && socket.readyState === 1, count: peers.size });
   };
+
+  function stopHeartbeat() {
+    if (!heartbeatTimer) return;
+    window.clearInterval(heartbeatTimer);
+    heartbeatTimer = 0;
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    heartbeatTimer = window.setInterval(() => {
+      send({ t: 'ping' });
+    }, HEARTBEAT_INTERVAL);
+  }
+
+  function sendInitialPose() {
+    if (!socket || socket.readyState !== 1 || !getLocalPose) return;
+    const p = getLocalPose();
+    if (!p) return;
+    lastPose = p;
+    prevPose = p;
+    lastSent = performance.now();
+    send({
+      t: 'pose',
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      ry: p.ry,
+      motion: p.motion || 'idle',
+    });
+  }
 
   // Swap the cheap capsule placeholder for the real character once its GLB
   // template is ready. Returns true when a clone was attached.
@@ -525,6 +585,7 @@ export function createMultiplayer({
         selfId = msg.id;
         for (const p of msg.peers || []) addPeer(p);
         emitStatus();
+        sendInitialPose();
         break;
       case 'join':
         addPeer(msg.peer);
@@ -587,6 +648,8 @@ export function createMultiplayer({
 
     ws.onopen = () => {
       attempt = 0;
+      lastSent = 0;
+      startHeartbeat();
     };
     ws.onmessage = (event) => {
       let msg;
@@ -598,6 +661,7 @@ export function createMultiplayer({
       applyMessage(msg);
     };
     ws.onclose = () => {
+      stopHeartbeat();
       if (socket === ws) socket = null;
       selfId = null;
       // Without this the other visitors stay frozen in the scene while the
@@ -693,6 +757,7 @@ export function createMultiplayer({
     }
   }
 
+  emitStatus();
   connect();
 
   return {
@@ -730,6 +795,7 @@ export function createMultiplayer({
     selfId: () => selfId,
     dispose() {
       disposed = true;
+      stopHeartbeat();
       window.clearTimeout(retryTimer);
       retryTimer = 0;
       for (const id of [...peers.keys()]) removePeer(id);

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { prewarmServer } from "../api/client";
 import {
   PORTALS,
   PORTAL_KEYS,
@@ -26,6 +27,9 @@ interface WorldBridgeMessage {
 // unset (Vite proxy / Vercel rewrite). Point it at the API origin explicitly
 // when one is configured, so the multiplayer WebSocket also works in production.
 const API_ORIGIN = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+if (API_ORIGIN && typeof window !== "undefined") {
+  window.__PLOTOS_API_ORIGIN__ = API_ORIGIN;
+}
 const NAME_KEY = "plotos:name";
 const MAX_NAME = 24;
 
@@ -57,6 +61,10 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
   const readyRef = useRef(false);
 
   const activeDefinition = activePortal ? PORTALS[activePortal] : null;
+
+  useEffect(() => {
+    void prewarmServer();
+  }, []);
 
   const worldSrc = useMemo(() => {
     const params = new URLSearchParams();

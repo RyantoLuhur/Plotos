@@ -4015,7 +4015,7 @@ function updateOnlineBadge(state) {
   el.hidden = !connected;
   el.classList.toggle('badge-positive', connected);
   el.classList.toggle('badge-neutral', !connected);
-  if (text) text.textContent = `${(state?.count ?? 0) + 1} online`;
+  if (text) text.textContent = connected ? `${(state?.count ?? 0) + 1} online` : 'Offline';
   el.title = connected ? 'Visitors sharing the campus right now' : 'Shared world offline';
 }
 
