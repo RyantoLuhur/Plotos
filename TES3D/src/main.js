@@ -25,6 +25,7 @@ import { createBackgroundMusic } from './audio.js';
 import { applyPlotosLogos } from './plotos-logo.js';
 import { createDreamDimension, detectDreamQuality } from './dream-dimension.js';
 import { createSpawnDream } from './spawn-dream.js';
+import { createCelestialLogo } from './celestial-logo.js';
 
 // --- DOM Elements ---
 const container = document.getElementById('canvas-container');
@@ -1290,6 +1291,7 @@ let workspaceVFX = null;
 let shareWallVFX = null;
 let dreamDimension = null;
 let spawnDream = null;
+let celestialLogo = null;
 let teleportMenu = null;
 let multiplayer = null;
 let chatLog = null;
@@ -2228,6 +2230,22 @@ Promise.all([
     quality: dreamQuality,
     getNight: () => currentNightFactor,
     lampLights,
+  });
+
+  // Approved celestial logo, floating above the spawn star. Lazy materials and
+  // shader-only accents keep it inside the same mobile budget as the plaza.
+  if (celestialLogo) {
+    celestialLogo.dispose();
+    celestialLogo = null;
+  }
+  celestialLogo = createCelestialLogo({
+    scene,
+    camera,
+    deckY: DECK_Y,
+    centerX: SPAWN_CENTER_X,
+    centerZ: SPAWN_CENTER_Z,
+    quality: dreamQuality,
+    getNight: () => currentNightFactor,
   });
 
   // Our particle/VFX themes (gold · white · cyan · lavender) over the whole
@@ -4376,6 +4394,8 @@ function animate() {
   if (dreamDimension) dreamDimension.update(elapsed, dt);
   // Spawn pavilion welcome: arrival wave + motes, fireflies, mist, floor glow.
   if (spawnDream) spawnDream.update(elapsed, dt);
+  // Celestial logo: float, orbit, shimmer, halo + lightweight energy ring.
+  if (celestialLogo) celestialLogo.update(elapsed, dt);
 
   // Remote visitors: throttled pose upload + smooth avatar interpolation.
   if (multiplayer) multiplayer.update(dt);
@@ -4444,6 +4464,10 @@ window.addEventListener('pagehide', () => {
   if (spawnDream) {
     spawnDream.dispose();
     spawnDream = null;
+  }
+  if (celestialLogo) {
+    celestialLogo.dispose();
+    celestialLogo = null;
   }
   if (dreamDimension) {
     dreamDimension.dispose();
