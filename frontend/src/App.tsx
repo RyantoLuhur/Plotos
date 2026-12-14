@@ -1478,7 +1478,10 @@ export function App() {
     <Suspense fallback={<RouteFallback />}>
       <LandingPage
         onStart={() => navigateToUpload()}
-        onExplore={() => navigateToExplore()}
+        onExplore={() => {
+          setExploreResume(null);
+          navigateToExplore();
+        }}
         onEnterWorld={navigateToWorld}
       />
     </Suspense>
