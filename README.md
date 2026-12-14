@@ -7,7 +7,7 @@
 
 > Understand the market. Identify your gaps. Build your future.
 
-Plotos is a career-intelligence platform for students, fresh graduates, and educators across **all majors and regions**. It combines a single **5-step Find Job assessment**, a sourced **Career Deep Dive (Explore)** experience, a personalized **workspace**, and an explorable **3D campus** called the Plotos World.
+Plotos is a career-intelligence platform for students, fresh graduates, and educators across **all majors and regions**. It combines a **5-step Find Job assessment**, **Career Deep Dive & Career Search (Explore)**, a personalized **workspace**, and a shared multiplayer **3D World**.
 
 Built for the **XMUM AI Agent Innovation Competition 2026**.
 
@@ -20,20 +20,20 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
       <sub><em>Landing: understand the market, identify your gaps.</em></sub>
     </td>
     <td width="50%" align="center">
-      <img src="https://github.com/user-attachments/assets/edbad4b1-bbe4-4c3b-9cc0-14f8b9412849" alt="Plotos 3D World campus" width="100%" />
+      <img src="https://github.com/user-attachments/assets/edbad4b1-bbe4-4c3b-9cc0-14f8b9412849" alt="Plotos 3D World" width="100%" />
       <br />
-      <sub><em>Plotos 3D World: each building is a portal into the product.</em></sub>
+      <sub><em>Plotos 3D World: launch career workflows in-world and meet peers in real time.</em></sub>
     </td>
   </tr>
 </table>
 ## Highlights
 
-- **Find Job (5 steps)** — CV upload (+ optional curriculum) → confirm profile → live ranked jobs + market snapshot → skill gaps → on-demand skill roadmap + capstone review.
+- **Find Job (5 steps)** — CV upload (+ optional curriculum) → confirm profile → live ranked jobs + market snapshot → skill gaps → on-demand skill roadmap + quote-verified capstone review.
 - **Career Coach & evidence** — a coach card on `/jobs` and `/gaps` summarizes priorities from the stored run, and every job requirement shows whether it is matched, unconfirmed/needs proof, or missing. The same proof state is used by the job card, gap page, and “Why this match” drawer.
-- **Career agent API** — `POST /api/agent/ask` answers questions about an existing run (job, gaps, roadmap) from stored data only; deterministic replies first, LLM phrasing validated against the same allowlist. The in-product conversational console is deferred.
-- **Explore (F14)** — enter any occupation and location, then get a sourced D1–D6 career profile including challenges and trade-offs.
+- **Career agent API** — `POST /api/agent/ask` answers questions about an existing run (job, gaps, roadmap) from stored data only; deterministic replies first, LLM phrasing validated against the same allowlist.
+- **Explore & Career Search (`/explore`)** — two CV-free modes: **Explore a Career** generates a sourced six-dimension career brief (including challenges and trade-offs), while **Career Search** (`POST /api/jobs/search-raw`) lets users browse live market postings directly without uploading a CV or curriculum.
 - **Workspace (`/account`)** — saved jobs and statuses, saved roadmaps, progress/proofs, capstone reviews, and history.
-- **3D World (`/world`)** — a Three.js floating campus with avatar exploration, portals into the product, game-style fullscreen, in-world teleport, and a celestial dream sky. Its **Share Wall** is a social layer where students post a compact career profile and find peers with similar goals.
+- **3D World (`/world`)** — a Three.js floating-island world with **real-time multiplayer presence and chat** (WebSocket, up to 32 concurrent visitors per backend process), interactive stations opening career workflows in-world, background-task inbox notifications (**Messages** + Otty badge), game-style fullscreen, in-world teleport, and a celestial dream sky. Its **Share Wall** lets students post a compact career profile and find peers with similar goals.
 - **Multi-agent backend** — LangGraph workflow with Profile Analyst, Market Intelligence, Career Coach, and Evidence Validator; all scoring and math stay deterministic in Python.
 - **Efficient repeat searches** — the search key is LLM-normalized (`role + location + mode + schema`), cached for 30 days and shared across users. Postings are public; matches, gaps, and coaching are always recomputed per profile. An identical search within 30 minutes returns the completed run instead of rerunning the pipeline.
 - **Refresh-safe Hub** — in-app navigation resumes assessment progress; a browser refresh starts the Hub assessment clean instead of resurrecting a stale step.
@@ -44,26 +44,26 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 
 ```
 ┌──────────────────────────────┐        ┌───────────────────────────────┐
-│  React 19 + Vite 6 frontend  │  /api  │  FastAPI + LangGraph backend  │
+│  React 19 + Vite 6 frontend  │  REST  │  FastAPI + LangGraph backend  │
 │  - landing / assessment      │ ─────► │  - runs, jobs, gaps, roadmap  │
-│  - explore / workspace       │  SSE   │  - profiles, accounts, auth   │
-│  - /world (iframe)           │        │  - SerpApi / Tavily / DeepSeek │
+│  - explore / career search   │  SSE   │  - profiles, accounts, auth   │
+│  - workspace / /world        │   WS   │  - SerpApi / Tavily / DeepSeek │
 └──────────────┬───────────────┘        └───────────────────────────────┘
                │ postMessage
 ┌──────────────▼───────────────┐
-│  TES3D (Three.js campus)     │
+│  TES3D (Three.js 3D World)   │
 │  - floating islands/bridges  │
-│  - avatar, teleport, portals │
-│  - GLSL celestial sky        │
+│  - multiplayer presence/chat │
+│  - teleport & GLSL sky       │
 └──────────────────────────────┘
 ```
 
 - **Frontend:** React 19, TypeScript 5.7, Vite 6, Tailwind CSS v4.
-- **3D World:** Three.js 0.170, custom GLSL sky, GLB assets, adaptive quality.
+- **3D World:** Three.js 0.170, WebSocket multiplayer (up to 32 concurrent visitors per worker), custom GLSL sky, GLB assets, adaptive quality.
 - **Backend:** FastAPI, Pydantic v2, SQLAlchemy 2, LangGraph, `pypdf`.
 - **LLM:** DeepSeek (`deepseek-flash`) by default; `none` keeps everything deterministic/offline.
 - **Search:** SerpApi Deep Search with Tavily fallback; LLM-normalized cross-user cache, 24-hour bundle cache, 30-minute run reuse, and budget guards.
-- **Data:** SQLite (WAL) by default, PostgreSQL-ready.
+- **Data:** 24 tables — SQLite (WAL) locally, PostgreSQL in production.
 
 ---
 
@@ -76,14 +76,12 @@ Built for the **XMUM AI Agent Innovation Competition 2026**.
 │  └─ public/campus/      generated copy of TES3D (gitignored)
 ├─ backend/               FastAPI + LangGraph service
 │  ├─ app/                routes, agents, services, models
-│  ├─ tests/              pytest suite
+│  ├─ tests/              pytest suite (24 test files)
 │  └─ scripts/            smoke and flow checks
-├─ TES3D/                 3D campus source (Three.js)
+├─ TES3D/                 3D World source (Three.js)
 │  ├─ index.html
-│  ├─ src/                main scene, VFX, teleport, UI
+│  ├─ src/                main scene, multiplayer, VFX, teleport, UI
 │  └─ assets/             GLB models, textures, music
-├─ PRD.md                 product requirements (v7.4)
-├─ DEPLOYMENT.md          deployment notes
 ├─ render.yaml            Render backend blueprint
 └─ vercel.json            Vercel frontend build + SPA rewrites
 ```
@@ -155,9 +153,9 @@ Open <http://localhost:5173/world>.
 | `/jobs` | Step 3 — ranked jobs + market snapshot |
 | `/gaps` | Step 4 — skill gap analyzer |
 | `/roadmap` | Step 5 — on-demand skill roadmap + capstone |
-| `/explore` | Career Deep Dive (D1–D6); `?demo=true` for offline demo |
+| `/explore` | Career Deep Dive (six dimensions) & Career Search (no CV required); `?demo=true` for offline demo |
 | `/account` | Workspace: account, saved jobs, roadmaps, history |
-| `/world` | 3D Plotos campus |
+| `/world` | Plotos 3D World (multiplayer) |
 | `/sharewall` | Share Wall — peer career profiles and discovery |
 
 ---
@@ -181,7 +179,7 @@ The celestial sky (full moon, nebula, aurora, constellations, layered clouds) is
 
 ### Social layer
 
-The **Share Wall** is the world's social surface: a career-profile board for name, headline, university, major, skills, portfolio/LinkedIn links, a short description, and one achievement. Students browse it in-world or at `/sharewall` to find peers with the same target role, tech stack, or project interests. It is currently single-player (profiles, not live avatars); real-time presence, proximity chat, and themed meetups are the next milestone.
+The **3D World** includes live WebSocket multiplayer presence and world chat (up to 32 concurrent visitors per backend process), alongside the **Share Wall**—a career-profile board for name, headline, university, major, skills, portfolio/LinkedIn links, a short description, and one achievement. Students browse it in-world or at `/sharewall` to find peers with the same target role, tech stack, or project interests.
 
 ---
 
@@ -244,8 +242,6 @@ See `backend/.env.example` for the full list, budgets, caches, and rate limits.
 - Set `VITE_API_URL` and `PLOTOS_CORS_ORIGINS` when frontend and API are on different hosts.
 - Secrets (`PLOTOS_LLM_API_KEY`, `PLOTOS_SERPAPI_API_KEY`, `PLOTOS_SEARCH_API_KEY`) are `sync: false` in `render.yaml`; set them in the Render dashboard.
 
-More detail in `DEPLOYMENT.md`.
-
 ---
 
 ## Search caching & repeat runs
@@ -279,16 +275,15 @@ More detail in `DEPLOYMENT.md`.
 
 ## Documentation
 
-- `PRD.md` — product requirements, current implementation baseline, and feature status
-- `Plotos_Proposal_XMUM_2026.tex` — competition proposal and technical report (source; not compiled here)
-- `DEPLOYMENT.md` — deployment checklist and environment setup
-- `DESIGN.md` — visual and UX direction
-- `TES3D/README.md` — 3D world source notes
+- `backend/README.md` — backend setup and API notes
+- `TES3D/README.md` — 3D World source notes
+- `TES3D/docs/PRD.md` — 3D World design notes
+- `frontend/ASSETS.md` — frontend asset notes
 
 ---
 
 ## Status
 
-Current baseline: **v7.5** (12 Dec 2026). Backend suite: **174 tests passing** across 19 files. The in-product Career Coach card, requirement evidence states, normalized cross-user search cache, and repeat-run reuse are live; the conversational Otty console is still deferred. Feature freeze for the competition submission is in effect; only critical fixes after this point. Real-time multiplayer presence is planned as the next 3D World milestone and is not part of the current build.
+Current baseline (15 Dec 2026): **201 backend tests** across **24 test files** passing in offline mode. Live features include the 5-step Find Job assessment, Career Coach & requirement evidence states, normalized cross-user search cache, repeat-run reuse, **Explore & Career Search** (CV-free job search), quote-verified capstone review, and the **3D World** with 32-player WebSocket multiplayer presence/chat and background-task inbox notifications. Deployed on Vercel (frontend) and Render + PostgreSQL (backend).
 
 Built with care for XMUM AI Agent Innovation Competition 2026.
