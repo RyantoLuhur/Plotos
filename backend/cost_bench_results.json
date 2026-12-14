@@ -16,14 +16,14 @@
       "location": "Worldwide",
       "specialization": "AI Engineer"
     },
-    "workDir": "C:\\Users\\USER\\AppData\\Local\\Temp\\plotos-cost-bench-j6iff4pt"
+    "workDir": "C:\\Users\\USER\\AppData\\Local\\Temp\\plotos-cost-bench-u0z2vkn_"
   },
   "passes": {
     "assessment_cold": {
       "phases": [
         {
           "phase": "upload CV + curriculum",
-          "seconds": 11.14,
+          "seconds": 15.06,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -31,19 +31,19 @@
             "webSearchCalls": 0,
             "modelCalls": 3,
             "modelInputTokens": 4009,
-            "modelOutputTokens": 1433
+            "modelOutputTokens": 1456
           },
           "cost": {
             "searchUsd": 0.0,
             "linkUsd": 0.0,
-            "modelUsd": 0.002922,
-            "totalUsd": 0.002922,
-            "totalRm": 0.0137
+            "modelUsd": 0.00295,
+            "totalUsd": 0.00295,
+            "totalRm": 0.0139
           }
         },
         {
           "phase": "create profile",
-          "seconds": 0.06,
+          "seconds": 0.07,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -63,7 +63,7 @@
         },
         {
           "phase": "confirm profile",
-          "seconds": 0.05,
+          "seconds": 0.06,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -83,27 +83,27 @@
         },
         {
           "phase": "full assessment run",
-          "seconds": 49.3,
+          "seconds": 49.8,
           "counters": {
             "searchCalls": 3,
             "youtubeCalls": 0,
             "googleCalls": 0,
             "webSearchCalls": 0,
-            "modelCalls": 20,
-            "modelInputTokens": 35947,
-            "modelOutputTokens": 75362
+            "modelCalls": 18,
+            "modelInputTokens": 31657,
+            "modelOutputTokens": 66083
           },
           "cost": {
             "searchUsd": 0.024,
             "linkUsd": 0.0,
-            "modelUsd": 0.101218,
-            "totalUsd": 0.125218,
-            "totalRm": 0.5885
+            "modelUsd": 0.088797,
+            "totalUsd": 0.112797,
+            "totalRm": 0.5301
           }
         },
         {
           "phase": "ranked jobs",
-          "seconds": 0.25,
+          "seconds": 0.19,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -123,47 +123,47 @@
         },
         {
           "phase": "skill gaps",
-          "seconds": 2.53,
+          "seconds": 1.2,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
             "googleCalls": 0,
             "webSearchCalls": 0,
             "modelCalls": 2,
-            "modelInputTokens": 3013,
-            "modelOutputTokens": 173
+            "modelInputTokens": 3015,
+            "modelOutputTokens": 168
           },
           "cost": {
             "searchUsd": 0.0,
             "linkUsd": 0.0,
-            "modelUsd": 0.001111,
-            "totalUsd": 0.001111,
+            "modelUsd": 0.001106,
+            "totalUsd": 0.001106,
             "totalRm": 0.0052
           }
         },
         {
           "phase": "roadmap generation",
-          "seconds": 10.67,
+          "seconds": 6.63,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
             "googleCalls": 0,
-            "webSearchCalls": 9,
+            "webSearchCalls": 0,
             "modelCalls": 2,
-            "modelInputTokens": 2811,
-            "modelOutputTokens": 1947
+            "modelInputTokens": 2552,
+            "modelOutputTokens": 1652
           },
           "cost": {
             "searchUsd": 0.0,
-            "linkUsd": 0.072,
-            "modelUsd": 0.00318,
-            "totalUsd": 0.07518,
-            "totalRm": 0.3533
+            "linkUsd": 0.0,
+            "modelUsd": 0.002748,
+            "totalUsd": 0.002748,
+            "totalRm": 0.0129
           }
         },
         {
           "phase": "roadmap save",
-          "seconds": 0.77,
+          "seconds": 0.36,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -187,26 +187,26 @@
           "searchCalls": 3,
           "youtubeCalls": 0,
           "googleCalls": 0,
-          "webSearchCalls": 9,
-          "modelCalls": 27,
-          "modelInputTokens": 45780,
-          "modelOutputTokens": 78915
+          "webSearchCalls": 0,
+          "modelCalls": 25,
+          "modelInputTokens": 41233,
+          "modelOutputTokens": 69359
         },
         "cost": {
           "searchUsd": 0.024,
-          "linkUsd": 0.072,
-          "modelUsd": 0.108432,
-          "totalUsd": 0.204432,
-          "totalRm": 0.9608
+          "linkUsd": 0.0,
+          "modelUsd": 0.095601,
+          "totalUsd": 0.119601,
+          "totalRm": 0.5621
         }
       },
-      "seconds": 74.77
+      "seconds": 73.37
     },
     "assessment_warm": {
       "phases": [
         {
           "phase": "full assessment run",
-          "seconds": 0.11,
+          "seconds": 0.49,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -226,7 +226,7 @@
         },
         {
           "phase": "ranked jobs",
-          "seconds": 1.13,
+          "seconds": 0.07,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -246,7 +246,7 @@
         },
         {
           "phase": "skill gaps",
-          "seconds": 0.14,
+          "seconds": 0.06,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -266,27 +266,27 @@
         },
         {
           "phase": "roadmap generation",
-          "seconds": 8.71,
+          "seconds": 6.3,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
             "googleCalls": 0,
-            "webSearchCalls": 6,
+            "webSearchCalls": 0,
             "modelCalls": 2,
-            "modelInputTokens": 2786,
-            "modelOutputTokens": 1808
+            "modelInputTokens": 2539,
+            "modelOutputTokens": 1507
           },
           "cost": {
             "searchUsd": 0.0,
-            "linkUsd": 0.048,
-            "modelUsd": 0.003005,
-            "totalUsd": 0.051005,
-            "totalRm": 0.2397
+            "linkUsd": 0.0,
+            "modelUsd": 0.00257,
+            "totalUsd": 0.00257,
+            "totalRm": 0.0121
           }
         },
         {
           "phase": "roadmap save",
-          "seconds": 0.44,
+          "seconds": 0.87,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -310,26 +310,26 @@
           "searchCalls": 0,
           "youtubeCalls": 0,
           "googleCalls": 0,
-          "webSearchCalls": 6,
+          "webSearchCalls": 0,
           "modelCalls": 2,
-          "modelInputTokens": 2786,
-          "modelOutputTokens": 1808
+          "modelInputTokens": 2539,
+          "modelOutputTokens": 1507
         },
         "cost": {
           "searchUsd": 0.0,
-          "linkUsd": 0.048,
-          "modelUsd": 0.003005,
-          "totalUsd": 0.051005,
-          "totalRm": 0.2397
+          "linkUsd": 0.0,
+          "modelUsd": 0.00257,
+          "totalUsd": 0.00257,
+          "totalRm": 0.0121
         }
       },
-      "seconds": 10.53
+      "seconds": 7.79
     },
     "explore_cold": {
       "phases": [
         {
           "phase": "explore run (D1-D6)",
-          "seconds": 0.07,
+          "seconds": 0.1,
           "counters": {
             "searchCalls": 0,
             "youtubeCalls": 0,
@@ -349,44 +349,44 @@
         },
         {
           "phase": "explore pipeline (D1-D6)",
-          "seconds": 42.02,
+          "seconds": 43.17,
           "counters": {
-            "searchCalls": 12,
+            "searchCalls": 0,
             "youtubeCalls": 0,
             "googleCalls": 0,
             "webSearchCalls": 0,
-            "modelCalls": 8,
-            "modelInputTokens": 15933,
-            "modelOutputTokens": 30521
+            "modelCalls": 5,
+            "modelInputTokens": 9781,
+            "modelOutputTokens": 19471
           },
           "cost": {
-            "searchUsd": 0.096,
+            "searchUsd": 0.0,
             "linkUsd": 0.0,
-            "modelUsd": 0.041405,
-            "totalUsd": 0.137405,
-            "totalRm": 0.6458
+            "modelUsd": 0.026299,
+            "totalUsd": 0.026299,
+            "totalRm": 0.1236
           }
         }
       ],
       "totals": {
         "counters": {
-          "searchCalls": 12,
+          "searchCalls": 0,
           "youtubeCalls": 0,
           "googleCalls": 0,
           "webSearchCalls": 0,
-          "modelCalls": 8,
-          "modelInputTokens": 15933,
-          "modelOutputTokens": 30521
+          "modelCalls": 5,
+          "modelInputTokens": 9781,
+          "modelOutputTokens": 19471
         },
         "cost": {
-          "searchUsd": 0.096,
+          "searchUsd": 0.0,
           "linkUsd": 0.0,
-          "modelUsd": 0.041405,
-          "totalUsd": 0.137405,
-          "totalRm": 0.6458
+          "modelUsd": 0.026299,
+          "totalUsd": 0.026299,
+          "totalRm": 0.1236
         }
       },
-      "seconds": 42.09
+      "seconds": 43.27
     },
     "explore_warm": {
       "phases": [
@@ -412,9 +412,9 @@
         },
         {
           "phase": "explore pipeline (D1-D6)",
-          "seconds": 2.79,
+          "seconds": 1.25,
           "counters": {
-            "searchCalls": 12,
+            "searchCalls": 0,
             "youtubeCalls": 0,
             "googleCalls": 0,
             "webSearchCalls": 0,
@@ -423,17 +423,17 @@
             "modelOutputTokens": 177
           },
           "cost": {
-            "searchUsd": 0.096,
+            "searchUsd": 0.0,
             "linkUsd": 0.0,
             "modelUsd": 0.000306,
-            "totalUsd": 0.096306,
-            "totalRm": 0.4526
+            "totalUsd": 0.000306,
+            "totalRm": 0.0014
           }
         }
       ],
       "totals": {
         "counters": {
-          "searchCalls": 12,
+          "searchCalls": 0,
           "youtubeCalls": 0,
           "googleCalls": 0,
           "webSearchCalls": 0,
@@ -442,14 +442,14 @@
           "modelOutputTokens": 177
         },
         "cost": {
-          "searchUsd": 0.096,
+          "searchUsd": 0.0,
           "linkUsd": 0.0,
           "modelUsd": 0.000306,
-          "totalUsd": 0.096306,
-          "totalRm": 0.4526
+          "totalUsd": 0.000306,
+          "totalRm": 0.0014
         }
       },
-      "seconds": 2.85
+      "seconds": 1.31
     }
   },
   "snapshots": {
@@ -459,25 +459,25 @@
         "paidCredits": 3,
         "ledgerCacheHits": 0,
         "serpApiCacheRows": 5,
-        "requirementCacheRows": 36,
+        "requirementCacheRows": 45,
         "engines": [
           {
             "engine": "google_jobs",
             "calls": 2,
             "credits": 2,
-            "avgMs": 109
+            "avgMs": 148
           },
           {
             "engine": "glassdoor_jobs",
             "calls": 1,
             "credits": 1,
-            "avgMs": 187
+            "avgMs": 264
           },
           {
             "engine": "deep_summary",
             "calls": 1,
             "credits": 0,
-            "avgMs": 1235
+            "avgMs": 1437
           }
         ]
       },
@@ -493,25 +493,25 @@
         "paidCredits": 3,
         "ledgerCacheHits": 0,
         "serpApiCacheRows": 5,
-        "requirementCacheRows": 36,
+        "requirementCacheRows": 45,
         "engines": [
           {
             "engine": "google_jobs",
             "calls": 2,
             "credits": 2,
-            "avgMs": 109
+            "avgMs": 148
           },
           {
             "engine": "glassdoor_jobs",
             "calls": 1,
             "credits": 1,
-            "avgMs": 187
+            "avgMs": 264
           },
           {
             "engine": "deep_summary",
             "calls": 1,
             "credits": 0,
-            "avgMs": 1235
+            "avgMs": 1437
           }
         ]
       },
@@ -533,29 +533,29 @@
             "engine": "google_jobs",
             "calls": 2,
             "credits": 2,
-            "avgMs": 109
+            "avgMs": 148
           },
           {
             "engine": "deep_summary",
             "calls": 2,
             "credits": 0,
-            "avgMs": 617
+            "avgMs": 718
           },
           {
             "engine": "glassdoor_jobs",
             "calls": 1,
             "credits": 1,
-            "avgMs": 187
+            "avgMs": 264
           }
         ]
       },
       "exploreCache": {
         "totalFiles": 1,
-        "totalBytes": 3357,
+        "totalBytes": 3523,
         "dirs": {
           "demand": {
             "files": 1,
-            "bytes": 3357
+            "bytes": 3523
           }
         }
       }
@@ -572,61 +572,61 @@
             "engine": "google_jobs",
             "calls": 2,
             "credits": 2,
-            "avgMs": 109
+            "avgMs": 148
           },
           {
             "engine": "deep_summary",
             "calls": 2,
             "credits": 0,
-            "avgMs": 617
+            "avgMs": 718
           },
           {
             "engine": "glassdoor_jobs",
             "calls": 1,
             "credits": 1,
-            "avgMs": 187
+            "avgMs": 264
           }
         ]
       },
       "exploreCache": {
         "totalFiles": 1,
-        "totalBytes": 3357,
+        "totalBytes": 3523,
         "dirs": {
           "demand": {
             "files": 1,
-            "bytes": 3357
+            "bytes": 3523
           }
         }
       }
     }
   },
   "finalCounters": {
-    "searchCalls": 27,
+    "searchCalls": 3,
     "youtubeCalls": 0,
     "googleCalls": 0,
-    "webSearchCalls": 15,
-    "modelCalls": 38,
-    "modelInputTokens": 64811,
-    "modelOutputTokens": 111421,
+    "webSearchCalls": 0,
+    "modelCalls": 33,
+    "modelInputTokens": 53865,
+    "modelOutputTokens": 90514,
     "currency": "USD",
     "budgetCurrency": "MYR",
-    "searchCostUsd": 0.216,
-    "linkCostUsd": 0.12,
-    "modelCostUsd": 0.153148,
-    "estimatedCostUsd": 0.489148,
+    "searchCostUsd": 0.024,
+    "linkCostUsd": 0.0,
+    "modelCostUsd": 0.124776,
+    "estimatedCostUsd": 0.148776,
     "usdToRm": 4.7,
     "budgetRm": 150.0,
-    "estimatedSpendRm": 2.299,
-    "remainingRm": 147.701,
+    "estimatedSpendRm": 0.6992,
+    "remainingRm": 149.3008,
     "overBudget": false,
     "nearBudget": false,
     "note": "Counted from process start across search, YouTube, Google/web and model calls. Rates are configuration, not measured invoices."
   },
   "finalCost": {
-    "searchUsd": 0.216,
-    "linkUsd": 0.12,
-    "modelUsd": 0.153148,
-    "totalUsd": 0.489148,
-    "totalRm": 2.299
+    "searchUsd": 0.024,
+    "linkUsd": 0.0,
+    "modelUsd": 0.124776,
+    "totalUsd": 0.148776,
+    "totalRm": 0.6992
   }
 }

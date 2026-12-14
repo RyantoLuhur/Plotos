@@ -562,6 +562,18 @@ def main() -> None:
         default=str(BACKEND_DIR / "cost_bench_results.json"),
         help="Where to write the raw benchmark results JSON.",
     )
+    parser.add_argument(
+        "--only",
+        choices=["all", "assessment", "explore"],
+        default="all",
+        help="Run only one flow (default: both).",
+    )
+    parser.add_argument(
+        "--explore-warm-repeats",
+        type=int,
+        default=0,
+        help="Extra warm Explore passes after the first warm pass.",
+    )
     args = parser.parse_args()
 
     if not CV_PATH.exists() or not CURRICULUM_PATH.exists():
@@ -628,51 +640,55 @@ def main() -> None:
         log(f"start counters: {bench.cost()}")
 
         # --- Assessment, cold cache -------------------------------------
-        cv_body, courses = bench.measure(
-            "assessment_cold", "upload CV + curriculum", bench.upload_inputs
-        )
-        user_id, headers = bench.measure(
-            "assessment_cold",
-            "create profile",
-            lambda: bench.create_user(cv_body, courses, " (bench)"),
-        )
-        bench.client.headers.update(headers)
-        bench.measure(
-            "assessment_cold",
-            "confirm profile",
-            lambda: bench.client.post(
-                f"/api/users/{user_id}/confirm",
-                json={"profile": True, "curriculum": True},
-            ).json(),
-        )
-        bench.assessment_flow("assessment_cold", user_id, headers, skip_upload=True)
-        results["snapshots"]["after_assessment_cold"] = {
-            "db": bench.db_snapshot(),
-            "exploreCache": bench.explore_cache_snapshot(),
-        }
+        if args.only in {"all", "assessment"}:
+            cv_body, courses = bench.measure(
+                "assessment_cold", "upload CV + curriculum", bench.upload_inputs
+            )
+            user_id, headers = bench.measure(
+                "assessment_cold",
+                "create profile",
+                lambda: bench.create_user(cv_body, courses, " (bench)"),
+            )
+            bench.client.headers.update(headers)
+            bench.measure(
+                "assessment_cold",
+                "confirm profile",
+                lambda: bench.client.post(
+                    f"/api/users/{user_id}/confirm",
+                    json={"profile": True, "curriculum": True},
+                ).json(),
+            )
+            bench.assessment_flow("assessment_cold", user_id, headers, skip_upload=True)
+            results["snapshots"]["after_assessment_cold"] = {
+                "db": bench.db_snapshot(),
+                "exploreCache": bench.explore_cache_snapshot(),
+            }
 
-        # --- Assessment, warm cache (returning user, same process) ------
-        bench.assessment_flow(
-            "assessment_warm", user_id, headers, skip_upload=True, gap_start=1
-        )
-        results["snapshots"]["after_assessment_warm"] = {
-            "db": bench.db_snapshot(),
-            "exploreCache": bench.explore_cache_snapshot(),
-        }
+            # --- Assessment, warm cache (returning user, same process) ------
+            bench.assessment_flow(
+                "assessment_warm", user_id, headers, skip_upload=True, gap_start=1
+            )
+            results["snapshots"]["after_assessment_warm"] = {
+                "db": bench.db_snapshot(),
+                "exploreCache": bench.explore_cache_snapshot(),
+            }
 
         # --- Explore, cold cache ---------------------------------------
-        bench.explore_flow("explore_cold")
-        results["snapshots"]["after_explore_cold"] = {
-            "db": bench.db_snapshot(),
-            "exploreCache": bench.explore_cache_snapshot(),
-        }
+        if args.only in {"all", "explore"}:
+            bench.explore_flow("explore_cold")
+            results["snapshots"]["after_explore_cold"] = {
+                "db": bench.db_snapshot(),
+                "exploreCache": bench.explore_cache_snapshot(),
+            }
 
-        # --- Explore, warm cache ---------------------------------------
-        bench.explore_flow("explore_warm")
-        results["snapshots"]["after_explore_warm"] = {
-            "db": bench.db_snapshot(),
-            "exploreCache": bench.explore_cache_snapshot(),
-        }
+            # --- Explore, warm cache ---------------------------------------
+            bench.explore_flow("explore_warm")
+            for repeat in range(1, max(0, args.explore_warm_repeats) + 1):
+                bench.explore_flow(f"explore_warm_{repeat + 1}")
+            results["snapshots"]["after_explore_warm"] = {
+                "db": bench.db_snapshot(),
+                "exploreCache": bench.explore_cache_snapshot(),
+            }
 
         final = bench.cost()
         results["finalCounters"] = final
