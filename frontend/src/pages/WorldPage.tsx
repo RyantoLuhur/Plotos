@@ -192,7 +192,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
     event.preventDefault();
     const trimmed = playerName.trim().slice(0, MAX_NAME);
     if (!trimmed) {
-      setNameError("Please enter a display name to enter the campus.");
+      setNameError("Please enter a display name to enter the world.");
       nameInputRef.current?.focus();
       return;
     }
@@ -214,7 +214,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
           ref={iframeRef}
           className="world-frame"
           src={worldSrc}
-          title="Plotos 3D Career Campus"
+          title="Plotos 3D World"
           allow="fullscreen; xr-spatial-tracking"
           onError={() => setFailed(true)}
         />
@@ -223,14 +223,14 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
       {nameConfirmed && !ready && !failed && (
         <div className="world-loading" role="status" aria-live="polite">
           <span className="world-spinner" aria-hidden="true" />
-          <p>Loading the 3D campus…</p>
+          <p>Loading the 3D world…</p>
           <small>Fetching buildings, sky and shaders.</small>
         </div>
       )}
 
       {nameConfirmed && failed && (
         <div className="world-fallback" role="alert">
-          <h2>The 3D campus could not finish loading.</h2>
+          <h2>The 3D world could not finish loading.</h2>
           <p>
             Your assessment is safe. Open any building directly, or reload the
             world once the connection is stable.
@@ -256,11 +256,11 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
             aria-labelledby="world-name-title"
             aria-describedby="world-name-hint"
           >
-            <span className="world-modal-kicker">Plotos 3D campus</span>
+            <span className="world-modal-kicker">Plotos 3D world</span>
             <h2 id="world-name-title">What should visitors call you?</h2>
             <p id="world-name-hint">
               Your display name floats above your avatar while you explore the
-              shared campus. You can use your real name or a nickname.
+              shared world. You can use your real name or a nickname.
             </p>
 
             <label className="world-name-field" htmlFor="world-name-input">
@@ -296,7 +296,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
 
             <div className="world-modal-actions">
               <button type="submit" className="world-primary">
-                Enter the campus <span aria-hidden="true">→</span>
+                Enter the world <span aria-hidden="true">→</span>
               </button>
             </div>
           </form>
@@ -323,7 +323,7 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
             </button>
 
             <span className="world-modal-kicker" style={{ color: activeDefinition.accent }}>
-              Plotos campus portal
+              Plotos 3D world
             </span>
             <h2 id="world-modal-title">{activeDefinition.label}</h2>
             <p>{activeDefinition.description}</p>

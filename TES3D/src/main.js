@@ -3240,7 +3240,7 @@ portalOverlay.innerHTML = `
     <button type="button" class="portal-close" data-portal-close aria-label="Close building dialog">
       <span aria-hidden="true">&times;</span>
     </button>
-    <span class="portal-kicker">PLOTOS CAMPUS PORTAL</span>
+    <span class="portal-kicker">PLOTOS 3D WORLD</span>
     <h2 id="portal-title">Workspace</h2>
     <p id="portal-copy"></p>
     <div class="portal-meta">
@@ -4019,7 +4019,7 @@ function updateOnlineBadge(state) {
   el.classList.toggle('badge-positive', connected);
   el.classList.toggle('badge-neutral', !connected);
   if (text) text.textContent = connected ? `${(state?.count ?? 0) + 1} online` : 'Offline';
-  el.title = connected ? 'Visitors sharing the campus right now' : 'Shared world offline';
+  el.title = connected ? 'Visitors sharing the world right now' : 'Shared world offline';
 }
 
 function placeChatBubble(bubble) {

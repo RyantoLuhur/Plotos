@@ -266,6 +266,7 @@ export function RankedJobsPage({
   marketOverride,
   emptyResultsMessage,
 }: RankedJobsPageProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [roleInput, setRoleInput] = useState(targetRole ?? "");
   const [locationInput, setLocationInput] = useState(locationPreference ?? "");
   const [searchMode, setSearchMode] = useState<"standard" | "freelance">("standard");
@@ -825,15 +826,17 @@ export function RankedJobsPage({
                       style={{ backgroundColor: "var(--color-ember)" }}
                     />
                   </div>
-                  <div
-                    className="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                    style={{ backgroundColor: "var(--color-ember-50)", color: "var(--color-ink)" }}
-                  >
-                    <p className="leading-relaxed">
-                      <strong>You can leave this page.</strong> The search keeps running in the
-                      background and we will message you in the campus when the results are ready.
-                    </p>
-                  </div>
+                  {embedded && (
+                    <div
+                      className="flex flex-col gap-2 px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                      style={{ backgroundColor: "var(--color-ember-50)", color: "var(--color-ink)" }}
+                    >
+                      <p className="leading-relaxed">
+                        <strong>You can leave this page.</strong> The search keeps running in the
+                        background and we will message you in the world when the results are ready.
+                      </p>
+                    </div>
+                  )}
                 </>
               )}
 

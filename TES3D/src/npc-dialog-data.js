@@ -266,7 +266,7 @@ export const HUB_DIALOG = {
   },
 
   duration: {
-    text: 'Upload and confirmation take about a minute. The job search keeps running in the background, so you can walk around the campus while it works. I will message you when your results are ready.',
+    text: 'Upload and confirmation take about a minute. The job search keeps running in the background, so you can walk around the world while it works. I will message you when your results are ready.',
     choices: [
       { label: 'Where do I see the message?', next: 'messages' },
       { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
@@ -283,7 +283,7 @@ export const HUB_DIALOG = {
   },
 
   privacy: {
-    text: 'Files are parsed for this session only. You can delete the run at any time. Nothing is sent to recruiters, and no other visitor in the campus can see your results.',
+    text: 'Files are parsed for this session only. You can delete the run at any time. Nothing is sent to recruiters, and no other visitor in the world can see your results.',
     choices: [
       { label: 'Start assessment', action: { type: 'portal', target: 'hub' } },
       { label: 'Back', next: 'root' },

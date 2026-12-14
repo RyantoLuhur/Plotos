@@ -161,6 +161,7 @@ export function ExplorePage({
   onExploreReset,
   onBusyChange,
 }: ExplorePageProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [exploreModeTab, setExploreModeTab] = useState<"explore" | "search">(initialTab);
   const [pageState, setPageState] = useState<PageState>("input");
   const [query, setQuery] = useState("");
@@ -694,10 +695,12 @@ export function ExplorePage({
               <p className="text-sm" style={{ color: "var(--color-graphite)" }}>
                 Gathering evidence across 6 dimensions...
               </p>
-              <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                You can leave this page. The research keeps running and we will message you in
-                the campus when it is ready.
-              </p>
+              {embedded && (
+                <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                  You can leave this page. The research keeps running and we will message you in
+                  the world when it is ready.
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">

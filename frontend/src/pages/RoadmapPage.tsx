@@ -344,6 +344,7 @@ export function RoadmapPage({
   onReassess,
   reassessBusy = false,
 }: RoadmapPageProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   const companyJobs = useMemo(
     () => (jobs && jobs.length > 0 ? jobs : INITIAL_RANKED_JOBS),
     [jobs],
@@ -1170,15 +1171,17 @@ export function RoadmapPage({
                 subtitle="Fetching verified learning resources and structuring Learn → Build → Prove steps."
                 variant="two-col"
               />
-              <div
-                className="flex flex-col gap-2 rounded-[12px] border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
-                style={{ backgroundColor: "var(--color-ember-50)", borderColor: "var(--color-ember-100)", color: "var(--color-ink)" }}
-              >
-                <p className="leading-relaxed">
-                  <strong>You can leave this page.</strong> We will message you in the campus
-                  when the roadmap is ready.
-                </p>
-              </div>
+              {embedded && (
+                <div
+                  className="flex flex-col gap-2 rounded-[12px] border px-4 py-3 text-xs sm:flex-row sm:items-center sm:justify-between"
+                  style={{ backgroundColor: "var(--color-ember-50)", borderColor: "var(--color-ember-100)", color: "var(--color-ink)" }}
+                >
+                  <p className="leading-relaxed">
+                    <strong>You can leave this page.</strong> We will message you in the world
+                    when the roadmap is ready.
+                  </p>
+                </div>
+              )}
             </div>
           ) : roadmap && (
             <>
