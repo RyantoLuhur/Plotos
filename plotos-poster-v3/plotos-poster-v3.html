@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>PLOTOS — Poster</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --indigo:#3730A3; --indigo-deep:#1E1B4B; --indigo-50:#EEF2FF; --indigo-100:#E0E7FF; --indigo-200:#C7D2FE;
+    --emerald:#059669; --emerald-50:#ECFDF5;
+    --amber:#B45309; --rose:#BE123C;
+    --carbon:#0F172A; --slate:#5A6B85; --steel:#8494AB;
+    --canvas:#F7F9FC; --border:#E3E9F2; --white:#fff;
+    --sans:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;
+    --serif:Georgia,'Times New Roman',serif;
+  }
+  html,body{background:#DDE3EC;font-family:var(--sans);color:var(--carbon);-webkit-font-smoothing:antialiased}
+  .poster{
+    width:1050px;height:1490px;margin:0 auto;background:var(--white);
+    display:flex;flex-direction:column;overflow:hidden;position:relative;
+    box-shadow:0 20px 60px rgba(15,23,42,.18);
+  }
+
+  /* ============ HERO ============ */
+  .hero{
+    flex:0 0 174px;position:relative;padding:22px 30px 18px;
+    display:grid;grid-template-columns:1fr 372px;gap:26px;align-items:center;
+    background:
+      radial-gradient(120% 150% at 0% 0%,#EEF2FF 0%,rgba(238,242,255,0) 55%),
+      radial-gradient(120% 160% at 100% 100%,#ECFDF5 0%,rgba(236,253,245,0) 60%),
+      linear-gradient(180deg,#FBFCFF,#F6F8FE);
+    border-bottom:1px solid var(--border);
+  }
+  .hero::before{
+    content:"";position:absolute;inset:0;pointer-events:none;opacity:.5;
+    background-image:radial-gradient(var(--indigo-200) .8px,transparent .8px);
+    background-size:16px 16px;
+    mask-image:linear-gradient(100deg,transparent 55%,#000 100%);
+  }
+  .brand{display:flex;align-items:center;gap:9px;margin-bottom:9px;position:relative}
+  .brand svg{width:27px;height:27px;color:var(--indigo)}
+  .brand b{font-family:var(--serif);font-size:26px;font-weight:600;letter-spacing:-.02em;color:var(--indigo-deep);line-height:1}
+  .brand .eyebrow{
+    margin-left:8px;font-size:8.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--steel);border-left:1px solid var(--border);padding-left:10px;
+  }
+  .hero h1{
+    font-family:var(--serif);font-size:31px;line-height:1.06;letter-spacing:-.015em;
+    font-weight:600;color:var(--indigo-deep);max-width:18ch;position:relative;
+  }
+  .hero h1 em{font-style:normal;color:var(--indigo);box-shadow:inset 0 -.34em 0 var(--indigo-100)}
+  .hero .sub{
+    margin-top:8px;font-size:11.2px;line-height:1.45;color:var(--slate);max-width:46ch;position:relative;
+  }
+  .hero .sub b{color:var(--carbon);font-weight:700}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:9px;position:relative}
+  .kpi{
+    border:1px solid var(--border);border-radius:9px;background:rgba(255,255,255,.86);
+    padding:9px 11px;backdrop-filter:blur(4px);
+  }
+  .kpi b{display:block;font-size:21px;font-weight:800;letter-spacing:-.03em;color:var(--indigo);line-height:1;font-variant-numeric:tabular-nums}
+  .kpi b.sm{font-size:17px}
+  .kpi small{display:block;margin-top:4px;font-size:8.4px;line-height:1.3;color:var(--slate);font-weight:600}
+
+  /* ============ SECTION SHELL ============ */
+  .band{padding:14px 30px;border-bottom:1px solid var(--border)}
+  .sec-head{display:flex;align-items:baseline;gap:9px;margin-bottom:11px}
+  .sec-num{
+    font-family:var(--serif);font-size:12px;font-weight:700;color:var(--white);
+    background:var(--indigo);border-radius:5px;padding:2px 6px;letter-spacing:.02em;line-height:1.3;
+  }
+  .sec-head h2{font-size:12.6px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--indigo-deep)}
+  .sec-head .note{margin-left:auto;font-size:9.2px;color:var(--steel);font-weight:600}
+
+  /* ============ PROBLEM ============ */
+  .problem{flex:0 0 150px;background:var(--canvas)}
+  .stat-row{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+  .stat{
+    background:var(--white);border:1px solid var(--border);border-radius:9px;
+    padding:11px 12px 10px;position:relative;overflow:hidden;
+  }
+  .stat::after{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--indigo)}
+  .stat.rose::after{background:var(--rose)}
+  .stat.amber::after{background:var(--amber)}
+  .stat.em::after{background:var(--emerald)}
+  .stat b{display:block;font-size:26px;font-weight:800;letter-spacing:-.035em;line-height:1;color:var(--carbon);font-variant-numeric:tabular-nums}
+  .stat p{margin-top:6px;font-size:9.4px;line-height:1.34;color:var(--slate);font-weight:600}
+  .stat span{display:block;margin-top:5px;font-size:7.8px;color:var(--steel);font-weight:700;letter-spacing:.02em}
+  .src{margin-top:9px;font-size:7.9px;color:var(--steel);line-height:1.4}
+  .src b{color:var(--slate)}
+
+  /* ============ EVIDENCE ============ */
+  .evidence{flex:1;min-height:0;display:flex;flex-direction:column}
+  .ev-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:12px}
+  .ev{
+    border:1px solid var(--border);border-radius:10px;background:var(--white);
+    display:flex;flex-direction:column;overflow:hidden;min-height:0;
+    box-shadow:0 1px 2px rgba(15,23,42,.04);
+  }
+  .ev-head{
+    flex:none;display:flex;align-items:center;gap:7px;padding:6px 10px;
+    background:linear-gradient(180deg,#F5F7FE,#EEF2FF);border-bottom:1px solid var(--border);
+  }
+  .ev-head .n{
+    font-size:8.6px;font-weight:800;color:var(--white);background:var(--indigo);
+    border-radius:4px;padding:1px 5px;font-variant-numeric:tabular-nums;
+  }
+  .ev-head h3{font-size:10.4px;font-weight:800;color:var(--indigo-deep);letter-spacing:.01em}
+  .ev-head .live{
+    margin-left:auto;font-size:7.2px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;
+    color:var(--emerald);display:flex;align-items:center;gap:4px;
+  }
+  .ev-head .live::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--emerald);box-shadow:0 0 0 2.5px rgba(5,150,105,.16)}
+  .ev-shot{flex:1;min-height:0;background:#FBFCFE;overflow:hidden;position:relative}
+  .ev-shot img{width:100%;height:100%;object-fit:cover;object-position:left top;display:block}
+  .ev-shot.contain img{object-fit:contain;object-position:center top}
+  .ev-cap{flex:none;padding:7px 10px 9px;border-top:1px solid var(--border);background:var(--white)}
+  .ev-stats{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:5px}
+  .chip{
+    display:inline-flex;align-items:center;gap:4px;font-size:8px;font-weight:700;
+    border-radius:5px;padding:2.5px 6px;background:var(--indigo-50);color:var(--indigo-deep);
+    border:1px solid var(--indigo-100);
+  }
+  .chip b{font-weight:800;font-variant-numeric:tabular-nums}
+  .chip.em{background:var(--emerald-50);color:#047857;border-color:#BBF7D0}
+  .chip.rose{background:#FFF1F2;color:#9F1239;border-color:#FECDD3}
+  .chip.amber{background:#FFFBEB;color:#92400E;border-color:#FDE68A}
+  .ev-cap p{font-size:8.7px;line-height:1.42;color:var(--slate)}
+  .ev-cap p b{color:var(--carbon);font-weight:700}
+  .ev-cap code{font-family:ui-monospace,Consolas,monospace;font-size:8.1px;background:#F1F5F9;padding:0 3px;border-radius:3px;color:var(--indigo-deep)}
+
+  /* ============ AGENTS ============ */
+  .agents{flex:0 0 196px;background:linear-gradient(180deg,#FBFCFF,#F5F7FE)}
+  .flow{display:grid;grid-template-columns:1fr 22px 1fr 22px 1fr 22px 1fr;align-items:stretch;gap:0}
+  .agent{
+    border:1px solid var(--border);border-radius:9px;background:var(--white);padding:9px 10px;
+    display:flex;flex-direction:column;gap:4px;position:relative;
+  }
+  .agent .top{display:flex;align-items:center;gap:6px}
+  .agent .ic{
+    width:22px;height:22px;border-radius:6px;background:var(--indigo-50);color:var(--indigo);
+    display:grid;place-items:center;flex:none;border:1px solid var(--indigo-100);
+  }
+  .agent .ic svg{width:13px;height:13px}
+  .agent h4{font-size:9.6px;font-weight:800;color:var(--indigo-deep);line-height:1.1}
+  .agent p{font-size:8.4px;line-height:1.36;color:var(--slate)}
+  .agent .det{
+    margin-top:auto;font-size:7px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+    color:var(--steel);display:flex;align-items:center;gap:4px;
+  }
+  .agent .det::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--indigo-200)}
+  .arrow{display:grid;place-items:center;color:var(--indigo-200);font-size:14px;font-weight:800}
+  .why{
+    margin-top:11px;display:flex;align-items:flex-start;gap:8px;
+    background:var(--indigo-deep);color:#E0E7FF;border-radius:8px;padding:8px 11px;
+  }
+  .why .tag{
+    flex:none;font-size:7.6px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;
+    color:#A5B4FC;border-right:1px solid rgba(165,180,252,.3);padding-right:9px;margin-right:2px;line-height:1.4;
+  }
+  .why p{font-size:9.2px;line-height:1.4;color:#E0E7FF}
+  .why p b{color:#fff;font-weight:700}
+
+  /* ============ IMPACT / STATUS ============ */
+  .impact{flex:0 0 188px;background:var(--canvas)}
+  .ba{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .ba-col{border:1px solid var(--border);border-radius:9px;background:var(--white);padding:9px 11px}
+  .ba-col h4{font-size:8.6px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;display:flex;align-items:center;gap:5px}
+  .ba-col.before h4{color:var(--rose)}
+  .ba-col.after h4{color:var(--emerald)}
+  .ba-col ul{list-style:none;display:flex;flex-direction:column;gap:4px}
+  .ba-col li{font-size:8.7px;line-height:1.28;color:var(--slate);display:flex;gap:6px;padding-left:1px}
+  .ba-col li::before{flex:none;font-weight:800;font-size:8px;line-height:1.5}
+  .ba-col.before li::before{content:"✕";color:#F43F5E}
+  .ba-col.after li::before{content:"✓";color:var(--emerald)}
+  .ba-col li b{color:var(--carbon);font-weight:700}
+  .stack{display:flex;align-items:center;gap:6px;margin-top:11px;flex-wrap:wrap}
+  .stack .lbl{font-size:7.8px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--steel);margin-right:2px}
+  .tech{
+    font-size:8.1px;font-weight:700;color:var(--indigo-deep);background:var(--white);
+    border:1px solid var(--border);border-radius:5px;padding:2.5px 7px;
+  }
+  .status{
+    margin-top:10px;display:flex;align-items:center;gap:8px;font-size:8.6px;line-height:1.4;color:var(--slate);
+    border-top:1px dashed var(--border);padding-top:8px;
+  }
+  .status .badge{
+    flex:none;font-size:7.6px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;
+    color:#fff;background:var(--emerald);border-radius:4px;padding:3px 7px;
+  }
+  .status b{color:var(--carbon);font-weight:700}
+
+  /* ============ FOOTER ============ */
+  .footer{
+    flex:0 0 52px;display:flex;align-items:center;justify-content:space-between;
+    padding:0 30px;background:var(--indigo-deep);color:#C7D2FE;
+  }
+  .footer .fl{display:flex;align-items:center;gap:9px}
+  .footer svg{width:17px;height:17px;color:#A5B4FC}
+  .footer b{font-family:var(--serif);font-size:14px;color:#fff;letter-spacing:-.01em}
+  .footer span{font-size:8.2px;color:#A5B4FC;font-weight:600}
+  .footer .fr{font-size:8.2px;color:#A5B4FC;font-weight:600;letter-spacing:.02em}
+
+  @page{size:1050px 1490px;margin:0}
+  @media print{
+    html,body{background:#fff}
+    .poster{box-shadow:none;margin:0}
+  }
+</style>
+</head>
+<body>
+<div class="poster">
+
+  <!-- HERO -->
+  <header class="hero">
+    <div>
+      <div class="brand">
+        <svg viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="12.5" stroke="currentColor" stroke-width="1.6"/>
+          <ellipse cx="16" cy="16" rx="5.4" ry="12.5" stroke="currentColor" stroke-width="1.3" opacity=".65"/>
+          <path d="M3.8 16h24.4M5.4 10h21.2M5.4 22h21.2" stroke="currentColor" stroke-width="1.2" opacity=".5"/>
+        </svg>
+        <b>plotos</b>
+        <span class="eyebrow">AI Innovation Competition · 2026</span>
+      </div>
+      <h1>Turn live <em>market demand</em> into provable career readiness.</h1>
+      <p class="sub">An AI career-intelligence platform that ranks real jobs, finds the exact skills you are missing, builds an hour-by-hour roadmap, and <b>verifies the evidence</b> before it counts.</p>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b>643</b><small>live postings crawled across 26 role families</small></div>
+      <div class="kpi"><b>43</b><small>AI&nbsp;Engineer roles scored · Malaysia · 7&nbsp;Dec&nbsp;2026</small></div>
+      <div class="kpi"><b>24–40%</b><small>honest profile-match range — no inflated 90s</small></div>
+      <div class="kpi"><b class="sm">7 steps</b><small>roadmap in 3 phases · 6–16&nbsp;h per step</small></div>
+    </div>
+  </header>
+
+  <!-- 01 PROBLEM -->
+  <section class="band problem">
+    <div class="sec-head">
+      <span class="sec-num">01</span>
+      <h2>The Problem — trained for exams, not for hiring</h2>
+      <span class="note">every figure sourced, none invented</span>
+    </div>
+    <div class="stat-row">
+      <div class="stat"><b>63%</b><p>of employers call skill gaps the biggest barrier to business transformation, 2025–2030.</p><span>WEF · Future of Jobs 2025</span></div>
+      <div class="stat rose"><b>87%</b><p>of executives say skill gaps exist now or will within five years.</p><span>McKinsey · 2020</span></div>
+      <div class="stat amber"><b>27.5%</b><p>of Malaysian graduates work in semi- or low-skilled jobs.</p><span>MOHE · 2025</span></div>
+      <div class="stat em"><b>69%</b><p>of Malaysian employers struggle to hire AI-ready graduates.</p><span>Pearson × AWS · 2025</span></div>
+    </div>
+    <p class="src"><b>Why existing tools fall short:</b> job boards list roles but never say <b>which</b> skills you lack; course sites sell content but never prove you can do the job. Nobody closes the loop between <b>market demand → your gap → evidence employers trust.</b></p>
+  </section>
+
+  <!-- 02 EVIDENCE -->
+  <section class="band evidence">
+    <div class="sec-head">
+      <span class="sec-num">02</span>
+      <h2>What the product actually outputs</h2>
+      <span class="note">real screens · one run · AI Engineer · Malaysia · 43 postings · 7 Dec 2026</span>
+    </div>
+    <div class="ev-grid">
+
+      <figure class="ev">
+        <div class="ev-head"><span class="n">01</span><h3>Ranked Jobs by Fit</h3><span class="live">live output</span></div>
+        <div class="ev-shot"><img src="ranked-jobs.jpg" alt="Ranked jobs with 24–40% profile match"></div>
+        <figcaption class="ev-cap">
+          <div class="ev-stats"><span class="chip"><b>43</b> postings ranked</span><span class="chip rose"><b>24–40%</b> match</span><span class="chip">top: MBSB 40%</span></div>
+          <p>Score is computed, not guessed: <code>required skills ×1.0</code>, <code>preferred ×0.5</code>, unverified skills count <code>×0.4</code>, plus a 0–1 experience/education factor.</p>
+        </figcaption>
+      </figure>
+
+      <figure class="ev">
+        <div class="ev-head"><span class="n">02</span><h3>Demand-Weighted Skill Gap</h3><span class="live">live output</span></div>
+        <div class="ev-shot"><img src="career-gap.jpg" alt="Career gap analysis with demand percentages"></div>
+        <figcaption class="ev-cap">
+          <div class="ev-stats"><span class="chip rose"><b>Python 23%</b> · High</span><span class="chip amber"><b>Cloud 21%</b> · Med</span><span class="chip">4 gaps</span></div>
+          <p>Each gap shows the real demand share (<code>10/43</code> postings), current level, distance to <b>Intermediate</b>, and the course already covering it.</p>
+        </figcaption>
+      </figure>
+
+      <figure class="ev">
+        <div class="ev-head"><span class="n">03</span><h3>Personalized Roadmap</h3><span class="live">live output</span></div>
+        <div class="ev-shot"><img src="roadmap.jpg" alt="7-step roadmap with phases and hour estimates"></div>
+        <figcaption class="ev-cap">
+          <div class="ev-stats"><span class="chip"><b>7</b> steps</span><span class="chip"><b>6–16 h</b> each</span><span class="chip em">3 phases</span></div>
+          <p>Prove → Urgent → Broad. Prerequisites are chained: <code>Docker</code> waits for <code>Linux CLI</code>, <code>Kubernetes</code> waits for <code>Docker</code> — so the plan is buildable, not a wish list.</p>
+        </figcaption>
+      </figure>
+
+      <figure class="ev">
+        <div class="ev-head"><span class="n">04</span><h3>Capstone Evidence Review</h3><span class="live">live output</span></div>
+        <div class="ev-shot"><img src="capstone-review.jpg" alt="Capstone evidence review form"></div>
+        <figcaption class="ev-cap">
+          <div class="ev-stats"><span class="chip em">skill-checked</span><span class="chip">link + file</span><span class="chip">no README</span></div>
+          <p>The validator asks what you built, what you personally owned, and where the skill appears — then checks the artifact against the target skill before the gap can close.</p>
+        </figcaption>
+      </figure>
+
+    </div>
+  </section>
+
+  <!-- 03 AGENTS -->
+  <section class="band agents">
+    <div class="sec-head">
+      <span class="sec-num">03</span>
+      <h2>Why multi-agent — and not one big LLM</h2>
+      <span class="note">LangGraph · 4 deterministic nodes · 1 state graph</span>
+    </div>
+    <div class="flow">
+      <div class="agent">
+        <div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg></span><h4>Profile Agent</h4></div>
+        <p>Parses the CV + curriculum, confirms which skills are truly covered vs. claimed.</p>
+        <span class="det">verified from source</span>
+      </div>
+      <span class="arrow">→</span>
+      <div class="agent">
+        <div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M21 7v6h-6"/></svg></span><h4>Market Agent</h4></div>
+        <p>Crawls live postings, extracts skill demand %, drops stale listings.</p>
+        <span class="det">grounded in postings</span>
+      </div>
+      <span class="arrow">→</span>
+      <div class="agent">
+        <div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l9 6-9 6-9-6 9-6z"/><path d="M3 15l9 6 9-6"/></svg></span><h4>Coach Agent</h4></div>
+        <p>Orders gaps by demand × level, builds the prerequisite-aware roadmap with hours.</p>
+        <span class="det">deterministic totals</span>
+      </div>
+      <span class="arrow">→</span>
+      <div class="agent">
+        <div class="top"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></span><h4>Validator Agent</h4></div>
+        <p>Checks evidence links and authenticity; blocks unproven claims from counting.</p>
+        <span class="det">cannot be faked</span>
+      </div>
+    </div>
+    <div class="why">
+      <span class="tag">Why not<br>one LLM?</span>
+      <p>A single prompt cannot reliably <b>crawl live data, score 43 postings deterministically, and adjudicate evidence</b> in one pass. Splitting the work into four nodes gives each step one job, one schema, and one retry — so the match score, the gap list, and the roadmap are <b>reproducible</b> instead of a lucky sample.</p>
+    </div>
+  </section>
+
+  <!-- 04 IMPACT -->
+  <section class="band impact">
+    <div class="sec-head">
+      <span class="sec-num">04</span>
+      <h2>Before vs. after — what actually changes</h2>
+      <span class="note">the loop, closed</span>
+    </div>
+    <div class="ba">
+      <div class="ba-col before">
+        <h4>Before Plotos</h4>
+        <ul>
+          <li>No target role — applies to everything, matches nothing.</li>
+          <li>Doesn't know <b>which</b> skills employers actually ask for.</li>
+          <li>Learns from random courses with no order or prerequisites.</li>
+          <li>No proof an employer can trust — just a list of course names.</li>
+        </ul>
+      </div>
+      <div class="ba-col after">
+        <h4>After Plotos</h4>
+        <ul>
+          <li>Ranked target roles with a <b>transparent match %</b>.</li>
+          <li>Gaps sorted by <b>real demand</b> (Python 23%, Cloud 21%).</li>
+          <li>A <b>7-step, phase-ordered</b> roadmap with hour estimates.</li>
+          <li>A <b>capstone artifact</b> the validator checks before it counts.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="stack">
+      <span class="lbl">Built with</span>
+      <span class="tech">React</span>
+      <span class="tech">FastAPI</span>
+      <span class="tech">LangGraph</span>
+      <span class="tech">SerpApi Deep Search</span>
+      <span class="tech">SQLite → Postgres</span>
+      <span class="tech">LLM + deterministic fallback</span>
+      <span class="tech">Link validator</span>
+    </div>
+    <div class="status">
+      <span class="badge">Working alpha</span>
+      <span>Match · gap · roadmap · capstone run end-to-end on <b>live data</b> (643 postings, 26 roles). A formal student <b>user study is the next milestone</b> — we report it honestly, not as a claim.</span>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer class="footer">
+    <div class="fl">
+      <svg viewBox="0 0 32 32" fill="none"><circle cx="16" cy="16" r="12.5" stroke="currentColor" stroke-width="1.6"/><ellipse cx="16" cy="16" rx="5.4" ry="12.5" stroke="currentColor" stroke-width="1.3" opacity=".6"/><path d="M3.8 16h24.4" stroke="currentColor" stroke-width="1.2" opacity=".5"/></svg>
+      <b>plotos</b>
+      <span>· Career intelligence, backed by evidence</span>
+    </div>
+    <div class="fr">AI Innovation Competition · 2026 · Team Plotos</div>
+  </footer>
+
+</div>
+</body>
+</html>
