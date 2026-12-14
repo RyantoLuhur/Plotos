@@ -35,6 +35,10 @@ import httpx
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 REPO_DIR = BACKEND_DIR.parent
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from app.services.roadmap_validation import _is_generic_skill  # noqa: E402
 PYTHON = BACKEND_DIR / ".venv" / "Scripts" / "python.exe"
 if not PYTHON.exists():
     PYTHON = Path(sys.executable)
@@ -365,19 +369,35 @@ class Bench:
             raise RuntimeError("assessment returned no jobs; cannot continue benchmark")
         log(f"  jobs: {len(jobs)} | top={jobs[0]['title']!r} {jobs[0]['matchScore']}")
 
-        target = jobs[0]
+        # The top match can expose only broad terms (e.g. "Communication"),
+        # which the roadmap API rejects by design. Try a few top jobs and take
+        # the first one that has a concrete, actionable gap.
+        def choose_target() -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+            fallback: tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]] | None = None
+            for candidate in jobs[:12]:
+                body = self.client.get(f"/api/jobs/{candidate['id']}/gaps").json()
+                concrete = [
+                    gap
+                    for gap in body.get("gaps", [])
+                    if gap.get("gapType") != "scheduled"
+                    and not _is_generic_skill(str(gap.get("skill") or ""))
+                ]
+                if len(concrete) >= 2:
+                    return candidate, body, concrete
+                if concrete and fallback is None:
+                    fallback = (candidate, body, concrete)
+            if fallback is not None:
+                return fallback
+            raise RuntimeError("no job exposed a concrete gap for the roadmap benchmark")
+
+        target, gaps_body, actionable = self.measure(
+            pass_name, "skill gaps", choose_target
+        )
+        log(f"  target job: {target['title']!r} {target['matchScore']}")
         self.client.post(
             f"/api/users/{user_id}/target-job", json={"jobId": target["id"]}
         ).raise_for_status()
 
-        gaps_body = self.measure(
-            pass_name,
-            "skill gaps",
-            lambda: self.client.get(f"/api/jobs/{target['id']}/gaps").json(),
-        )
-        actionable = [
-            gap for gap in gaps_body.get("gaps", []) if gap.get("gapType") != "scheduled"
-        ]
         if gap_start:
             actionable = actionable[gap_start:] or actionable
         if not actionable:
@@ -387,19 +407,21 @@ class Bench:
         def generate_roadmap() -> dict[str, Any]:
             last_error: Any = None
             # Roadmap generation validates LLM output; a bad draft should not
-            # kill the benchmark. Try up to three candidate gaps.
+            # kill the benchmark. Try each candidate gap twice (the model is
+            # nondeterministic and occasionally misses a required milestone).
             for gap in actionable[:3]:
-                draft = self.client.post(
-                    f"/api/jobs/{target['id']}/roadmap",
-                    json={
-                        "skillName": gap["skill"],
-                        "hoursPerWeek": 8,
-                        "targetDate": "2027-03-01",
-                    },
-                ).json()
-                if isinstance(draft, dict) and draft.get("skill") and draft.get("steps"):
-                    return {"gap": gap, "draft": draft}
-                last_error = draft
+                for _attempt in range(2):
+                    draft = self.client.post(
+                        f"/api/jobs/{target['id']}/roadmap",
+                        json={
+                            "skillName": gap["skill"],
+                            "hoursPerWeek": 8,
+                            "targetDate": "2027-03-01",
+                        },
+                    ).json()
+                    if isinstance(draft, dict) and draft.get("skill") and draft.get("steps"):
+                        return {"gap": gap, "draft": draft}
+                    last_error = draft
             raise RuntimeError(f"roadmap generation failed: {last_error}")
 
         generated = self.measure(pass_name, "roadmap generation", generate_roadmap)
