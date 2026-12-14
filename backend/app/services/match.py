@@ -122,8 +122,8 @@ def score_requirements(
                 result.unconfirmed.append(skill_name)
                 earned += weight * 0.4
             else:
-                result.unconfirmed.append(skill_name)
-                earned += weight * 0.4
+                result.matched.append(skill_name)
+                earned += weight * max(level_factor(skill.level), 0.4)
             continue
 
         if skill is None or level_index(skill.level) == 0:

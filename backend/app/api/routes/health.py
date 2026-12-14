@@ -12,7 +12,7 @@ from app.services.search import allowed_domains
 router = APIRouter(tags=["health"])
 
 
-@router.get("/health")
+@router.api_route("/health", methods=["GET", "HEAD"])
 def health(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),

@@ -101,7 +101,7 @@ def test_location_and_cost_are_recorded_per_listing_and_run(client):
     assert all(job["searchLocation"] == LOCATION for job in jobs["jobs"])
 
 
-def test_gap_ids_are_stable_and_flow_into_drafts(client):
+def test_gap_ids_are_stable_and_flow_into_drafts(client, fake_roadmap_llm):
     _user_row, run_id = _run_user(client, "Gap Id Student", LOCATION)
     job = client.get(f"/api/runs/{run_id}/jobs").json()["jobs"][0]
 
@@ -118,13 +118,12 @@ def test_gap_ids_are_stable_and_flow_into_drafts(client):
     ).json()
     assert draft["gapId"] == selected["gapId"]
     assert all(
-        task["gapId"] == selected["gapId"]
-        for phase in draft["phases"]
-        for task in phase["tasks"]
+        step["gapId"] == selected["gapId"]
+        for step in draft["steps"]
     )
 
 
-def test_replace_keeps_previous_version_as_history(client):
+def test_replace_keeps_previous_version_as_history(client, fake_roadmap_llm):
     user, run_id = _run_user(client, "Version History Student", LOCATION)
     job = client.get(f"/api/runs/{run_id}/jobs").json()["jobs"][0]
     gap = next(
@@ -160,7 +159,7 @@ def test_replace_keeps_previous_version_as_history(client):
         assert all(row.gap_id == gap["gapId"] for row in rows)
 
 
-def test_time_fit_note_is_returned_when_capacity_is_supplied(client):
+def test_time_fit_note_is_returned_when_capacity_is_supplied(client, fake_roadmap_llm):
     _user_row, run_id = _run_user(client, "Time Fit Student", LOCATION)
     job = client.get(f"/api/runs/{run_id}/jobs").json()["jobs"][0]
     gap = next(

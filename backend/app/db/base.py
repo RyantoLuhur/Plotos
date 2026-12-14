@@ -12,14 +12,24 @@ class Base(DeclarativeBase):
     pass
 
 
+def _normalize_database_url(url: str) -> str:
+    cleaned = url.strip()
+    if cleaned.startswith("postgres://"):
+        return "postgresql+psycopg://" + cleaned[len("postgres://") :]
+    if cleaned.startswith("postgresql://"):
+        return "postgresql+psycopg://" + cleaned[len("postgresql://") :]
+    return cleaned
+
+
 settings = get_settings()
+_database_url = _normalize_database_url(settings.database_url)
 
 _connect_args: dict[str, Any] = (
     {"check_same_thread": False, "timeout": 30} if settings.is_sqlite else {}
 )
 
 engine = create_engine(
-    settings.database_url,
+    _database_url,
     connect_args=_connect_args,
     pool_pre_ping=True,
 )
@@ -28,6 +38,7 @@ if settings.is_sqlite:
     @event.listens_for(engine, "connect")
     def _configure_sqlite(dbapi_connection: Any, _connection_record: Any) -> None:
         cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
         cursor.execute("PRAGMA busy_timeout=30000")
         if not settings.database_url.rstrip("/").endswith(":memory:"):
             cursor.execute("PRAGMA journal_mode=WAL")
@@ -55,8 +66,12 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "users": [
         ("location_preference", "VARCHAR(160)"),
         ("auth_token_hash", "VARCHAR(64)"),
+        ("learner_preferences_json", "JSON"),
     ],
-    "job_matches": [("saved", "BOOLEAN NOT NULL DEFAULT FALSE")],
+    "job_matches": [
+        ("saved", "BOOLEAN NOT NULL DEFAULT FALSE"),
+        ("application_status", "VARCHAR(24) NOT NULL DEFAULT 'interested'"),
+    ],
     "job_listings": [
         ("search_location", "VARCHAR(160)"),
         ("company_logo_url", "VARCHAR(700)"),
@@ -65,10 +80,12 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "roadmaps": [
         ("skill_name", "VARCHAR(120)"),
         ("gap_id", "VARCHAR(32)"),
-        ("saved", "BOOLEAN NOT NULL DEFAULT 1"),
+        ("saved", "BOOLEAN NOT NULL DEFAULT TRUE"),
         ("model", "VARCHAR(120)"),
         ("estimate_source", "VARCHAR(32) NOT NULL DEFAULT 'llm_estimate'"),
         ("phase_data", "JSON NOT NULL DEFAULT '[]'"),
+        ("capstone_review_json", "JSON"),
+        ("learner_context_json", "JSON"),
     ],
     "roadmap_tasks": [
         ("topic", "TEXT NOT NULL DEFAULT ''"),

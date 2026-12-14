@@ -3,10 +3,9 @@ interface WorkspaceStepperProps {
   currentStep: 1 | 2 | 3 | 4 | 5;
   onNavigateStep?: (step: 1 | 2 | 3 | 4 | 5) => void;
   onBackHome: () => void;
-  curriculumOnly?: boolean;
 }
 
-const FULL_STEPS = [
+const STEPS = [
   { num: 1, label: "Intake" },
   { num: 2, label: "Confirm" },
   { num: 3, label: "Ranked Jobs" },
@@ -14,19 +13,13 @@ const FULL_STEPS = [
   { num: 5, label: "Roadmap" },
 ] as const;
 
-const CURRICULUM_STEPS = [
-  { num: 1, label: "Intake" },
-  { num: 2, label: "Confirm Courses" },
-  { num: 3, label: "Curriculum Insights" },
-] as const;
-
 export function WorkspaceStepper({
   currentStep,
   onNavigateStep,
   onBackHome,
-  curriculumOnly = false,
 }: WorkspaceStepperProps) {
-  const steps = curriculumOnly ? CURRICULUM_STEPS : FULL_STEPS;
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
+  const steps = STEPS;
   const activeStep = steps.find((s) => s.num === currentStep) ?? steps[0];
 
   return (
@@ -116,21 +109,23 @@ export function WorkspaceStepper({
               outlineColor: "var(--color-ember)",
             }}
           >
-            {sessionStorage.getItem("careerradar:account") ? "My workspace" : "Sign in"}
+            {localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}
           </a>
-          <button
-            type="button"
-            onClick={onBackHome}
-            className="text-xs font-medium px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
-            style={{
-              backgroundColor: "var(--color-paper)",
-              borderColor: "var(--color-mist)",
-              color: "var(--color-ink)",
-              outlineColor: "var(--color-ember)",
-            }}
-          >
-            Back to Overview
-          </button>
+          {!embedded && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="text-xs font-medium px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+                outlineColor: "var(--color-ember)",
+              }}
+            >
+              Back to Overview
+            </button>
+          )}
         </div>
       </div>
     </header>

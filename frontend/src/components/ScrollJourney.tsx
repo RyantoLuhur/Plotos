@@ -34,14 +34,14 @@ export function ScrollJourney() {
     return () => { cancelAnimationFrame(frame); window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); reduced.removeEventListener("change", schedule); };
   }, []);
 
-  const path = "M70 85H155C220 85 200 185 270 185H330C400 185 380 85 450 85H590C660 85 640 185 710 185H820C890 185 870 85 940 85H1090";
+  const path = "M70 132H155C220 132 200 198 270 198H330C400 198 380 132 450 132H590C660 132 640 198 710 198H820C890 198 870 132 940 132H1090";
   return <div className="scroll-journey" ref={root}>
     <div className="journey-caption"><span>YOUR PATH, AT YOUR PACE</span></div>
     <div className="journey-stage">
-      <svg className="journey-desktop" viewBox="0 0 1160 280" fill="none" aria-hidden="true">
+      <svg className="journey-desktop" viewBox="0 0 1160 320" fill="none" aria-hidden="true">
         <path d={path} stroke="#E2E8F0" strokeWidth="1.75"/>
         <path className="journey-draw" d={path} pathLength="1" stroke="#3730A3" strokeWidth="2.5" strokeDasharray="1" strokeDashoffset="1"/>
-        {[70,330,590,820,1090].map((x,i)=><circle key={i} data-waypoint={i} cx={x} cy={i % 2 ? 185 : 85} r="5.5" strokeWidth="2"/>)}
+        {[70,330,590,820,1090].map((x,i)=><circle key={i} data-waypoint={i} cx={x} cy={i % 2 ? 198 : 132} r="5.5" strokeWidth="2"/>)}
       </svg>
       <svg className="journey-mobile" viewBox="0 0 40 580" preserveAspectRatio="none" fill="none" aria-hidden="true">
         <path d="M20 25V545" stroke="#E2E8F0" strokeWidth="1.75"/>

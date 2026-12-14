@@ -12,28 +12,45 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
-        env_prefix="CAREERRADAR_",
+        env_prefix="PLOTOS_",
         extra="ignore",
     )
 
-    app_name: str = "CareerRadar AI API"
+    app_name: str = "Plotos API"
     environment: str = "development"
     auth_enabled: bool | None = None
     api_prefix: str = "/api"
 
     # SQLite by default. Swap the URL for Postgres without touching the models.
-    database_url: str = f"sqlite:///{(BACKEND_DIR / 'careerradar.db').as_posix()}"
+    database_url: str = f"sqlite:///{(BACKEND_DIR / 'plotos.db').as_posix()}"
     runtime_data_dir: Path = BACKEND_DIR / ".runtime"
 
     # Comma separated so it stays readable in .env files.
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origin_regex: str | None = r"^https://plotos(?:-[a-z0-9-]+)?\.vercel\.app$"
 
-    # Optional live search. SerpApi Google Jobs is preferred when configured;
-    # otherwise Tavily is used; with no key the saved run is used.
+    # Optional live search. SerpApi Deep Search (4 engines) is preferred when
+    # configured; otherwise Tavily is used; with no key the saved run is used.
     search_provider: str = "tavily"
     search_api_key: str | None = None
     serpapi_api_key: str | None = None
+    serpapi_engines: str = "google_jobs,glassdoor_jobs,indeed_jobs"
+    serpapi_strategy: str = "deep"
+    serpapi_deep_target: int = 25
+    serpapi_title_variants: int = 2
+    serpapi_min_desc_chars: int = 300
+    serpapi_google_max_pages: int = 2
     serpapi_max_pages: int = 1
+    serpapi_fresh_days: int = 30
+    serpapi_cache_ttl_hours: int = 24
+    # How long a completed Explore run may be cloned for an identical canonical
+    # role/location. 0 disables run-level reuse.
+    explore_reuse_ttl_hours: int = 24
+    serpapi_monthly_budget: int = 250
+    serpapi_engine_timeout_s: float = 10.0
+    serpapi_parallel_engines: str = "google_jobs,glassdoor_jobs"
+    serpapi_freelance_enabled: bool = True
+    serpapi_user_daily_miss_limit: int = 0
     # Only these domains may be queried/opened. LinkedIn and Glassdoor are
     # included, but they are accessed only through channels their terms allow
     # (official API, partner feed or search result pages) and are still subject
@@ -62,9 +79,20 @@ class Settings(BaseSettings):
     # static Malaysia fixture as live search results. Tests/offline demos enable it.
     allow_demo_fixture: bool = False
     search_cache_ttl_minutes: int = 360
+    # Reuse a completed full assessment for the same canonical search and an
+    # unchanged profile. 0 disables run-level reuse (searches still hit the
+    # cross-user posting cache). Reassess runs are never reused.
+    run_reuse_ttl_minutes: int = 1440
+    # Reuse job listings (postings + requirements) from any completed run for
+    # the same canonical search. Matches are still recomputed per user.
+    assessment_postings_reuse_hours: int = 24
     search_max_results: int = 30
     search_fetch_timeout_seconds: float = 8.0
-    search_user_agent: str = "CareerRadarAI-Demo/0.1 (competition MVP; contact: team@careerradar.local)"
+    search_user_agent: str = "Plotos/0.1 (competition MVP; contact: team@plotos.local)"
+    # Soft budget for the whole job-search node. When it elapses, work stops
+    # starting and whatever was collected is returned, flagged as partial.
+    # 0 disables the budget (tests and offline fixtures).
+    search_soft_deadline_seconds: float = 35.0
 
     # LangGraph agents. "none" keeps the pipeline fully deterministic (offline
     # demo). Set provider to deepseek, google_genai, or openai and supply a key
@@ -80,6 +108,11 @@ class Settings(BaseSettings):
     llm_thinking_enabled: bool = False
     llm_temperature: float = 0.2
     llm_timeout_seconds: float = 20.0
+    # Batch extraction returns many structured items per call, so it needs a
+    # longer read timeout and an explicit output cap to avoid truncated JSON.
+    # Kept below the node's soft deadline so one slow batch cannot dominate.
+    llm_extraction_timeout_seconds: float = 28.0
+    llm_extraction_max_tokens: int = 8000
     llm_max_retries: int = 1
     llm_max_tool_rounds: int = 3
     # Supplementary narrative prose calls inside assessment graph nodes.
@@ -90,7 +123,10 @@ class Settings(BaseSettings):
 
     # SSE scaffold pacing. Set to 0 in tests.
     pipeline_stage_delay: float = 0.0
-    max_concurrent_runs: int = 2
+    # Whole-pipeline slots (cheap steps: cache hits, parsing, matching).
+    max_concurrent_runs: int = 4
+    # Slots for live job discovery only (the slow, paid part of a run).
+    max_concurrent_searches: int = 2
     explore_max_concurrency: int = 3
     public_rate_limit_per_minute: int = 30
     episodic_memory_limit: int = 50

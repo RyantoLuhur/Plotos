@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, streamSse } from "../api/client";
+import { CareerSearchPanel } from "./BrowseJobsPage";
+import { ExploreD6Section } from "../components/ExploreD6Section";
 import { ExploreHeader } from "../components/ExploreHeader";
-import { EXPLORE_DEMO_PROFILE as DEMO_PROFILE } from "../data/exploreDemo";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
+import { safeHttpUrl } from "../utils/url";
 import type {
   ExploreInputPayload,
   ExploreProfileResponse,
@@ -14,10 +17,37 @@ import type {
 
 interface ExplorePageProps {
   onBackHome: () => void;
+  onUploadCv?: () => void;
+  initialTab?: "explore" | "search";
+  onCareerSearchStart?: (info: {
+    id: string;
+    query: string;
+    location: string;
+    searchMode: "standard" | "freelance";
+  }) => void;
+  onCareerSearchComplete?: (info: {
+    id: string;
+    status: "ready" | "failed";
+    totalFound?: number;
+    error?: string;
+  }) => void;
   onViewProfile?: (profile: ExploreProfileResponse) => void;
   onFindPostings?: (profile: ExploreProfileResponse) => void;
   onCompareProfile?: (profile: ExploreProfileResponse) => void;
-  demo?: boolean;
+  resumeExplore?: {
+    exploreId: string;
+    token?: string;
+    query?: string;
+    location?: string;
+  } | null;
+  onExploreStart?: (info: {
+    exploreId: string;
+    runToken?: string;
+    query: string;
+    location: string;
+  }) => void;
+  onExploreReset?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 type PageState = "input" | "clarify" | "progress" | "result" | "error";
@@ -30,29 +60,17 @@ interface DimensionProgress {
 
 const CITE_RE = /\[ *([Ff]|[Dd])?\s*(\d+) *\]/g;
 
-const CONFIDENCE_LABEL: Record<string, string> = {
-  high: "High",
-  medium: "Medium",
-  low: "Low",
-};
-
-const CONFIDENCE_COLOR: Record<string, string> = {
-  high: "var(--color-positive)",
-  medium: "var(--color-warning)",
-  low: "var(--color-danger)",
-};
-
-const CONFIDENCE_EXPLANATION: Record<string, string> = {
-  high: "Sources consistently agree and the data is recent.",
-  medium: "Sources partly agree, or some data is older. Treat as a guide.",
-  low: "Sources disagree or data is thin. Verify before relying on it.",
-};
-
-const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }> = {
+const DIMENSION_CONFIG: Record<
+  string,
+  { label: string; icon: React.ReactNode; color: string; bg: string; border: string }
+> = {
   D1: {
     label: "Role and specialisations",
+    color: "var(--color-ember)",
+    bg: "var(--color-ember-50)",
+    border: "var(--color-ember-200)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
         <circle cx="9" cy="7" r="4" />
         <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
@@ -62,8 +80,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D2: {
     label: "Entry route",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M5 3v4l2 2" />
         <path d="M10 17l-5-5" />
         <path d="M9 9l6 6" />
@@ -73,8 +94,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D3: {
     label: "Skills in demand",
+    color: "var(--color-ember)",
+    bg: "var(--color-ember-50)",
+    border: "var(--color-ember-200)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="3" />
         <path d="M5 5l14 14" />
         <path d="M19 5l-5 10" />
@@ -83,8 +107,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D4: {
     label: "Pay and compensation",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <line x1="12" y1="1" x2="12" y2="23" />
         <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
       </svg>
@@ -92,8 +119,11 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
   },
   D5: {
     label: "Market outlook",
+    color: "var(--color-positive)",
+    bg: "var(--color-positive-50)",
+    border: "var(--color-positive-100)",
     icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M14.5 10 18 14l3.5-4" />
         <path d="M9 20v-6" />
         <path d="M13 20v-9.5" />
@@ -102,17 +132,37 @@ const DIMENSION_CONFIG: Record<string, { label: string; icon: React.ReactNode }>
       </svg>
     ),
   },
+  D6: {
+    label: "Challenges & trade-offs",
+    color: "var(--color-warning)",
+    bg: "var(--color-warning-50)",
+    border: "var(--color-warning-100)",
+    icon: (
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    ),
+  },
 };
 
 export function ExplorePage({
   onBackHome,
+  onUploadCv,
+  initialTab = "explore",
+  onCareerSearchStart,
+  onCareerSearchComplete,
   onViewProfile,
   onFindPostings,
   onCompareProfile,
-  demo = false,
+  resumeExplore,
+  onExploreStart,
+  onExploreReset,
+  onBusyChange,
 }: ExplorePageProps) {
-  const [isDemoMode, setIsDemoMode] = useState(demo);
-  const [pageState, setPageState] = useState<PageState>(demo ? "result" : "input");
+  const [exploreModeTab, setExploreModeTab] = useState<"explore" | "search">(initialTab);
+  const [pageState, setPageState] = useState<PageState>("input");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("Worldwide");
   const [busy, setBusy] = useState(false);
@@ -120,6 +170,7 @@ export function ExplorePage({
 
   const [clarifyOptions, setClarifyOptions] = useState<Array<{ label: string; specialization: string }>>([]);
   const [selectedSpecialization, setSelectedSpecialization] = useState("");
+  const [customSpec, setCustomSpec] = useState("");
 
   const [dimensionProgress, setDimensionProgress] = useState<Record<string, DimensionProgress>>({
     D1: { id: "D1", status: "waiting" },
@@ -127,20 +178,23 @@ export function ExplorePage({
     D3: { id: "D3", status: "waiting" },
     D4: { id: "D4", status: "waiting" },
     D5: { id: "D5", status: "waiting" },
+    D6: { id: "D6", status: "waiting" },
   });
 
   const [profile, setProfile] = useState<ExploreProfileResponse | null>(null);
   const [activeSource, setActiveSource] = useState<{ dimId: string; factIndex: number } | null>(null);
-  const [demoProfile, setDemoProfile] = useState<ExploreProfileResponse | null>(demo ? DEMO_PROFILE : null);
+  const [activeTab, setActiveTab] = useState<string>("D1");
+  const [tabDirection, setTabDirection] = useState<"next" | "prev">("next");
 
-  const activeProfile = isDemoMode ? demoProfile : profile;
+  const activeProfile = profile;
 
   const scope = useMemo(() => {
     if (!activeProfile) return null;
+    if (activeProfile.location?.trim()) return activeProfile.location.trim();
     const geos = new Set<string>();
     for (const dim of activeProfile.dimensions) {
       for (const fact of dim.facts) {
-        if (fact.geography && fact.geography.toLowerCase() !== "worldwide") geos.add(fact.geography);
+        if (fact.geography) geos.add(fact.geography);
       }
     }
     const arr = Array.from(geos);
@@ -148,31 +202,17 @@ export function ExplorePage({
     return arr.slice(0, 2).join(", ") + (arr.length > 2 ? ` +${arr.length - 2}` : "");
   }, [activeProfile]);
 
-  useEffect(() => {
-    if (demo) {
-      setIsDemoMode(true);
-      setDemoProfile(DEMO_PROFILE);
-      setPageState("result");
-    }
-  }, [demo]);
-
-  const openDemoProfile = useCallback(() => {
-    setError("");
-    setActiveSource(null);
-    setIsDemoMode(true);
-    setDemoProfile(DEMO_PROFILE);
-    setPageState("result");
-  }, []);
-
   const resetToInput = useCallback(() => {
     setError("");
     setActiveSource(null);
-    setIsDemoMode(false);
     setProfile(null);
+    setActiveTab("D1");
     setSelectedSpecialization("");
+    setCustomSpec("");
     setClarifyOptions([]);
     setPageState("input");
-  }, []);
+    onExploreReset?.();
+  }, [onExploreReset]);
 
   const runExploreSearch = useCallback(
     async (specializationOverride?: string) => {
@@ -187,6 +227,7 @@ export function ExplorePage({
         D3: { id: "D3", status: "waiting" },
         D4: { id: "D4", status: "waiting" },
         D5: { id: "D5", status: "waiting" },
+        D6: { id: "D6", status: "waiting" },
       });
       try {
         const payload: ExploreInputPayload = {
@@ -206,6 +247,12 @@ export function ExplorePage({
           setPageState("clarify");
         } else if ("exploreId" in response) {
           setPageState("progress");
+          onExploreStart?.({
+            exploreId: response.exploreId,
+            runToken: response.runToken,
+            query: query.trim(),
+            location: location.trim(),
+          });
           await streamProgress(response.exploreId, response.runToken);
         }
       } catch (reason) {
@@ -215,7 +262,7 @@ export function ExplorePage({
         setBusy(false);
       }
     },
-    [query, location, selectedSpecialization, busy]
+    [query, location, selectedSpecialization, busy, onExploreStart]
   );
 
   const handleSearchSubmit = useCallback(
@@ -298,18 +345,136 @@ export function ExplorePage({
       headers: runToken ? { "X-Explore-Token": runToken } : undefined,
     });
     setProfile(result);
+    setActiveTab("D1");
     setPageState("result");
     onViewProfile?.(result);
   };
+
+  // Tell the host a run is in flight so a reload can warn before dropping it.
+  useEffect(() => {
+    onBusyChange?.(busy || pageState === "progress");
+  }, [busy, pageState, onBusyChange]);
+
+  useEffect(() => () => onBusyChange?.(false), [onBusyChange]);
+
+  // Reopen the last run instead of resetting the page. A completed run loads its
+  // profile; a running one keeps polling until the backend finishes. This is
+  // memory-only, so a full refresh still starts clean.
+  useEffect(() => {
+    if (!resumeExplore?.exploreId) return;
+    let cancelled = false;
+    const { exploreId, token } = resumeExplore;
+    if (resumeExplore.query) setQuery(resumeExplore.query);
+    if (resumeExplore.location) setLocation(resumeExplore.location);
+    setPageState("progress");
+    setError("");
+
+    const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+    const tick = async () => {
+      while (!cancelled) {
+        try {
+          const result = await api<ExploreProfileResponse>(`/explore/${exploreId}`, {
+            headers: token ? { "X-Explore-Token": token } : undefined,
+          });
+          if (cancelled) return;
+          if (!result.status || result.status === "completed") {
+            setProfile(result);
+            setActiveTab("D1");
+            setPageState("result");
+            onViewProfile?.(result);
+            return;
+          }
+          if (result.status === "failed" || result.status === "error") {
+            setError("This deep dive did not finish. Start it again.");
+            setPageState("error");
+            return;
+          }
+        } catch (reason) {
+          if (cancelled) return;
+          setError((reason as Error).message);
+          setPageState("error");
+          return;
+        }
+        await wait(3000);
+      }
+    };
+    void tick();
+    return () => {
+      cancelled = true;
+    };
+    // resumeExplore is set once per run; the query/location fields do not need
+    // to retrigger the poll.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeExplore?.exploreId, resumeExplore?.token]);
+
+  const renderModeTabs = () => (
+    <div
+      className="border-b"
+      style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+    >
+      <div className="max-w-[1060px] mx-auto px-5 sm:px-8 flex items-center gap-2 py-2.5">
+        <div
+          role="tablist"
+          aria-label="Explore mode"
+          className="inline-flex items-center gap-1 rounded-[10px] p-1 border"
+          style={{ backgroundColor: "var(--color-fog)", borderColor: "var(--color-mist)" }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={exploreModeTab === "explore"}
+            onClick={() => setExploreModeTab("explore")}
+            className="px-3.5 py-1.5 text-xs font-semibold rounded-[8px] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: exploreModeTab === "explore" ? "var(--color-paper)" : "transparent",
+              color: exploreModeTab === "explore" ? "var(--color-ink)" : "var(--color-graphite)",
+            }}
+          >
+            Explore a Career
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={exploreModeTab === "search"}
+            onClick={() => setExploreModeTab("search")}
+            className="px-3.5 py-1.5 text-xs font-semibold rounded-[8px] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: exploreModeTab === "search" ? "var(--color-paper)" : "transparent",
+              color: exploreModeTab === "search" ? "var(--color-ink)" : "var(--color-graphite)",
+            }}
+          >
+            Career Search
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (exploreModeTab === "search") {
+    return (
+      <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
+        <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
+        <main className="flex-1">
+          <CareerSearchPanel
+            onUploadCv={onUploadCv ?? onBackHome}
+            onSearchStart={onCareerSearchStart}
+            onSearchComplete={onCareerSearchComplete}
+          />
+        </main>
+      </div>
+    );
+  }
 
   /* ---------------------------------------------------------------- input */
   if (pageState === "input") {
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ember)" }}>
                 Explore · Career Deep Dive
@@ -317,9 +482,8 @@ export function ExplorePage({
               <h1 className="text-3xl sm:text-4xl font-semibold leading-[1.15]" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 What is it like to be a ...?
               </h1>
-              <p className="text-base leading-relaxed max-w-[58ch]" style={{ color: "var(--color-graphite)" }}>
-                Type an occupation and discover what the role really involves, what it pays, how to enter it, and what
-                skills live postings ask for. All facts are sourced.
+              <p className="text-base leading-relaxed max-w-[54ch]" style={{ color: "var(--color-graphite)" }}>
+                Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
               </p>
             </div>
 
@@ -329,6 +493,13 @@ export function ExplorePage({
               </div>
             )}
 
+            {busy ? (
+              <TabLoadingSkeleton
+                title={`Analyzing "${query.trim()}"…`}
+                subtitle="Normalizing occupation title and checking whether specialization is needed."
+                variant="form"
+              />
+            ) : (
             <form onSubmit={handleSearchSubmit} className="space-y-4">
               <div className="space-y-2">
                 <label htmlFor="query" className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
@@ -376,26 +547,12 @@ export function ExplorePage({
                 >
                   {busy ? "Researching..." : "Explore this role"}
                 </button>
-
-                <button
-                  type="button"
-                  onClick={openDemoProfile}
-                  disabled={busy}
-                  className="px-5 py-3 rounded-lg font-medium text-sm border transition-colors"
-                  style={{
-                    borderColor: "var(--color-mist)",
-                    backgroundColor: "var(--color-surface)",
-                    color: "var(--color-ink)",
-                    cursor: busy ? "not-allowed" : "pointer",
-                  }}
-                >
-                  View demo: Intellectual Property Lawyer
-                </button>
               </div>
             </form>
+            )}
 
             <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
-              Results come from public web sources. Facts are sourced and may need verification with official bodies. Use the demo button to preview a saved deep dive without calling LLM or search APIs.
+              Results come from public web sources. Facts are sourced and may need verification with official bodies.
             </p>
           </div>
         </main>
@@ -408,9 +565,10 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <h2 className="text-2xl sm:text-3xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 Which <strong>{query}</strong> role interests you?
@@ -420,8 +578,16 @@ export function ExplorePage({
               </p>
             </div>
 
-            <div className="space-y-3">
-              {clarifyOptions.map((option) => (
+            {busy ? (
+              <TabLoadingSkeleton
+                title={`Starting deep dive for ${selectedSpecialization || query.trim()}…`}
+                subtitle="Initializing live research stream across role, entry, skills, pay, and outlook."
+                variant="form"
+              />
+            ) : (
+            <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {clarifyOptions.map((option, idx) => (
                 <button
                   key={option.specialization}
                   type="button"
@@ -430,8 +596,9 @@ export function ExplorePage({
                     setSelectedSpecialization(option.specialization);
                     void runExploreSearch(option.specialization);
                   }}
-                  className="w-full px-4 py-4 rounded-lg border text-left transition-colors"
+                  className="explore-stagger w-full px-4 py-4 rounded-xl border text-left transition-colors cursor-pointer"
                   style={{
+                    ["--stagger-delay" as string]: `${idx * 40}ms`,
                     backgroundColor: "var(--color-paper)",
                     borderColor: "var(--color-mist)",
                     color: "var(--color-ink)",
@@ -443,6 +610,68 @@ export function ExplorePage({
                 </button>
               ))}
             </div>
+
+            <div
+              className="rounded-lg border p-4 sm:p-5 space-y-3"
+              style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+            >
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const trimmed = customSpec.trim();
+                  if (!trimmed || busy) return;
+                  setSelectedSpecialization(trimmed);
+                  void runExploreSearch(trimmed);
+                }}
+                className="flex flex-col sm:flex-row gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={customSpec}
+                  onChange={(e) => setCustomSpec(e.target.value)}
+                  disabled={busy}
+                  placeholder={`Or enter a specific ${query.trim()} role (e.g. Forensic ${query.trim()})`}
+                  aria-label="Custom specialization"
+                  className="flex-1 rounded-md border px-3.5 py-2.5 text-sm outline-none"
+                  style={{
+                    backgroundColor: "var(--color-fog)",
+                    borderColor: "var(--color-mist)",
+                    color: "var(--color-ink)",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !customSpec.trim()}
+                  className="rounded-md px-4 py-2.5 text-sm font-semibold transition-opacity disabled:opacity-50"
+                  style={{
+                    backgroundColor: "var(--color-ember)",
+                    color: "#ffffff",
+                    cursor: busy || !customSpec.trim() ? "not-allowed" : "pointer",
+                  }}
+                >
+                  Explore custom role
+                </button>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs" style={{ color: "var(--color-graphite)" }}>
+                <span>Want a broad overview instead?</span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    const direct = query.trim();
+                    setSelectedSpecialization(direct);
+                    void runExploreSearch(direct);
+                  }}
+                  className="font-semibold underline underline-offset-4 cursor-pointer disabled:opacity-50"
+                  style={{ color: "var(--color-ember)" }}
+                >
+                  Continue with &ldquo;{query.trim()}&rdquo; directly
+                </button>
+              </div>
+            </div>
+            </>
+            )}
           </div>
         </main>
       </div>
@@ -454,31 +683,66 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="space-y-1.5">
               <h2 className="text-2xl sm:text-3xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                 Researching <strong>{selectedSpecialization || query}</strong>
               </h2>
               <p className="text-sm" style={{ color: "var(--color-graphite)" }}>
-                Gathering evidence across 5 dimensions...
+                Gathering evidence across 6 dimensions...
+              </p>
+              <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                You can leave this page. The research keeps running and we will message you in
+                the campus when it is ready.
               </p>
             </div>
 
             <div className="space-y-2">
-              {["D1", "D2", "D3", "D4", "D5"].map((id) => {
+              {["D1", "D2", "D3", "D4", "D5", "D6"].map((id, idx) => {
                 const dim = dimensionProgress[id];
                 const status = dim?.status ?? "waiting";
+                const isActive = status === "searching" || status === "extracting" || status === "validating";
+                const isDone = status === "done";
                 return (
-                  <div key={id} className="flex items-center gap-3 px-4 py-3 rounded-lg" style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}>
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold" style={{ backgroundColor: status === "done" ? "var(--color-positive-100)" : status === "error" || status === "not_found" ? "var(--color-warning-100)" : "var(--color-mist)", color: "var(--color-ink)" }}>
+                  <div
+                    key={id}
+                    className="explore-stagger flex items-center gap-3 px-4 py-3 rounded-xl border transition-colors"
+                    style={{
+                      ["--stagger-delay" as string]: `${idx * 45}ms`,
+                      backgroundColor: isDone
+                        ? "var(--color-positive-50)"
+                        : isActive
+                        ? "var(--color-ember-50)"
+                        : "var(--color-paper)",
+                      borderColor: isDone
+                        ? "var(--color-positive-100)"
+                        : isActive
+                        ? "var(--color-ember-200)"
+                        : "var(--color-mist)",
+                    }}
+                  >
+                    <span
+                      className="inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-semibold"
+                      style={{
+                        backgroundColor: isDone
+                          ? "var(--color-positive)"
+                          : isActive
+                          ? "var(--color-ember)"
+                          : status === "error" || status === "not_found"
+                          ? "var(--color-warning-100)"
+                          : "var(--color-mist)",
+                        color: isDone || isActive ? "var(--color-canvas)" : "var(--color-ink)",
+                      }}
+                    >
                       {id}
                     </span>
-                    <span className="flex-1" style={{ color: "var(--color-graphite)" }}>
-                      {status === "done" ? "Complete" : status === "not_found" ? "No data found" : status === "error" ? "Error" : dim?.message || "Researching..."}
+                    <span className="flex-1 text-sm" style={{ color: "var(--color-ink)" }}>
+                      {isDone ? "Complete" : status === "not_found" ? "No data found" : status === "error" ? "Error" : dim?.message || "Researching..."}
                     </span>
-                    {(status === "searching" || status === "extracting" || status === "validating") && (
+                    {isActive && (
                       <div className="inline-block w-4 h-4 border-2 border-transparent border-t-current rounded-full animate-spin" style={{ color: "var(--color-ember)" }} />
                     )}
                   </div>
@@ -496,9 +760,10 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
-          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6">
+          <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
             <div className="rounded-lg px-6 py-4 border" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)" }}>
               <p className="font-medium" style={{ color: "var(--color-ink)" }}>
                 Could not complete the research.
@@ -557,78 +822,257 @@ export function ExplorePage({
     </>
   );
 
+  const tabs = [
+    { id: "D1", label: "D1 Role" },
+    { id: "D2", label: "D2 Entry" },
+    { id: "D3", label: "D3 Skills" },
+    { id: "D4", label: "D4 Pay" },
+    { id: "D5", label: "D5 Outlook" },
+    { id: "D6", label: "D6 Reality" },
+  ] as const;
+
+  const activeIdx = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === activeTab)
+  );
+  const selectedDimension =
+    activeProfile.dimensions.find((d) => d.id === activeTab) ?? activeProfile.dimensions[0];
+
+  const switchTab = (nextId: string) => {
+    if (nextId === activeTab) return;
+    const nextIdx = tabs.findIndex((t) => t.id === nextId);
+    setTabDirection(nextIdx >= activeIdx ? "next" : "prev");
+    const apply = () => setActiveTab(nextId);
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => void;
+    };
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    if (!prefersReduced && typeof doc.startViewTransition === "function") {
+      doc.startViewTransition(apply);
+    } else {
+      apply();
+    }
+  };
+
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
       <ExploreHeader onBackHome={onBackHome} />
+      {renderModeTabs()}
 
-      <main className="flex-1 py-10 sm:py-14">
-        <div className="max-w-[1100px] mx-auto px-5 sm:px-8 space-y-8">
+      <main className="flex-1 pt-8 pb-28 sm:py-12">
+        <div className="max-w-[1160px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
           {/* Header */}
-          <div className="space-y-3 border-b pb-6" style={{ borderColor: "var(--color-mist)" }}>
+          <div className="space-y-3 border-b pb-5" style={{ borderColor: "var(--color-mist)" }}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-baseline gap-3">
                 <h1 className="text-3xl sm:text-4xl font-semibold" style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}>
                   {activeProfile.role}
                 </h1>
                 {scope && (
-                  <span className="text-xs font-medium px-2.5 py-1 rounded border" style={{ borderColor: "var(--color-mist)", color: "var(--color-steel)", backgroundColor: "var(--color-surface)" }}>
+                  <span className="text-xs font-medium px-2.5 py-1 rounded-md border" style={{ borderColor: "var(--color-ember-200)", color: "var(--color-ember-deep)", backgroundColor: "var(--color-ember-50)" }}>
                     {scope}
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={resetToInput}
-                className="text-xs font-medium px-3 py-1.5 rounded-lg border transition-colors"
-                style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)", cursor: "pointer" }}
-              >
-                Explore another role
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {onFindPostings && (
+                  <button
+                    type="button"
+                    onClick={() => onFindPostings(activeProfile)}
+                    className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer"
+                    style={{ backgroundColor: "var(--color-ember)", color: "var(--color-canvas)" }}
+                  >
+                    <span>Find postings</span>
+                    <span aria-hidden="true">-&gt;</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetToInput}
+                  className="text-xs font-medium px-3.5 py-2 rounded-lg border transition-colors cursor-pointer"
+                  style={{ borderColor: "var(--color-mist)", color: "var(--color-ink)", backgroundColor: "var(--color-surface)" }}
+                >
+                  Explore another role
+                </button>
+              </div>
             </div>
-            <p className="text-sm leading-relaxed max-w-[60ch]" style={{ color: "var(--color-graphite)" }}>
-              A sourced deep dive into what {activeProfile.role} involves, how to enter it, what it pays, and which skills
-              live postings ask for.
+            <p className="text-sm leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+              Sourced role scope, entry path, live skill demand, pay, outlook, and workplace trade-offs.
             </p>
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="text-xs font-medium px-2.5 py-1 rounded" style={{ backgroundColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-                {activeProfile.coverage.found} of {activeProfile.coverage.total} dimensions
+
+            {/* Focused Tab Navigation (D1-D6) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div
+                role="tablist"
+                aria-label="Explore dimensions"
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight") {
+                    e.preventDefault();
+                    switchTab(tabs[(activeIdx + 1) % tabs.length].id);
+                  } else if (e.key === "ArrowLeft") {
+                    e.preventDefault();
+                    switchTab(tabs[(activeIdx - 1 + tabs.length) % tabs.length].id);
+                  }
+                }}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {tabs.map((tab) => {
+                  const isSelected = activeTab === tab.id;
+                  const cfg = DIMENSION_CONFIG[tab.id];
+                  const dimData = activeProfile.dimensions.find((d) => d.id === tab.id);
+                  const hasData =
+                    dimData &&
+                    dimData.status !== "not_found" &&
+                    dimData.status !== "error";
+
+                  return (
+                    <button
+                      key={tab.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={isSelected}
+                      aria-controls={`panel-${tab.id}`}
+                      onClick={() => switchTab(tab.id)}
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-all cursor-pointer"
+                      style={{
+                        backgroundColor: isSelected
+                          ? cfg?.bg ?? "var(--color-ember-50)"
+                          : "var(--color-paper)",
+                        borderColor: isSelected
+                          ? cfg?.border ?? "var(--color-ember-200)"
+                          : "var(--color-mist)",
+                        color: isSelected
+                          ? cfg?.color ?? "var(--color-ember-deep)"
+                          : "var(--color-ink)",
+                      }}
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full"
+                        style={{
+                          backgroundColor: hasData
+                            ? cfg?.color ?? "var(--color-positive)"
+                            : "var(--color-pewter)",
+                          opacity: hasData ? 1 : 0.45,
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <span
+                className="text-xs font-semibold px-2.5 py-1 rounded-md border tabular-nums"
+                style={{
+                  backgroundColor:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive-50)"
+                      : "var(--color-mist)",
+                  borderColor:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive-100)"
+                      : "var(--color-mist)",
+                  color:
+                    activeProfile.coverage.found === activeProfile.coverage.total
+                      ? "var(--color-positive)"
+                      : "var(--color-graphite)",
+                }}
+              >
+                {activeProfile.coverage.found}/{activeProfile.coverage.total} ready
               </span>
-              {isDemoMode && (
-                <span className="text-xs font-medium px-2.5 py-1 rounded border" style={{ backgroundColor: "var(--color-surface)", borderColor: "var(--color-ember)", color: "var(--color-ember)" }}>
-                  Demo snapshot · No LLM or Tavily calls
-                </span>
-              )}
-              {activeProfile.coverage.missing.length > 0 && (
-                <span className="text-xs font-medium px-2.5 py-1 rounded" style={{ backgroundColor: "var(--color-warning-50)", color: "var(--color-warning)" }}>
-                  Missing: {activeProfile.coverage.missing.join(", ")}
-                </span>
-              )}
             </div>
           </div>
 
-          {/* Dimensions */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {activeProfile.dimensions.map((dim) => (
-              <DimensionCard
-                key={dim.id}
-                dimension={dim}
-                colSpan={dim.id === "D4" || dim.id === "D5" ? 6 : 12}
-                activeFactIndex={activeSource?.dimId === dim.id ? activeSource.factIndex : null}
-                setActiveFactIndex={(i) => setActiveSource({ dimId: dim.id, factIndex: i })}
-                onRetry={handleSearchSubmit}
-              />
-            ))}
+          {/* Active Dimension Panel */}
+          {selectedDimension && (
+            <div
+              key={selectedDimension.id}
+              id={`panel-${selectedDimension.id}`}
+              role="tabpanel"
+              className={`grid grid-cols-1 lg:grid-cols-12 ${
+                tabDirection === "next" ? "explore-tab-next" : "explore-tab-prev"
+              }`}
+            >
+              {selectedDimension.id === "D6" ? (
+                <ExploreD6Section
+                  dimension={selectedDimension}
+                  onRetry={handleSearchSubmit}
+                />
+              ) : (
+                <DimensionCard
+                  dimension={selectedDimension}
+                  colSpan={12}
+                  activeFactIndex={
+                    activeSource?.dimId === selectedDimension.id
+                      ? activeSource.factIndex
+                      : null
+                  }
+                  setActiveFactIndex={(i) =>
+                    setActiveSource({ dimId: selectedDimension.id, factIndex: i })
+                  }
+                  onRetry={handleSearchSubmit}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Previous / Next Dimension Stepper */}
+          <div
+            className="flex items-center justify-between gap-3 pt-2"
+            aria-label="Step between dimensions"
+          >
+            <button
+              type="button"
+              disabled={activeIdx === 0}
+              onClick={() => activeIdx > 0 && switchTab(tabs[activeIdx - 1].id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+              }}
+            >
+              <span aria-hidden="true">&lt;-</span>
+              <span>{activeIdx > 0 ? tabs[activeIdx - 1].label : "Start"}</span>
+            </button>
+
+            <span className="text-xs font-medium tabular-nums" style={{ color: "var(--color-graphite)" }}>
+              {activeIdx + 1} / {tabs.length}
+            </span>
+
+            <button
+              type="button"
+              disabled={activeIdx === tabs.length - 1}
+              onClick={() => activeIdx < tabs.length - 1 && switchTab(tabs[activeIdx + 1].id)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border text-xs font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                backgroundColor: "var(--color-paper)",
+                borderColor: "var(--color-mist)",
+                color: "var(--color-ink)",
+              }}
+            >
+              <span>{activeIdx < tabs.length - 1 ? tabs[activeIdx + 1].label : "End"}</span>
+              <span aria-hidden="true">-&gt;</span>
+            </button>
           </div>
 
           {/* Bridge actions (desktop) */}
-          <div className="flex flex-wrap gap-3 pt-6 border-t hidden sm:flex" style={{ borderColor: "var(--color-mist)" }}>
+          <div className="hidden sm:flex flex-wrap gap-3 pt-5 border-t" style={{ borderColor: "var(--color-mist)" }}>
             {actionButtons}
           </div>
         </div>
 
-        {/* Bridge actions (sticky, mobile) */}
-        <div className="fixed bottom-0 left-0 right-0 z-20 border-t sm:hidden" style={{ borderColor: "var(--color-mist)", backgroundColor: "rgba(5,5,6,0.92)" }}>
-          <div className="max-w-[1100px] mx-auto px-5 pt-3 pb-4 flex flex-wrap gap-3 justify-center">{actionButtons}</div>
+        {/* Bridge actions (sticky, mobile) — light frosted surface matching light-first theme */}
+        <div
+          className="fixed bottom-0 left-0 right-0 z-20 border-t backdrop-blur-md sm:hidden"
+          style={{ borderColor: "var(--color-mist)", backgroundColor: "rgba(255, 255, 255, 0.92)" }}
+        >
+          <div className="max-w-[1160px] mx-auto px-4 pt-3 pb-4 flex flex-wrap gap-2.5 justify-center">
+            {actionButtons}
+          </div>
         </div>
       </main>
     </div>
@@ -637,50 +1081,6 @@ export function ExplorePage({
 
 /* ======================================================================== */
 /* Sub-components                                                            */
-/* ======================================================================== */
-
-function ConfidenceBadge({ confidence }: { confidence?: string }) {
-  const [open, setOpen] = useState(false);
-  const label = CONFIDENCE_LABEL[confidence ?? "medium"] ?? "Medium";
-  const color = CONFIDENCE_COLOR[confidence ?? "medium"] ?? "var(--color-warning)";
-  const explanation = CONFIDENCE_EXPLANATION[confidence ?? "medium"] ?? "";
-
-  return (
-    <span
-      className="relative inline-flex shrink-0 items-center whitespace-nowrap"
-      style={{ color: "var(--color-ink)" }}
-      onMouseEnter={() => setOpen(true)}
-      onMouseLeave={() => setOpen(false)}
-      onFocus={() => setOpen(true)}
-      onBlur={() => setOpen(false)}
-    >
-      <span
-        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium border"
-        style={{ borderColor: color, backgroundColor: "var(--color-surface)", color: "var(--color-ink)" }}
-        title={`Confidence: ${label}. ${explanation}`}
-        aria-label={`Confidence: ${label}. ${explanation}`}
-      >
-        <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-        <span>Confidence: {label}</span>
-      </span>
-      {open && explanation && (
-        <span
-          className="absolute z-50 left-0 mt-2 px-2.5 py-2 rounded-lg border text-xs leading-relaxed max-w-[240px] whitespace-normal"
-          style={{
-            backgroundColor: "var(--color-surface)",
-            borderColor: "var(--color-mist)",
-            color: "var(--color-graphite)",
-            boxShadow: "0 4px 12px rgba(0, 0, 0, 0.5)",
-          }}
-          role="tooltip"
-        >
-          {explanation}
-        </span>
-      )}
-    </span>
-  );
-}
-
 type CitePart = { t: string } | { n: number };
 
 function cleanDisplayText(raw: string): string {
@@ -746,8 +1146,12 @@ function CiteChip({ factIndex, onCite }: { factIndex: number; onCite: (factIndex
   return (
     <button
       onClick={() => onCite(factIndex)}
-      className="inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-bold border transition-colors"
-      style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-surface)", color: "var(--color-graphite)" }}
+      className="inline-flex items-center justify-center w-5 h-5 rounded text-[10px] font-bold border transition-colors cursor-pointer hover:opacity-85"
+      style={{
+        borderColor: "var(--color-ember-200)",
+        backgroundColor: "var(--color-ember-50)",
+        color: "var(--color-ember-deep)",
+      }}
       title={`Open source ${factIndex + 1}`}
       aria-label={`Open source ${factIndex + 1}`}
     >
@@ -792,7 +1196,7 @@ function SourceCard({ fact, number, active, onSelect }: { fact: Fact; number: nu
             {cleanDisplayText(fact.claim)}
           </span>
           <a
-            href={fact.sourceUrl}
+            href={safeHttpUrl(fact.sourceUrl)}
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
@@ -804,9 +1208,16 @@ function SourceCard({ fact, number, active, onSelect }: { fact: Fact; number: nu
         </div>
       </div>
       {cleanQuote && (
-        <blockquote className="w-full text-xs italic border-l-2 pl-2.5 mt-1 leading-relaxed line-clamp-4" style={{ borderColor: "var(--color-ember)", color: "var(--color-graphite)" }}>
-          {cleanQuote}
-        </blockquote>
+        <p
+          className="w-full text-xs rounded-md border px-2.5 py-1.5 mt-1 leading-relaxed line-clamp-4"
+          style={{
+            backgroundColor: "var(--color-fog)",
+            borderColor: "var(--color-mist)",
+            color: "var(--color-graphite)",
+          }}
+        >
+          &ldquo;{cleanQuote}&rdquo;
+        </p>
       )}
     </button>
   );
@@ -867,49 +1278,51 @@ function PayBandsPanel({ range }: { range: PayBand[] | null }) {
   if (!range || range.length === 0) return null;
 
   return (
-    <div className="space-y-3">
+    <div className="divide-y rounded-xl border px-3.5" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
       {range.map((band) => {
         const limited = band.sourceCount < 2;
         const isSinglePoint = band.min === band.max;
         return (
-          <div key={band.label} className="flex flex-col gap-1" style={{ overflowWrap: "break-word" }}>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
-                  {band.label}
+          <div
+            key={band.label}
+            className="py-2.5 flex flex-wrap items-baseline justify-between gap-2"
+            style={{ borderColor: "var(--color-mist)", overflowWrap: "break-word" }}
+          >
+            <div className="flex items-baseline gap-2">
+              <span className="text-sm font-medium" style={{ color: "var(--color-ink)" }}>
+                {band.label}
+              </span>
+              <span
+                className="text-xs"
+                style={{ color: limited ? "var(--color-warning)" : "var(--color-graphite)" }}
+              >
+                {band.sourceCount} source{band.sourceCount !== 1 ? "s" : ""}
+                {limited ? " · limited data" : ""}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1">
+              {isSinglePoint ? (
+                <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
+                  {formatMoney(band.min, band.currency)}
                 </span>
-                <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                  {band.sourceCount} source{band.sourceCount !== 1 ? "s" : ""}
-                  {limited ? " · limited data" : ""}
-                </span>
-              </div>
-              <div className="flex items-baseline gap-1">
-                {isSinglePoint ? (
-                  <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
+              ) : (
+                <>
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
                     {formatMoney(band.min, band.currency)}
                   </span>
-                ) : (
-                  <>
-                    <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
-                      {formatMoney(band.min, band.currency)}
-                    </span>
-                    <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                      –
-                    </span>
-                    <span className="text-sm font-medium tabular-nums" style={{ color: "var(--color-ink)" }}>
-                      {formatMoney(band.max, band.currency)}
-                    </span>
-                  </>
-                )}
-                {band.currency && !formatMoney(band.min, band.currency).includes(band.currency) && (
                   <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                    {band.currency}
+                    –
                   </span>
-                )}
-              </div>
-            </div>
-            <div className="h-1.5 rounded-full overflow-hidden border" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
-              <div className="h-full rounded-full" style={{ width: "100%", backgroundColor: "var(--color-ember)", opacity: limited ? 0.55 : 1 }} />
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--color-positive)" }}>
+                    {formatMoney(band.max, band.currency)}
+                  </span>
+                </>
+              )}
+              {band.currency && !formatMoney(band.min, band.currency).includes(band.currency) && (
+                <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                  {band.currency}
+                </span>
+              )}
             </div>
           </div>
         );
@@ -934,13 +1347,20 @@ function SkillDemandPanel({ sd }: { sd: NonNullable<DimensionResult["skillDemand
         </p>
       )}
       <div className="space-y-1.5">
-        {visible.map((item) => (
+        {visible.map((item, idx) => (
           <div key={item.skill} className="flex items-center gap-2.5" style={{ overflowWrap: "break-word" }}>
             <span className="flex-1 text-sm capitalize" style={{ color: "var(--color-ink)" }}>
               {item.skill}
             </span>
             <div className="w-28 h-1.5 rounded-full overflow-hidden border" style={{ borderColor: "var(--color-mist)", backgroundColor: "var(--color-fog)" }}>
-              <div className="h-full rounded-full" style={{ width: `${Math.min(100, Math.max(0, item.demandPct))}%`, backgroundColor: "var(--color-ember)" }} />
+              <div
+                className="h-full rounded-full explore-bar-grow"
+                style={{
+                  ["--bar-delay" as string]: `${idx * 35}ms`,
+                  width: `${Math.min(100, Math.max(0, item.demandPct))}%`,
+                  backgroundColor: "var(--color-ember)",
+                }}
+              />
             </div>
             <span className="w-10 text-right text-sm tabular-nums" style={{ color: "var(--color-graphite)" }}>
               {item.demandPct}%
@@ -999,7 +1419,13 @@ function DimensionCard({
   onRetry: (e: FormEvent) => void;
 }) {
   const [panelError, setPanelError] = useState<string | null>(null);
-  const config = DIMENSION_CONFIG[dimension.id] ?? { label: dimension.id, icon: <span>{dimension.id}</span> };
+  const config = DIMENSION_CONFIG[dimension.id] ?? {
+    label: dimension.id,
+    color: "var(--color-steel)",
+    bg: "var(--color-fog)",
+    border: "var(--color-mist)",
+    icon: <span>{dimension.id}</span>,
+  };
   const loading = dimension.status === "queued";
 
   if (loading) {
@@ -1046,42 +1472,74 @@ function DimensionCard({
     dimension.summary?.trim() ||
     (facts.length > 0 ? cleanDisplayText(facts[0].quote || facts[0].claim).slice(0, 260) : "");
 
+  const isD3Split = dimension.id === "D3" && Boolean(body);
+
   return (
     <article
-      className={`${colSpan === 6 ? "lg:col-span-6" : "lg:col-span-12"} min-w-0 rounded-2xl border p-6`}
+      id={`dim-${dimension.id}`}
+      className={`${colSpan === 6 ? "lg:col-span-6" : "lg:col-span-12"} min-w-0 rounded-2xl border p-6 scroll-mt-24 flex flex-col justify-between`}
       style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)", overflowWrap: "break-word" }}
     >
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2.5 mb-1">
-            <div className="flex-shrink-0" style={{ width: 20, height: 20, color: "var(--color-steel)" }}>
-              {config.icon}
+      <div>
+        <div className={isD3Split ? "grid grid-cols-1 lg:grid-cols-12 gap-6 items-start" : ""}>
+          <div className={isD3Split ? "lg:col-span-5 min-w-0" : "min-w-0"}>
+            <div className="flex items-center gap-2.5 mb-2.5">
+              <div
+                className="inline-flex items-center justify-center w-7 h-7 rounded-lg border shrink-0"
+                style={{
+                  backgroundColor: config.bg,
+                  borderColor: config.border,
+                  color: config.color,
+                }}
+              >
+                {config.icon}
+              </div>
+              <span
+                className="text-[11px] font-semibold tracking-wider uppercase px-2 py-0.5 rounded border"
+                style={{
+                  backgroundColor: config.bg,
+                  borderColor: config.border,
+                  color: config.color,
+                }}
+              >
+                {dimension.id}
+              </span>
+              <h3 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
+                {config.label}
+              </h3>
             </div>
-            <span className="text-xs font-semibold tracking-wider uppercase" style={{ color: "var(--color-graphite)" }}>
-              {dimension.id}
-            </span>
-            <h3 className="text-sm font-semibold" style={{ color: "var(--color-ink)" }}>
-              {config.label}
-            </h3>
+            {summary && (
+              <p
+                className={`font-normal leading-[1.7] mb-4 ${
+                  isD3Split ? "text-sm max-w-[65ch]" : "text-[15px]"
+                }`}
+                style={{ color: "var(--color-ink)" }}
+              >
+                <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={8} />
+              </p>
+            )}
+            {isD3Split && (
+              <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
+            )}
           </div>
-          {summary && (
-            <p className="text-sm font-medium leading-1.6 mb-2" style={{ color: "var(--color-ink)" }}>
-              <CitedText text={summary} sources={facts} onCite={setActiveFactIndex} clampLines={5} />
-            </p>
+
+          {body && (
+            <div className={isD3Split ? "lg:col-span-7 min-w-0" : "mb-3"}>
+              {body}
+            </div>
           )}
         </div>
-        <ConfidenceBadge confidence={dimension.confidence} />
+
+        {panelError && (
+          <div className="mt-3 rounded-lg border px-3 py-2 text-sm" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)", color: "var(--color-ink)" }}>
+            {panelError}
+          </div>
+        )}
       </div>
 
-      {body && <div className="mb-3">{body}</div>}
-
-      {panelError && (
-        <div className="mt-3 rounded-lg border px-3 py-2 text-sm" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger)", color: "var(--color-ink)" }}>
-          {panelError}
-        </div>
+      {!isD3Split && (
+        <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
       )}
-
-      <SourcesPanel facts={facts} activeFactIndex={activeFactIndex} setActiveFactIndex={setActiveFactIndex} />
     </article>
   );
 }

@@ -4,7 +4,6 @@ export type StudyStatus = "studying" | "graduated";
 export type StudyYear = `Year ${1 | 2 | 3 | 4 | 5 | 6 | 7 | 8}`;
 
 export interface IntakePayload {
-  mode?: "find_job" | "check_curriculum";
   cvFile: SelectedPdfFile | null;
   studyStatus: StudyStatus;
   studyYear: StudyYear;
@@ -74,6 +73,34 @@ export interface JobApplyOption {
   link: string;
 }
 
+export interface CoachingAdvice {
+  focus: string;
+  action: string;
+  why: string;
+  evidence: string;
+}
+
+export interface Coaching {
+  headline: string;
+  advice: CoachingAdvice[];
+  nextProject?: string;
+  warnings?: string[];
+  focusSkills?: string[];
+  llm?: boolean;
+}
+
+export type RequirementEvidenceStatus = "matched" | "unconfirmed" | "missing";
+
+export interface RequirementEvidence {
+  skill: string;
+  requirementType: string;
+  status: RequirementEvidenceStatus;
+  userLevel?: string | null;
+  evidenceType?: string | null;
+  evidenceNote?: string | null;
+  confidence?: string | null;
+}
+
 export interface JobPostingItem {
   id: string;
   roleFamily: RoleFamily;
@@ -102,6 +129,13 @@ export interface JobPostingItem {
   missingSkills: string[];
   unconfirmedSkills: string[];
   experienceNote: string;
+  evidenceLevel?: "full" | "partial" | "minimal";
+  sourceEngine?: string;
+  companyRating?: number | null;
+  platformTags?: string[];
+  retrievedAt?: string;
+  isOlder?: boolean;
+  requirementEvidence?: RequirementEvidence[];
 }
 
 export type MarketSkillStatus =
@@ -121,17 +155,32 @@ export interface MarketSkillStat {
   preferredCount?: number;
 }
 
+export interface SearchTelemetry {
+  enginesCalled?: string[];
+  creditsUsed?: number;
+  latencyMs?: number;
+  budgetTier?: string;
+  monthlyUsed?: number;
+  monthlyBudget?: number;
+  cacheHit?: boolean;
+  searchMode?: "standard" | "freelance";
+  freelanceSuggested?: boolean;
+  duplicatesRemoved?: number;
+  countsByEvidence?: Record<string, number>;
+}
+
 export interface MarketSnapshotMeta {
   roleFamily: RoleFamily;
   roleLabel: string;
   totalListings: number;
+  analyzedListings?: number;
   source: string;
   period: string;
   scope?: string;
   byFixture?: boolean;
-  curriculumOnly?: boolean;
   validatorConfidence?: string;
   validatorWarnings?: string[];
+  searchTelemetry?: SearchTelemetry;
   stats: MarketSkillStat[];
 }
 
@@ -480,6 +529,83 @@ export interface PayBand {
   sourceCount: number;
 }
 
+export type D6EvidenceStatus =
+  | "SUPPORTED"
+  | "LIMITED_EVIDENCE"
+  | "CONFLICTING_EVIDENCE"
+  | "INSUFFICIENT_EVIDENCE";
+
+export interface D6Source {
+  id: string;
+  title: string;
+  domain: string;
+  url: string;
+  supporting_excerpt: string;
+  retrieved_at: string;
+  published_at?: string | null;
+  source_tier?: number;
+}
+
+export interface D6ChallengeItem {
+  id: string;
+  title: string;
+  description: string;
+  why_it_occurs?: string;
+  impact?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6TradeOffItem {
+  id: string;
+  title: string;
+  description: string;
+  why_it_occurs?: string;
+  implication?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6RiskItem {
+  id: string;
+  title: string;
+  description: string;
+  implication?: string;
+  claim_type: "FACT";
+  evidence_status: D6EvidenceStatus;
+  source_ids: string[];
+}
+
+export interface D6CareerFitItem {
+  description: string;
+  basis: string[];
+  claim_type: "INTERPRETATION";
+}
+
+export interface D6CareerFit {
+  may_thrive: D6CareerFitItem[];
+  may_find_challenging: D6CareerFitItem[];
+}
+
+export interface D6RealityPayload {
+  occupation: string;
+  location: string;
+  dimension: "D6";
+  title: string;
+  subtitle: string;
+  overall_evidence_status: D6EvidenceStatus;
+  challenges: D6ChallengeItem[];
+  trade_offs: D6TradeOffItem[];
+  risks_and_responsibilities: D6RiskItem[];
+  career_fit: D6CareerFit;
+  sources: D6Source[];
+  generated_at: string;
+  cached?: boolean;
+  warnings?: string[];
+}
+
 export interface DimensionResult {
   id: DimensionId;
   status: DimensionStatus;
@@ -488,10 +614,12 @@ export interface DimensionResult {
   facts: Fact[];
   range?: PayBand[] | null;
   skillDemand?: { n: number; source: string; searchDate: string; items: SkillDemandItem[]; genericOmitted?: number };
+  d6Reality?: D6RealityPayload | null;
 }
 
 export interface ExploreProfileResponse {
   exploreId: string;
+  status?: string;
   role: string;
   location: string;
   mode: "quick";
@@ -509,6 +637,7 @@ export interface ExploreClarificationResponse {
 export interface ExploreRunStart {
   exploreId: string;
   runToken: string;
+  reused?: boolean;
 }
 
 export interface BackendGapItem {
@@ -522,6 +651,7 @@ export interface BackendGapItem {
   priorityReason?: string;
   gapType: "prove" | "learn" | "scheduled" | "unclear";
   requirementType?: "Required" | "Preferred" | string;
+  requirementKind?: "skill" | "tool" | "credential" | "license" | "experience" | "language" | "soft_skill" | string;
   demandPct?: number | null;
   demandCitation: string;
   coverage?: string | null;
@@ -537,6 +667,8 @@ export interface BackendGapsResponse {
   company: string;
   matchScore: number;
   gaps: BackendGapItem[];
+  /** True while course coverage is the quick estimate and the refined result is still loading. */
+  coverageProvisional?: boolean;
   counts: Record<string, number>;
   evidenced?: Array<{
     skill: string;
@@ -563,6 +695,23 @@ export interface ReassessSummary {
   newPostings: Array<{ id: string; title: string; company: string; url: string }>;
   promotedSkills: string[];
   searchedAt?: string;
+}
+
+export type LearnerGoal = "pass_interview" | "portfolio" | "close_gap" | "exploring";
+export type LearningStyle = "video" | "docs" | "hands_on" | "interactive";
+
+export interface LearnerContext {
+  goal?: LearnerGoal | null;
+  learningStyle?: LearningStyle[];
+  hoursPerWeek?: number | null;
+  targetDate?: string | null;
+  freeOnly?: boolean;
+  focusNote?: string;
+}
+
+export interface LearnerPreferences {
+  learningStyle: LearningStyle[];
+  freeOnly: boolean;
 }
 
 export interface RoadmapLink {
@@ -638,5 +787,7 @@ export interface SkillRoadmapState {
   confidence?: string;
   warnings?: string[];
   steps: RoadmapStepItem[];
+  capstoneReview?: Record<string, unknown> | null;
+  learnerContext?: LearnerContext | null;
   rawDraft?: Record<string, unknown>;
 }

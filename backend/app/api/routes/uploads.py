@@ -13,6 +13,7 @@ from app.services.gemini_pdf import (
     GeminiBudgetExceeded,
     GeminiNotConfigured,
     GeminiPdfError,
+    InvalidDocumentError,
     parse_curriculum_with_gemini,
     parse_cv_with_gemini,
 )
@@ -44,8 +45,8 @@ async def _read_pdf(file: UploadFile) -> tuple[bytes, str]:
             detail="Only PDF files are accepted.",
         )
 
-    data = await file.read()
     limit = get_settings().max_upload_bytes
+    data = await file.read(limit + 1)
     if len(data) > limit:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -54,6 +55,11 @@ async def _read_pdf(file: UploadFile) -> tuple[bytes, str]:
     if not data:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The file is empty."
+        )
+    if not data.lstrip().startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Uploaded file is not a valid PDF document.",
         )
     return data, filename
 
@@ -68,6 +74,11 @@ async def upload_cv(request: Request, file: UploadFile = File(...)) -> CvParseRe
     data, filename = await _read_pdf(file)
     try:
         parsed = await run_in_threadpool(parse_cv_with_gemini, data)
+    except InvalidDocumentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except GeminiNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except GeminiBudgetExceeded as exc:
@@ -123,6 +134,11 @@ async def upload_curriculum(
     data, filename = await _read_pdf(file)
     try:
         parsed = await run_in_threadpool(parse_curriculum_with_gemini, data)
+    except InvalidDocumentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
     except GeminiNotConfigured as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except GeminiBudgetExceeded as exc:

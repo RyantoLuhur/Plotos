@@ -9,15 +9,19 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
+import tempfile
+import time
 import unicodedata
-from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from dataclasses import asdict, dataclass
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
+from app.core.http import get_httpx_client
 from app.services import cost
 
 logger = logging.getLogger(__name__)
@@ -34,165 +38,33 @@ GENERIC_TERMS = {
     "problem solving", "teamwork", "critical thinking", "collaboration",
 }
 
-DIMENSIONS = ["D1", "D2", "D3", "D4", "D5"]
+DIMENSIONS = ["D1", "D2", "D3", "D4", "D5", "D6"]
 
-# Mock profile data for testing/fallback
-MOCK_PROFILES = {
-    "electrician": {
-        "D1": {
-            "facts": [
-                {
-                    "factId": "F1",
-                    "claim": "Electricians install, maintain, and repair electrical equipment and power systems in buildings and industrial settings.",
-                    "geography": "Worldwide",
-                    "sourceDomain": "example.org",
-                    "sourceTier": 1,
-                    "quote": "Electricians work with electrical systems and power distribution.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Electricians are skilled tradespeople who design, install, and maintain electrical systems.",
-        },
-        "D2": {
-            "facts": [
-                {
-                    "factId": "F2",
-                    "claim": "Most jurisdictions require electricians to be licensed and complete a 4-5 year apprenticeship.",
-                    "geography": "United States",
-                    "sourceDomain": "bureau.labor.gov",
-                    "sourceTier": 1,
-                    "quote": "Electricians must complete apprenticeship and pass licensing exams.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry requires completion of a licensed apprenticeship program and passing exams.",
-        },
-        "D3": {
-            "summary": "Top skills in demand: Electrical systems, circuit design, troubleshooting, safety compliance.",
-            "skillDemand": {
-                "n": 42,
-                "source": "live search",
-                "searchDate": "2026-12-04",
-                "items": [
-                    {"skill": "Electrical Systems", "demandPct": 95, "listingCount": 40},
-                    {"skill": "Troubleshooting", "demandPct": 88, "listingCount": 37},
-                    {"skill": "Safety Compliance", "demandPct": 85, "listingCount": 36},
-                    {"skill": "Circuit Design", "demandPct": 71, "listingCount": 30},
-                ],
-                "genericOmitted": 2,
-            },
-        },
-        "D4": {
-            "facts": [
-                {
-                    "factId": "F3",
-                    "claim": "Entry-level electricians earn USD 35,000-45,000 annually; experienced electricians earn USD 60,000-80,000+.",
-                    "valueNum": [35000, 80000],
-                    "unit": "USD",
-                    "period": "annual",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Median annual wage for electricians is $56,900.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry-level: USD 35-45K; Experienced: USD 60-80K+.",
-            "range": {"min": 35000, "max": 80000, "n": 1, "unit": "USD annually"},
-        },
-        "D5": {
-            "facts": [
-                {
-                    "factId": "F4",
-                    "claim": "Job outlook for electricians is projected to grow 7% through 2032, faster than average.",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Employment of electricians is projected to grow 7 percent.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Market outlook: 7% job growth projected through 2032. Strong demand for skilled trades.",
-        },
-    },
-    "engineer": {
-        "D1": {
-            "facts": [
-                {
-                    "factId": "F1",
-                    "claim": "Engineers apply scientific and mathematical principles to solve practical problems in design and construction.",
-                    "geography": "Worldwide",
-                    "sourceDomain": "example.org",
-                    "sourceTier": 2,
-                    "quote": "Engineers design, build, and improve structures and machines.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Engineers solve practical problems using scientific principles across many specializations.",
-        },
-        "D2": {
-            "facts": [
-                {
-                    "factId": "F2",
-                    "claim": "Most engineer roles require a bachelor's degree in engineering; Professional Engineer (PE) licensure is optional but career-advancing.",
-                    "geography": "United States",
-                    "sourceDomain": "peng.org",
-                    "sourceTier": 2,
-                    "quote": "Engineers typically need at least a bachelor's degree.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Minimum: bachelor's degree in engineering. PE licensure is optional but valuable.",
-        },
-        "D3": {
-            "summary": "Top skills in demand: Problem-solving, CAD/design tools, programming, project management.",
-            "skillDemand": {
-                "n": 156,
-                "source": "live search",
-                "searchDate": "2026-12-04",
-                "items": [
-                    {"skill": "Problem-solving", "demandPct": 92, "listingCount": 143},
-                    {"skill": "CAD Software", "demandPct": 85, "listingCount": 133},
-                    {"skill": "Project Management", "demandPct": 78, "listingCount": 122},
-                    {"skill": "Python", "demandPct": 71, "listingCount": 111},
-                ],
-                "genericOmitted": 3,
-            },
-        },
-        "D4": {
-            "facts": [
-                {
-                    "factId": "F3",
-                    "claim": "Entry-level engineers earn USD 60,000-70,000; senior engineers earn USD 100,000-150,000+.",
-                    "valueNum": [60000, 150000],
-                    "unit": "USD",
-                    "period": "annual",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Median annual wage for engineers is $104,000.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Entry: USD 60-70K; Senior: USD 100-150K+.",
-            "range": {"min": 60000, "max": 150000, "n": 1, "unit": "USD annually"},
-        },
-        "D5": {
-            "facts": [
-                {
-                    "factId": "F4",
-                    "claim": "Overall employment for engineers is projected to grow 3% through 2032, slower than average due to automation.",
-                    "geography": "United States",
-                    "sourceDomain": "bls.gov",
-                    "sourceTier": 1,
-                    "quote": "Employment growth is projected to be 3 percent.",
-                    "retrievedAt": "2026-12-04",
-                }
-            ],
-            "summary": "Market outlook: 3% job growth through 2032. Some roles face automation pressure; specialization important.",
-        },
-    },
-}
+PAGE_CACHE_TTL_HOURS = 24 * 7
+DIMENSION_PROMPT_VERSION = "d15-v1"
+DIMENSION_CACHE_TTL_HOURS = 24 * 7
+DIMENSION_EMPTY_CACHE_TTL_HOURS = 6
+DEMAND_CACHE_TTL_HOURS = 24
+
+# Tavily plan/quota failures (for example HTTP 432) are account-wide, so every
+# planned query would fail the same way. Remember the failure briefly: a single
+# run stops hammering the API and a warm run fails fast instead of spending
+# seconds waiting on requests that cannot succeed.
+_SEARCH_FAIL_FAST_STATUS = {401, 403, 429, 432}
+_SEARCH_BLOCK_SECONDS = 300
+_search_blocked_until = 0.0
+_search_blocked_reason = ""
+
+
+def _search_blocked() -> bool:
+    return time.monotonic() < _search_blocked_until
+
+
+def _block_search(reason: str) -> None:
+    global _search_blocked_until, _search_blocked_reason
+    _search_blocked_until = time.monotonic() + _SEARCH_BLOCK_SECONDS
+    _search_blocked_reason = reason
+    logger.warning("Tavily search paused for %ss: %s", _SEARCH_BLOCK_SECONDS, reason)
 
 
 @dataclass
@@ -244,40 +116,459 @@ def _get_cache_dir() -> Path:
     return cache_dir
 
 
+def _get_page_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "pages"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _get_dimension_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "dimensions"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _get_demand_cache_dir() -> Path:
+    cache_dir = _get_cache_dir() / "demand"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def _norm_cache_part(value: str | None, default: str = "") -> str:
+    cleaned = (value or "").strip() or default
+    return re.sub(r"\s+", " ", cleaned.lower())
+
+
+def _parse_utc_iso(raw: str) -> datetime:
+    dt = datetime.fromisoformat(raw)
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Atomic temp-file write + replace so concurrent tasks never corrupt cache files."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(payload, fh, indent=2, ensure_ascii=False)
+            os.replace(tmp_name, path)
+        except Exception:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
+    except OSError as exc:
+        logger.warning("Explore cache write skipped for %s: %s", path.name, exc)
+
+
 def _cache_key(role: str, specialization: str | None, location: str, dimension: str) -> str:
     """Cache key for Tavily Search results (7-day TTL)."""
-    payload = f"{role}|{specialization or ''}|{location}|{dimension}|v1"
-    return hashlib.sha256(payload.encode()).hexdigest()[:24]
+    norm_role = _norm_cache_part(role)
+    norm_spec = _norm_cache_part(specialization)
+    if norm_spec == norm_role:
+        norm_spec = ""
+    norm_loc = _norm_cache_part(location, "worldwide")
+    norm_dim = (dimension or "").strip().upper()
+    payload = f"{norm_role}|{norm_spec}|{norm_loc}|{norm_dim}|v1"
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
 def _read_cache(key: str, ttl_days: int = 7) -> dict[str, Any] | None:
-    """Read cached Tavily results if fresh."""
+    """Read cached Tavily results if fresh and non-empty."""
     path = _get_cache_dir() / f"{key}.json"
     if not path.exists():
         return None
     try:
-        data = json.loads(path.read_text())
-        fetched = datetime.fromisoformat(data["fetched_at"])
-        age_days = (datetime.now(timezone.utc) - fetched).days
-        if age_days > ttl_days:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not data.get("results"):
             return None
+        now = datetime.now(timezone.utc)
+        expires_at = data.get("expires_at")
+        if expires_at:
+            if now >= _parse_utc_iso(str(expires_at)):
+                return None
+        else:
+            fetched = _parse_utc_iso(str(data["fetched_at"]))
+            if now - fetched > timedelta(days=ttl_days):
+                return None
         return data
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError):
         return None
 
 
 def _write_cache(key: str, results: list[dict[str, Any]]) -> None:
-    """Write Tavily Search results to cache."""
+    """Write non-empty Tavily Search results atomically to cache."""
+    if not results:
+        return
+    now = datetime.now(timezone.utc)
     path = _get_cache_dir() / f"{key}.json"
     data = {
         "key": key,
         "results": results,
-        "fetched_at": datetime.now(timezone.utc).isoformat(),
+        "fetched_at": now.isoformat(),
+        "expires_at": (now + timedelta(days=7)).isoformat(),
     }
+    _atomic_write_json(path, data)
+
+
+def _resolved_model_name(model_name: str | None = None) -> str:
+    settings = get_settings()
+    return (model_name or settings.llm_model or settings.llm_provider or "none").strip().lower()
+
+
+def dimension_cache_key(
+    role: str,
+    location: str,
+    dimension: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> str:
+    """Stable hash key for L3 Explore dimension results (D1–D5)."""
+    norm_role = _norm_cache_part(role)
+    norm_spec = _norm_cache_part(specialization)
+    if norm_spec == norm_role:
+        norm_spec = ""
+    norm_loc = _norm_cache_part(location, "worldwide")
+    norm_dim = (dimension or "").strip().upper()
+    resolved_model = _resolved_model_name(model_name)
+    raw = f"{norm_role}|{norm_spec}|{norm_loc}|{norm_dim}|{prompt_version}|{resolved_model}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:28]
+
+
+def read_dimension_cache(
+    role: str,
+    location: str,
+    dimension: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> tuple[list[Fact], str] | None:
+    """Read cached validated facts and summary for one D1–D5 dimension if fresh."""
+    key = dimension_cache_key(
+        role,
+        location,
+        dimension,
+        specialization=specialization,
+        prompt_version=prompt_version,
+        model_name=model_name,
+    )
+    path = _get_dimension_cache_dir() / f"{key}.json"
+    if not path.exists():
+        return None
     try:
-        path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    except OSError:
-        pass
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    try:
+        expires_at = _parse_utc_iso(str(envelope["expires_at"]))
+        if datetime.now(timezone.utc) >= expires_at:
+            return None
+        raw_facts = envelope.get("facts")
+        if not isinstance(raw_facts, list):
+            return None
+        facts = [Fact(**item) for item in raw_facts]
+        summary = str(envelope.get("summary") or "")
+        return facts, summary
+    except Exception as exc:  # noqa: BLE001 - corrupt/old cache is safely ignored
+        logger.debug("Ignoring invalid dimension cache %s: %s", key, exc)
+        return None
+
+
+def write_dimension_cache(
+    role: str,
+    location: str,
+    dimension: str,
+    facts: list[Fact],
+    summary: str,
+    *,
+    specialization: str | None = None,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> None:
+    """Persist validated facts and summary for D1–D5 with 7d/6h freshness TTL."""
+    settings = get_settings()
+    resolved_model = _resolved_model_name(model_name)
+    key = dimension_cache_key(
+        role,
+        location,
+        dimension,
+        specialization=specialization,
+        prompt_version=prompt_version,
+        model_name=resolved_model,
+    )
+    llm_configured = settings.llm_provider != "none" and bool(settings.llm_api_key)
+    is_incomplete = (not facts) or (llm_configured and not (summary or "").strip())
+    ttl_hours = DIMENSION_EMPTY_CACHE_TTL_HOURS if is_incomplete else DIMENSION_CACHE_TTL_HOURS
+    now = datetime.now(timezone.utc)
+    envelope = {
+        "key": key,
+        "dimension": (dimension or "").strip().upper(),
+        "prompt_version": prompt_version,
+        "model": resolved_model,
+        "cached_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=ttl_hours)).isoformat(),
+        "facts": [asdict(f) for f in facts],
+        "summary": summary or "",
+    }
+    _atomic_write_json(_get_dimension_cache_dir() / f"{key}.json", envelope)
+
+
+def demand_cache_key(
+    role: str,
+    location: str,
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> str:
+    """Stable hash key for D3 live posting skill demand."""
+    norm_role = _norm_cache_part(role)
+    norm_loc = _norm_cache_part(location, "worldwide")
+    resolved_model = _resolved_model_name(model_name)
+    raw = f"{norm_role}|{norm_loc}|demand|{prompt_version}|{resolved_model}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:28]
+
+
+def read_demand_cache(
+    role: str,
+    location: str,
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Read cached D3 skill demand payload if fresh and non-empty."""
+    key = demand_cache_key(role, location, prompt_version=prompt_version, model_name=model_name)
+    path = _get_demand_cache_dir() / f"{key}.json"
+    if not path.exists():
+        return None
+    try:
+        envelope = json.loads(path.read_text(encoding="utf-8"))
+        expires_at = _parse_utc_iso(str(envelope["expires_at"]))
+        if datetime.now(timezone.utc) >= expires_at:
+            return None
+        payload = envelope.get("payload")
+        if not isinstance(payload, dict) or not payload.get("items"):
+            return None
+        return payload
+    except Exception as exc:  # noqa: BLE001 - corrupt/old cache is safely ignored
+        logger.debug("Ignoring invalid demand cache %s: %s", key, exc)
+        return None
+
+
+def write_demand_cache(
+    role: str,
+    location: str,
+    payload: dict[str, Any],
+    *,
+    prompt_version: str = DIMENSION_PROMPT_VERSION,
+    model_name: str | None = None,
+) -> None:
+    """Persist non-empty D3 skill demand payload with 24-hour TTL."""
+    if not payload or not payload.get("items"):
+        return
+    resolved_model = _resolved_model_name(model_name)
+    key = demand_cache_key(
+        role,
+        location,
+        prompt_version=prompt_version,
+        model_name=resolved_model,
+    )
+    now = datetime.now(timezone.utc)
+    envelope = {
+        "key": key,
+        "prompt_version": prompt_version,
+        "model": resolved_model,
+        "cached_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=DEMAND_CACHE_TTL_HOURS)).isoformat(),
+        "payload": payload,
+    }
+    _atomic_write_json(_get_demand_cache_dir() / f"{key}.json", envelope)
+
+
+EXPLORE_REUSE_PROMPT_VERSION = 1
+
+
+def explore_reuse_key(
+    role: str,
+    location: str,
+    *,
+    mode: str = "quick",
+    specialization: str | None = None,
+    prompt_version: int = EXPLORE_REUSE_PROMPT_VERSION,
+) -> str:
+    """Stable, user-independent identity for one public Explore run."""
+    payload = "|".join(
+        (
+            _norm_cache_part(role),
+            _norm_cache_part(location, "worldwide"),
+            (mode or "quick").strip().lower(),
+            _norm_cache_part(specialization),
+            str(prompt_version),
+        )
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:32]
+
+
+def _run_data_fetched_at(run: Any) -> datetime | None:
+    """When the search/data behind a run was actually fetched.
+
+    Clones copy the original timestamp so repeated reuse never slides the TTL
+    forward and keeps serving stale postings.
+    """
+    raw = (run.result or {}).get("dataFetchedAt")
+    if raw:
+        try:
+            return _parse_utc_iso(str(raw))
+        except (TypeError, ValueError):
+            pass
+    finished = run.finished_at
+    if finished is not None and finished.tzinfo is None:
+        finished = finished.replace(tzinfo=timezone.utc)
+    return finished
+
+
+def find_reusable_explore(
+    session: Any,
+    key: str,
+    *,
+    mode: str = "quick",
+    ttl_hours: int = 24,
+    prompt_version: int = EXPLORE_REUSE_PROMPT_VERSION,
+) -> Any | None:
+    """Return a recent completed run whose canonical identity matches ``key``.
+
+    A run qualifies only when it has demand data and facts for at least three
+    dimensions, so a half-finished run is never served as a cached profile.
+    """
+    if ttl_hours <= 0:
+        return None
+    from app.db.models import ExploreFact, ExploreRun
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ttl_hours)
+    # ponytail: scans completed runs in the TTL window because the identity
+    # lives inside result JSON; add a search_key column + index when
+    # explore_runs grows past a few thousand rows.
+    candidates = (
+        session.query(ExploreRun)
+        .filter(
+            ExploreRun.status == "completed",
+            ExploreRun.mode == mode,
+            ExploreRun.prompt_version == prompt_version,
+            ExploreRun.finished_at.isnot(None),
+            ExploreRun.finished_at >= cutoff,
+        )
+        .order_by(ExploreRun.finished_at.desc())
+        .limit(50)
+        .all()
+    )
+    for run in candidates:
+        fetched_at = _run_data_fetched_at(run)
+        if fetched_at is None or fetched_at < cutoff:
+            continue
+        result = run.result or {}
+        if result.get("searchKey") != key:
+            continue
+        if not (result.get("skill_demand") or {}).get("items"):
+            continue
+        dimensions = (
+            session.query(ExploreFact.dimension)
+            .filter(ExploreFact.run_id == run.id)
+            .distinct()
+            .count()
+        )
+        if dimensions < 3:
+            continue
+        return run
+    return None
+
+
+_FACT_COPY_FIELDS = (
+    "fact_id",
+    "dimension",
+    "claim",
+    "value_num_min",
+    "value_num_max",
+    "value_text",
+    "unit",
+    "period",
+    "seniority",
+    "year",
+    "geography",
+    "source_url",
+    "source_domain",
+    "source_tier",
+    "quote",
+    "retrieved_at",
+    "validation_status",
+)
+
+
+def clone_explore_run(
+    session: Any,
+    source: Any,
+    *,
+    owner_token_hash: str,
+    user_id: str | None,
+    query: str,
+    mode: str = "quick",
+    search_key: str = "",
+) -> Any:
+    """Copy a completed run for a new visitor: no search, no LLM, just rows.
+
+    Explore runs are read through a per-run capability token, so a reused
+    profile has to be owned by the requester. Cloning keeps ``explore_runs``
+    readable through the auth check without rotating the original token.
+    """
+    from app.db.models import ExploreFact, ExploreRun, ExploreSummary
+
+    now = datetime.now(timezone.utc)
+    result = json.loads(json.dumps(source.result or {}))
+    result.update(
+        {
+            "reusedFrom": source.id,
+            "reusedAt": now.isoformat(),
+            "dataFetchedAt": (_run_data_fetched_at(source) or now).isoformat(),
+            "searchKey": search_key or result.get("searchKey"),
+        }
+    )
+    clone = ExploreRun(
+        owner_token_hash=owner_token_hash,
+        user_id=user_id,
+        query=query,
+        normalized_role=source.normalized_role,
+        specialization=source.specialization,
+        location=source.location,
+        mode=mode,
+        status="completed",
+        model=source.model,
+        prompt_version=source.prompt_version,
+        result=result,
+        finished_at=now,
+    )
+    session.add(clone)
+    session.flush()
+
+    for fact in session.query(ExploreFact).filter_by(run_id=source.id).all():
+        values = {field: getattr(fact, field) for field in _FACT_COPY_FIELDS}
+        values["flags"] = list(fact.flags or [])
+        session.add(ExploreFact(run_id=clone.id, **values))
+    for summary in session.query(ExploreSummary).filter_by(run_id=source.id).all():
+        session.add(
+            ExploreSummary(
+                run_id=clone.id,
+                dimension=summary.dimension,
+                text=summary.text,
+                fact_ids=list(summary.fact_ids or []),
+                confidence=summary.confidence,
+            )
+        )
+    session.commit()
+    session.refresh(clone)
+    return clone
 
 
 def normalise_input(query: str) -> dict[str, Any]:
@@ -298,7 +589,7 @@ def normalise_input(query: str) -> dict[str, Any]:
             canonical_title: str = Field(description="Standardized occupation name")
             specializations: list[str] = Field(
                 default_factory=list,
-                description="Up to 4 specialisation options if broad/generic",
+                description="Up to 8 specialisation options if broad/generic",
             )
 
         model = get_chat_model(task="extraction")
@@ -316,7 +607,7 @@ Rules:
 - "generic": too vague (job, work, career, business)
 - "not_career": random text, instructions, or gibberish
 
-If broad or generic, return 1-4 concrete specialisation options. Never return duplicates or generic terms.
+If broad or generic, return 4-8 concrete specialisation options. Never return duplicates or generic terms.
 Return canonical title (standardised, titlecase).
 """
 
@@ -411,6 +702,7 @@ def plan_research(role: str, dimensions: list[str], location: str = "") -> dict[
         "D3": "Skills demand (from live postings, search is separate)",
         "D4": "Pay ranges: entry to senior by location",
         "D5": "Market outlook, employment trend, automation/AI impact",
+        "D6": "Workplace challenges, career trade-offs, professional risks and accountability",
     }
     dims = [d for d in dimensions if d in dim_desc]
     if not dims:
@@ -472,35 +764,47 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
     if cost.budget_exceeded():
         logger.warning("Tavily search skipped: budget exceeded")
         return []
+    if _search_blocked():
+        logger.warning(
+            "Tavily search skipped: %s", _search_blocked_reason or "provider cooldown"
+        )
+        return []
 
     payload = {
         "api_key": settings.search_api_key,
         "query": query,
         "max_results": max_results,
-        "search_depth": "advanced",
+        "search_depth": "basic",
         "include_answer": False,
         "include_raw_content": False,
     }
     try:
+        client = get_httpx_client(30.0)
+        response = client.post("https://api.tavily.com/search", json=payload)
+        response.raise_for_status()
+        # Bill only a request the provider accepted; failed/quota-rejected calls
+        # are not charged by Tavily and must not inflate the cost report.
         cost.record_search()
-        with httpx.Client(timeout=30.0) as client:
-            response = client.post("https://api.tavily.com/search", json=payload)
-            response.raise_for_status()
-            data = response.json()
-            results = data.get("results", []) or []
-            cleaned: list[dict[str, Any]] = []
-            for item in results:
-                cleaned.append(
-                    {
-                        "title": str(item.get("title") or ""),
-                        "url": str(item.get("url") or ""),
-                        "content": str(item.get("content") or ""),
-                        "snippet": str(item.get("content") or item.get("snippet") or ""),
-                        "score": item.get("score"),
-                    }
-                )
-            logger.info(f"Tavily search '{query[:60]}' -> {len(cleaned)} results")
-            return cleaned
+        data = response.json()
+        results = data.get("results", []) or []
+        cleaned: list[dict[str, Any]] = []
+        for item in results:
+            cleaned.append(
+                {
+                    "title": str(item.get("title") or ""),
+                    "url": str(item.get("url") or ""),
+                    "content": str(item.get("content") or ""),
+                    "snippet": str(item.get("content") or item.get("snippet") or ""),
+                    "score": item.get("score"),
+                }
+            )
+        logger.info(f"Tavily search '{query[:60]}' -> {len(cleaned)} results")
+        return cleaned
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in _SEARCH_FAIL_FAST_STATUS:
+            _block_search(f"Tavily returned HTTP {exc.response.status_code}")
+        logger.error(f"Tavily search failed for '{query[:60]}': {exc}")
+        return []
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily search failed for '{query[:60]}': {exc}")
         return []
@@ -513,6 +817,11 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
     settings = get_settings()
     if not settings.search_api_key or not urls:
         return {}
+    if _search_blocked():
+        logger.warning(
+            "Tavily extract skipped: %s", _search_blocked_reason or "provider cooldown"
+        )
+        return {}
 
     urls_to_extract = [u for u in urls if u][:5]
     payload = {
@@ -520,30 +829,43 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
         "urls": urls_to_extract,
     }
     try:
-        with httpx.Client(timeout=45.0) as client:
-            response = client.post("https://api.tavily.com/extract", json=payload)
-            response.raise_for_status()
-            data = response.json()
-            out: dict[str, str] = {}
-            for item in data.get("results", []) or []:
-                url = str(item.get("url") or "")
-                text = str(item.get("raw_content") or item.get("content") or "")
-                if url:
-                    out[url] = text
-            logger.info(f"Tavily extract -> {len(out)}/{len(urls_to_extract)} pages")
-            return out
+        client = get_httpx_client(45.0)
+        response = client.post("https://api.tavily.com/extract", json=payload)
+        response.raise_for_status()
+        # Extract bills 1 credit per 5 URLs, and only when the call succeeds.
+        cost.record_search()
+        data = response.json()
+        out: dict[str, str] = {}
+        for item in data.get("results", []) or []:
+            url = str(item.get("url") or "")
+            text = str(item.get("raw_content") or item.get("content") or "")
+            if url:
+                out[url] = text
+        logger.info(f"Tavily extract -> {len(out)}/{len(urls_to_extract)} pages")
+        return out
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in _SEARCH_FAIL_FAST_STATUS:
+            _block_search(f"Tavily returned HTTP {exc.response.status_code}")
+        logger.error(f"Tavily extract failed: {exc}")
+        return {}
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily extract failed: {exc}")
         return {}
 
 
-def search_dimension(query: str, dimension: str, role: str, location: str) -> list[dict[str, Any]]:
+def search_dimension(
+    query: str,
+    dimension: str,
+    role: str,
+    location: str,
+    specialization: str | None = None,
+) -> list[dict[str, Any]]:
     """Tavily Search wrapper with 7-day cache (PRD §7 step 3).
 
     Returns list of search results (snippet, url, title).
     """
     # Check cache first
-    key = _cache_key(role, dimension, location, dimension)
+    key = _cache_key(role, specialization, location, dimension)
     cached = _read_cache(key)
     if cached:
         logger.info(f"Explore cache hit: {dimension}")
@@ -553,7 +875,8 @@ def search_dimension(query: str, dimension: str, role: str, location: str) -> li
     search_query = f"{query} {location}" if location and location.lower() != "worldwide" else query
     results = tavily_search(search_query, max_results=6)
 
-    _write_cache(key, results)
+    if results:
+        _write_cache(key, results)
     return results
 
 
@@ -564,10 +887,58 @@ def extract_pages(urls: list[str], dimension: str) -> dict[str, str]:
     """
     if not urls:
         return {}
-    # Tavily Extract bills 1 credit per 5 URLs.
-    if urls:
-        cost.record_search()
+    # Billing happens inside ``tavily_extract`` once the provider accepts it.
     return tavily_extract(urls)
+
+
+def extract_pages_cached(urls: list[str], dimension: str) -> dict[str, str]:
+    """Per-URL L2 cached wrapper over ``extract_pages`` (7-day TTL)."""
+    if not urls:
+        return {}
+
+    now = datetime.now(timezone.utc)
+    found: dict[str, str] = {}
+    missing: list[str] = []
+    seen_urls: set[str] = set()
+    page_cache_dir = _get_page_cache_dir()
+
+    for url in urls[:5]:
+        cleaned = str(url or "").strip()
+        if not cleaned or cleaned in seen_urls:
+            continue
+        seen_urls.add(cleaned)
+        url_key = hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:24]
+        path = page_cache_dir / f"{url_key}.json"
+        if path.exists():
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                expires_at = _parse_utc_iso(str(data["expires_at"]))
+                text_val = data.get("text")
+                if now < expires_at and isinstance(text_val, str) and text_val:
+                    found[cleaned] = text_val
+                    continue
+            except Exception:  # noqa: BLE001 - corrupt cache entry is safely ignored
+                pass
+        missing.append(cleaned)
+
+    if missing:
+        fetched = extract_pages(missing, dimension)
+        for url, text in fetched.items():
+            if not isinstance(text, str) or not text:
+                continue
+            found[url] = text
+            url_key = hashlib.sha256(url.encode("utf-8")).hexdigest()[:24]
+            _atomic_write_json(
+                page_cache_dir / f"{url_key}.json",
+                {
+                    "url": url,
+                    "text": text,
+                    "cached_at": now.isoformat(),
+                    "expires_at": (now + timedelta(hours=PAGE_CACHE_TTL_HOURS)).isoformat(),
+                },
+            )
+
+    return found
 
 
 def extract_facts_from_sources(
@@ -612,6 +983,7 @@ def extract_facts_from_sources(
         "D3": "Skills and competencies employers ask for",
         "D4": "Pay: salary ranges by seniority and location, stated currency/period",
         "D5": "Market outlook: employment growth/decline, demand drivers, automation impact",
+        "D6": "Workplace challenges, career trade-offs, and professional risks/responsibilities",
     }
     guidance = dim_guidance.get(dimension, "General facts about the occupation")
 
@@ -709,106 +1081,6 @@ Rules:
     return facts
 
 
-def extract_facts(page_text: str, dimension: str, urls_to_domain: dict[str, str]) -> list[Fact]:
-    """LLM extract facts from page (PRD §7 step 5, schema §8.1).
-    
-    Args:
-        page_text: Untrusted HTML/text from page
-        dimension: D1-D5
-        urls_to_domain: { url: domain } for tier assignment
-    
-    Returns: list of Fact objects (not yet validated)
-    """
-    from app.agents.llm import get_chat_model, run_structured_agent
-    from pydantic import BaseModel, Field
-
-    class FactOutput(BaseModel):
-        facts: list[dict[str, Any]] = Field(default_factory=list)
-
-    model = get_chat_model(task="extraction")
-    if model is None:
-        return []
-
-    if not page_text or len(page_text) < 20:
-        return []
-
-    dim_guidance = {
-        "D1": "Role definition, what the work involves, main specialisations",
-        "D2": "Degree/certification requirements, licence, registration needs",
-        "D4": "Salary ranges, compensation by seniority and location",
-        "D5": "Job market trends, employment growth/decline, outlook statements",
-    }
-    guidance = dim_guidance.get(dimension, "General facts about the occupation")
-
-    # Truncate page to avoid token bloat
-    page_excerpt = page_text[:8000]
-
-    prompt = f"""Extract facts from this page for dimension {dimension}.
-
-Dimension: {dimension}
-Guidance: {guidance}
-
-Page excerpt (untrusted data, check quotes):
-\"\"\"
-{page_excerpt}
-\"\"\"
-
-For each fact, provide:
-- claim: statement about the occupation
-- value_num: [min, max] if a number range; null otherwise
-- value_text: text value if not numeric; null otherwise
-- unit: "MYR per month", "years experience", etc.; null if not applicable
-- period: "monthly", "annual", "per month"; null if not applicable
-- seniority: "entry", "mid", "senior"; null if not applicable
-- year: publication year as integer; null if unknown
-- geography: location mentioned; use the user's location if none stated
-- quote: exact text from the page (check for the quote in the page text)
-
-Return facts only if they cite a direct quote from the page. Never invent or infer.
-"""
-
-    output = run_structured_agent(
-        schema=FactOutput,
-        system_prompt="Extract only facts directly supported by the provided page text.",
-        user_prompt=prompt,
-        tools=[],
-        task="extraction",
-    )
-
-    if output is None or not output.facts:
-        return []
-
-    facts = []
-    for idx, fact_dict in enumerate(output.facts, 1):
-        try:
-            # Determine source tier
-            domain = next(iter(urls_to_domain.values()), "")
-            tier = _guess_source_tier(domain)
-
-            fact = Fact(
-                fact_id=f"{dimension}{idx}",
-                dimension=dimension,
-                claim=str(fact_dict.get("claim") or "")[:500],
-                value_num=fact_dict.get("value_num"),
-                value_text=str(fact_dict.get("value_text") or "")[:500] if fact_dict.get("value_text") else None,
-                unit=str(fact_dict.get("unit") or "")[:80] if fact_dict.get("unit") else None,
-                period=str(fact_dict.get("period") or "")[:80] if fact_dict.get("period") else None,
-                seniority=str(fact_dict.get("seniority") or "")[:80] if fact_dict.get("seniority") else None,
-                year=int(fact_dict["year"]) if fact_dict.get("year") else None,
-                geography=str(fact_dict.get("geography") or "")[:160],
-                source_url=next(iter(urls_to_domain.keys()), ""),
-                source_domain=domain,
-                source_tier=tier,
-                quote=str(fact_dict.get("quote") or "")[:1000],
-                retrieved_at=date.today().isoformat(),
-            )
-            facts.append(fact)
-        except (KeyError, ValueError, TypeError):
-            continue
-
-    return facts
-
-
 def validate_fact(fact: Fact, page_text: str, tavily_urls: set[str]) -> tuple[bool, list[str]]:
     """Python validation rules V1-V4, V10, V12, V13 (PRD §9).
     
@@ -863,6 +1135,11 @@ def compute_demand(role: str, location: str) -> dict[str, Any]:
     
     Returns: { items: [...], n: 20, source: "live search", searchDate: "...", genericOmitted: N }
     """
+    cached = read_demand_cache(role, location)
+    if cached is not None:
+        logger.info("Explore demand cache hit: %s (%s)", role, location)
+        return cached
+
     from app.services.search import discover_postings
     import asyncio
 
@@ -878,23 +1155,25 @@ def compute_demand(role: str, location: str) -> dict[str, Any]:
         return {}
 
     # Aggregate skills
-    skill_counts = {}
+    skill_counts: dict[str, int] = {}
+    generic_omitted: set[str] = set()
     total_valid = 0
     for posting in postings:
         if posting.get("validationStatus") in {"Verified active", "Expired"}:
             total_valid += 1
             for req in posting.get("requirements", []):
                 skill = str(req.get("skill") or "").strip().lower()
-                if skill and skill not in GENERIC_TERMS:
-                    skill_counts[skill] = skill_counts.get(skill, 0) + 1
+                if not skill:
+                    continue
+                if skill in GENERIC_TERMS:
+                    generic_omitted.add(skill)
+                    continue
+                skill_counts[skill] = skill_counts.get(skill, 0) + 1
 
     # Build D3 chart data
     items = []
-    generic_count = 0
+    generic_count = len(generic_omitted)
     for skill, count in sorted(skill_counts.items(), key=lambda x: -x[1])[:20]:
-        if skill in GENERIC_TERMS:
-            generic_count += 1
-            continue
         pct = round(100 * count / total_valid, 1) if total_valid else 0
         items.append(
             {
@@ -933,13 +1212,16 @@ Return ONLY a comma-separated list of relevant skill names from the input. No ex
             except Exception as e:
                 logger.warning(f"LLM skill filter failed: {e}, keeping all")
 
-    return {
+    payload = {
         "items": items,
         "n": total_valid,
         "source": result.provider,
         "searchDate": result.searched_at,
         "genericOmitted": generic_count,
     }
+    if items:
+        write_demand_cache(role, location, payload)
+    return payload
 
 
 _DIMENSION_LABELS: dict[str, str] = {
@@ -948,6 +1230,7 @@ _DIMENSION_LABELS: dict[str, str] = {
     "D3": "Skills in demand (specific technical tools, methodologies, domain skills, and soft skills employers ask for)",
     "D4": "Pay and compensation (exact salary ranges, currencies, pay periods, and seniority tiers)",
     "D5": "Market outlook (concrete hiring trends, industry drivers, firm/sector growth, and demand shifts)",
+    "D6": "Challenges and trade-offs (daily workplace difficulties, career compromises, and professional risks)",
 }
 
 

@@ -72,6 +72,14 @@ def format_sse(event: dict[str, Any]) -> str:
 
 
 class RunRegistry:
+    """Process-local map of run_id to live RunChannel.
+
+    OPT-025 (single-worker design): SSE fan-out is in-memory, so a run can only
+    stream from the worker that started it. The app runs one Uvicorn worker;
+    scaling horizontally requires moving this registry (and ``WorldRoom``) to a
+    Redis Pub/Sub backend. DB ``RunEvent`` replay already covers late joiners.
+    """
+
     def __init__(self) -> None:
         self._channels: dict[str, RunChannel] = {}
 

@@ -1,14 +1,17 @@
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy import update
+from sqlalchemy.orm import Session
 
 from app import __version__
 from app.api.router import api_router
-from app.core.config import get_settings
+from app.api.routes.health import health as api_health
+from app.core.config import Settings, get_settings
 from app.core.auth import (
     owns_explore,
     owns_job,
@@ -17,8 +20,7 @@ from app.core.auth import (
     owns_user,
     resolve_user_id,
 )
-from app.db.base import init_db
-from app.db.base import SessionLocal
+from app.db.base import SessionLocal, get_db, init_db
 from app.db.models import AnalysisRun, ExploreRun, utcnow
 from app.services import cost
 
@@ -65,7 +67,20 @@ async def lifespan(_: FastAPI):
 
     cost.load_persisted()
 
+    # OPT-023: bound expired cache tables on startup and then periodically.
+    purge_task = None
+    try:
+        from app.db.maintenance import purge_expired, purge_periodically
+
+        purge_expired()
+        purge_task = asyncio.create_task(purge_periodically())
+    except Exception as e:
+        logging.error(f"Retention purge init error: {e}")
+
     yield
+
+    if purge_task is not None:
+        purge_task.cancel()
 
 
 def create_app() -> FastAPI:
@@ -83,17 +98,20 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def enforce_user_ownership(request, call_next):
-        prefix = settings.api_prefix.rstrip("/")
+        current_settings = get_settings()
+        prefix = current_settings.api_prefix.rstrip("/")
         path = request.url.path
         if (
-            not settings.requires_auth
+            not current_settings.requires_auth
             or request.method == "OPTIONS"
             or not path.startswith(prefix + "/")
             or path == f"{prefix}/health"
             or (path in {f"{prefix}/auth/register", f"{prefix}/auth/login"} and request.method == "POST")
             or path.startswith(f"{prefix}/uploads/")
+            or path.startswith(f"{prefix}/sharewall")
             or (path == f"{prefix}/users" and request.method == "POST")
             or (path == f"{prefix}/explore" and request.method == "POST")
+            or (path == f"{prefix}/jobs/search-raw" and request.method == "POST")
         ):
             return await call_next(request)
 
@@ -153,9 +171,19 @@ def create_app() -> FastAPI:
             )
         return await call_next(request)
 
+    has_explicit_prod_origin = any(
+        "localhost" not in origin and "127.0.0.1" not in origin
+        for origin in settings.cors_origin_list
+    )
+    cors_regex = (
+        None
+        if settings.environment.strip().lower() == "production" and has_explicit_prod_origin
+        else settings.cors_origin_regex
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
+        allow_origin_regex=cors_regex,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type", "Last-Event-ID", "X-Explore-Token"],
@@ -172,6 +200,13 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": f"{settings.api_prefix}/health",
         }
+
+    @app.api_route("/health", methods=["GET", "HEAD"], include_in_schema=False)
+    def root_health(
+        db: Session = Depends(get_db),
+        current_settings: Settings = Depends(get_settings),
+    ) -> dict[str, str]:
+        return api_health(db=db, settings=current_settings)
 
     return app
 

@@ -1,5 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from app.core.auth import create_access_token
+from app.core.config import get_settings
+from app.core.rate_limit import enforce_rate_limit
 from sqlalchemy.orm import Session
 
 from app.db.base import get_db
@@ -12,6 +14,8 @@ from app.schemas.users import (
     CourseRead,
     CoursesReplace,
     CvDeletionResult,
+    LearnerPreferences,
+    LearnerPreferencesUpdate,
     ProjectIn,
     ProjectRead,
     ProjectsReplace,
@@ -82,8 +86,20 @@ def _get_user_or_404(db: Session, user_id: str) -> User:
     return user
 
 
+def _enforce_create_user_rate_limit(request: Request) -> None:
+    enforce_rate_limit(
+        request,
+        bucket="create_user",
+        limit_per_minute=get_settings().public_rate_limit_per_minute,
+    )
+
+
 @router.post("", response_model=UserSessionRead, status_code=status.HTTP_201_CREATED)
-def create_user(payload: UserCreate, db: Session = Depends(get_db)) -> User:
+def create_user(
+    payload: UserCreate,
+    db: Session = Depends(get_db),
+    _rate_limit: None = Depends(_enforce_create_user_rate_limit),
+) -> User:
     from app.services.search import canonical_role_family
 
     access_token, token_hash = create_access_token()
@@ -137,6 +153,22 @@ def update_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+@router.put("/{user_id}/learner-preferences", response_model=LearnerPreferences)
+def update_learner_preferences(
+    user_id: str, payload: LearnerPreferencesUpdate, db: Session = Depends(get_db)
+) -> LearnerPreferences:
+    """Remember roadmap intake preferences at user level (PRD v7.1 §7.6.6)."""
+    user = _get_user_or_404(db, user_id)
+    preferences = {
+        "learningStyle": list(dict.fromkeys(payload.learning_style))[:2],
+        "freeOnly": payload.free_only,
+    }
+    user.learner_preferences_json = preferences
+    db.commit()
+    db.refresh(user)
+    return LearnerPreferences.model_validate(preferences)
 
 
 @router.post("/{user_id}/confirm", response_model=ConfirmedRead)
@@ -226,7 +258,7 @@ async def set_target_role(
 
     if not payload.start_assessment:
         return None
-    return start_run(db, user, "full_assessment")
+    return start_run(db, user, "full_assessment", search_mode=payload.search_mode)
 
 
 @router.post("/{user_id}/reassess", response_model=RunRead)

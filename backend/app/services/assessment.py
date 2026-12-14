@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import threading
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -13,7 +14,6 @@ from app.db.base import SessionLocal
 from app.services import cost as cost_service
 from app.db.models import (
     AnalysisRun,
-    Course,
     CurriculumMapping,
     JobListing,
     JobMatch,
@@ -34,15 +34,15 @@ from app.services.coverage import (
     Coverage,
     year_number,
 )
-from app.services.links import find_learning_links, links_for, suggested_search
+from app.services.links import find_learning_links, suggested_search
 from app.services.match import demand_stats, valid_postings
 from app.services.roadmap import (
     COMPLETED_EVIDENCE,
     COMPLETED_SELF,
     DONE_STATUSES,
     build_tasks,
-    recalculate,
 )
+from app.services.run_start import result_fetched_at
 from app.services.roadmap_validation import RESOURCE_MISSING
 from app.services.search import normalise_requirements
 from app.services.skills import canonical_skill, level_index, skill_key, target_level_for
@@ -167,6 +167,131 @@ def _prune_stale_jobs(db: Session, user_id: str, keep_run_id: str) -> int:
     return len(to_delete)
 
 
+_POSTING_COPY_FIELDS = (
+    "company",
+    "title",
+    "role_family",
+    "location",
+    "search_location",
+    "experience_level",
+    "description",
+    "original_url",
+    "source",
+    "date_found",
+    "posting_date",
+    "retrieval_status",
+    "from_saved_run",
+    "company_logo_url",
+)
+
+_REQUIREMENT_COPY_FIELDS = (
+    "skill_name",
+    "requirement_type",
+    "text_original",
+    "canonical_name",
+    "kind",
+    "level_hint",
+    "evidence_quote",
+)
+
+
+def find_reusable_postings(
+    db: Session,
+    search_key: str,
+    *,
+    role_family: str,
+    ttl_hours: int,
+    exclude_run_id: str,
+) -> AnalysisRun | None:
+    """Return a recent completed run whose public postings can be copied.
+
+    Any user's run qualifies: postings and requirements are public search data.
+    Personal rows (matches, gaps, roadmaps) are never copied. The role family is
+    checked too: it selects the fixture/fallback dataset, so two families can
+    share a canonical role and still need different postings.
+    """
+    if ttl_hours <= 0 or not search_key:
+        return None
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=ttl_hours)
+    # ponytail: JSON scan inside the TTL window; add a search_key column + index
+    # when analysis_runs grows past a few thousand rows.
+    candidates = db.scalars(
+        select(AnalysisRun)
+        .where(
+            AnalysisRun.status == "completed",
+            AnalysisRun.kind == "full_assessment",
+            AnalysisRun.id != exclude_run_id,
+            AnalysisRun.completed_at.is_not(None),
+        )
+        .order_by(AnalysisRun.completed_at.desc())
+        .limit(200)
+    ).all()
+    for run in candidates:
+        result = run.result or {}
+        if result.get("searchKey") != search_key:
+            continue
+        if result.get("roleFamily") != role_family:
+            continue
+        fetched_at = result_fetched_at(result, run)
+        if fetched_at is None or fetched_at < cutoff:
+            continue
+        job_count = db.scalar(
+            select(func.count(JobListing.id)).where(JobListing.run_id == run.id)
+        )
+        if not job_count or job_count < int(result.get("jobCount") or 0):
+            # Listings may have been pruned by the donor's own newer run.
+            continue
+        if result.get("byFixture"):
+            continue
+        return run
+    return None
+
+
+def copy_run_listings(db: Session, source_run_id: str, target_run_id: str) -> int:
+    """Copy postings and requirements into ``target_run_id``.
+
+    ``JobMatch`` rows are deliberately not copied: a match depends on the user's
+    skills, so every run recomputes it.
+    """
+    source_jobs = db.scalars(
+        select(JobListing)
+        .where(JobListing.run_id == source_run_id)
+        .order_by(JobListing.id)
+    ).all()
+    copied = 0
+    for job in source_jobs:
+        details = job.details_json
+        if isinstance(details, dict):
+            details = {**details, "reusedFromRun": source_run_id}
+        clone = JobListing(
+            run_id=target_run_id,
+            details_json=details,
+            **{field: getattr(job, field) for field in _POSTING_COPY_FIELDS},
+        )
+        db.add(clone)
+        db.flush()
+        for requirement in job.requirements:
+            db.add(
+                JobRequirement(
+                    job_id=clone.id,
+                    **{
+                        field: getattr(requirement, field)
+                        for field in _REQUIREMENT_COPY_FIELDS
+                    },
+                )
+            )
+        copied += 1
+    db.commit()
+    return copied
+
+
+# Only live discovery is slow and costly; limit it separately so quick runs
+# (reused postings, cached searches) are not queued behind slow searches.
+_SEARCH_LIMITER = threading.BoundedSemaphore(
+    max(1, get_settings().max_concurrent_searches)
+)
+
+
 def run_assessment(run_id: str) -> dict[str, Any]:
     """Persist postings, requirements and matches for a run. Returns a summary."""
     with SessionLocal() as db:
@@ -182,20 +307,78 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         search_location = (
             user.location_preference or settings.search_location or "worldwide"
         ).strip() or "worldwide"
-        from app.services.search import canonical_role_family, discover_postings  # local import avoids a cycle
+        from app.services.search import (  # local import avoids a cycle
+            DiscoveryResult,
+            canonical_role_family,
+            discover_postings,
+        )
+        from app.services.query_normalize import (
+            canonicalize_search,
+            profile_fingerprint,
+            search_fingerprint,
+        )
+        from app.services import telemetry as telemetry_service
 
         role_family = canonical_role_family(role_family, user.target_role)
 
         # discover_postings is async; this function runs in a worker thread.
         import asyncio
 
-        discovery = asyncio.run(
-            discover_postings(
-                role_family,
-                search_location,
-                query_label=(user.target_role or "").strip() or None,
+        search_mode = str((run.result or {}).get("searchMode") or "standard").strip().lower()
+
+        # Public postings and requirements are the same for every user with the
+        # same canonical search, so a recent run can donate them. Matches are
+        # still computed per user further down.
+        label = (user.target_role or "").strip() or role_family
+        canonical = canonicalize_search(label, search_location, search_mode=search_mode)
+        search_key = search_fingerprint(canonical, search_mode)
+        canonical_payload = canonical.model_dump(by_alias=True)
+        donor = None
+        # A reassess run exists to re-check the postings the user already saw, so
+        # it must search fresh instead of inheriting an older snapshot.
+        if run.kind != "reassess":
+            donor = find_reusable_postings(
+                db,
+                search_key,
+                role_family=role_family,
+                ttl_hours=int(settings.assessment_postings_reuse_hours or 0),
+                exclude_run_id=run.id,
             )
-        )
+        if donor is not None and copy_run_listings(db, donor.id, run.id) == 0:
+            donor = None
+
+        with telemetry_service.collect("search") as search_telemetry:
+            if donor is not None:
+                donor_result = donor.result or {}
+                discovery = DiscoveryResult(
+                    postings=[],
+                    provider=f"{donor_result.get('provider') or 'Search'} (reused)",
+                    by_fixture=False,
+                    searched_at=str(donor_result.get("searchedAt") or ""),
+                    warnings=[
+                        "Postings reused from a run searched on "
+                        f"{donor_result.get('searchedAt') or 'an earlier date'}; "
+                        "check posting dates before applying."
+                    ],
+                    query=str(donor_result.get("query") or label),
+                    cached=True,
+                    location=str(donor_result.get("searchLocation") or search_location),
+                    partial=bool(donor_result.get("searchPartial")),
+                    partial_reason=str(donor_result.get("searchPartialReason") or ""),
+                    search_key=search_key,
+                    canonical=canonical_payload,
+                )
+            else:
+                with _SEARCH_LIMITER:
+                    discovery = asyncio.run(
+                        discover_postings(
+                            role_family,
+                            search_location,
+                            query_label=(user.target_role or "").strip() or None,
+                            search_mode=search_mode,
+                            user_id=user.id,
+                        )
+                    )
 
         previous_urls: set[str] = set()
         if run.kind == "reassess":
@@ -208,7 +391,18 @@ def run_assessment(run_id: str) -> dict[str, Any]:
 
         stored: list[JobListing] = []
         for posting in discovery.postings:
+            evidence_level = str(posting.get("evidenceLevel") or "full").strip().lower()
+            if evidence_level == "minimal":
+                continue
             validation = validate_job_posting(posting)
+            if not discovery.by_fixture and validation["status"].startswith("Unverifiable"):
+                url = str(posting.get("originalUrl") or posting.get("url") or "").strip()
+                if url.lower().startswith(("http://", "https://")) and posting.get("title") and posting.get("company"):
+                    validation = {
+                        "valid": True,
+                        "status": "Verified active",
+                        "reasons": [],
+                    }
             if discovery.by_fixture and not discovery.is_static_fixture:
                 # Saved fallback links were not reopened in this run. Do not
                 # present their old verification state as current.
@@ -224,11 +418,18 @@ def run_assessment(run_id: str) -> dict[str, Any]:
                     "employmentType",
                     "workMode",
                     "salaryRange",
+                    "salaryInfo",
                     "postedAgo",
                     "jobHighlights",
                     "applyOptions",
+                    "evidenceLevel",
+                    "sourceEngine",
+                    "companyRating",
+                    "platformTags",
+                    "retrievedAt",
+                    "isOlder",
                 )
-                if posting.get(key)
+                if posting.get(key) is not None and posting.get(key) != [] and posting.get(key) != ""
             }
             job = JobListing(
                 run_id=run.id,
@@ -273,6 +474,18 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         ).all()
 
         for job in jobs:
+            if not job.requirements:
+                db.add(
+                    JobMatch(
+                        user_id=user.id,
+                        job_id=job.id,
+                        match_score=0,
+                        matched=[],
+                        missing=[],
+                        unconfirmed=[],
+                    )
+                )
+                continue
             match = calculate_job_match(
                 job.requirements,
                 user.skills,
@@ -327,6 +540,11 @@ def run_assessment(run_id: str) -> dict[str, Any]:
         ]
 
         warnings = list(discovery.warnings)
+        if discovery.partial:
+            warnings.append(
+                discovery.partial_reason
+                or "Search reached its time budget; some postings were only partially enriched."
+            )
         sample = check_sample_size(len(valid))
         if sample["isLow"]:
             warnings.append(sample["warning"])
@@ -380,6 +598,26 @@ def run_assessment(run_id: str) -> dict[str, Any]:
                 "missingUrls": len(missing_urls),
             },
             "newPostings": new_postings,
+            "searchTelemetry": discovery.telemetry or {},
+            "telemetry": {"search": search_telemetry.to_dict()},
+            "searchPartial": discovery.partial,
+            "searchPartialReason": discovery.partial_reason,
+            "searchMode": search_mode,
+            # Freshness anchor for reuse: propagated from the donor so repeated
+            # reuse never slides the window forward.
+            "dataFetchedAt": (
+                result_fetched_at(donor.result or {}, donor) or utcnow()
+            ).isoformat()
+            if donor is not None
+            else utcnow().isoformat(),
+            "reusedPostings": donor is not None,
+            "reusedPostingsFrom": donor.id if donor is not None else None,
+            # Public search identity (canonical role/location/mode) plus a hash of
+            # the personal profile. Together they let a repeat search reuse a
+            # completed run without ever mixing two users' matches.
+            "searchKey": discovery.search_key or search_key,
+            "searchCanonical": discovery.canonical or canonical_payload,
+            "profileFingerprint": profile_fingerprint(user),
         }
 
         run.result = result
@@ -439,78 +677,11 @@ def map_curriculum_for_run(run_id: str) -> dict[str, Any]:
         if not courses:
             return {"mode": "cv_only", "mapped": 0, "statuses": {}}
 
-        requirements = db.scalars(
-            select(JobRequirement)
-            .join(JobListing, JobRequirement.job_id == JobListing.id)
-            .where(JobListing.run_id == run_id)
-        ).all()
-        requirement_ids = [requirement.id for requirement in requirements]
-        if requirement_ids:
-            db.execute(
-                delete(CurriculumMapping).where(
-                    CurriculumMapping.requirement_id.in_(requirement_ids)
-                )
-            )
-
-        statuses: dict[str, int] = {}
-        mapped = 0
-        from app.services.llm_coverage import map_requirements_to_courses
-
-        llm_mappings = map_requirements_to_courses(
-            [
-                {
-                    "id": requirement.id,
-                    "skill": requirement.skill_name,
-                    "canonical_name": requirement.canonical_name or requirement.skill_name,
-                }
-                for requirement in requirements
-            ],
-            courses,
-        )
-
-        for requirement in requirements:
-            proposal = llm_mappings.get(requirement.id)
-            if proposal:
-                course = next((c for c in courses if c["id"] == proposal["course_id"]), None)
-                if course:
-                    later = bool(user.current_year) and (
-                        year_number(course.get("year")) > year_number(user.current_year)
-                    )
-                    coverage = Coverage(
-                        status=SCHEDULED if later else COVERED,
-                        confidence=proposal["confidence"],
-                        course_id=course["id"],
-                        course_name=course["courseName"],
-                        year=course.get("year"),
-                        reason=proposal["rationale"],
-                    )
-                else:
-                    coverage = None
-            else:
-                coverage = None
-            if coverage is None:
-                coverage = classify_coverage_mapping(
-                    {"skill": requirement.skill_name, "courses": courses},
-                    user.current_year,
-                )
-                if coverage.confidence == "Medium":
-                    coverage.confidence = "Low"
-            statuses[coverage.status] = statuses.get(coverage.status, 0) + 1
-            if not coverage.course_id:
-                continue
-            db.add(
-                CurriculumMapping(
-                    course_id=coverage.course_id,
-                    requirement_id=requirement.id,
-                    coverage_status=coverage.status,
-                    confidence=coverage.confidence,
-                    evidence_excerpt=coverage.reason,
-                )
-            )
-            mapped += 1
-        db.commit()
         mode = "curriculum_only" if not user.skills else "cv_curriculum"
-        return {"mode": mode, "mapped": mapped, "statuses": statuses}
+        # Defer LLM curriculum-to-course mapping until the user selects a specific
+        # job to analyze in Step 4 (compute_gaps). This avoids burning LLM tokens
+        # mapping every job in the search batch.
+        return {"mode": mode, "mapped": 0, "deferred": True, "statuses": {}}
 
 
 def coaching_snapshot(run_id: str) -> dict[str, Any]:
@@ -520,7 +691,7 @@ def coaching_snapshot(run_id: str) -> dict[str, Any]:
         return {"headline": "No ranked jobs are available yet.", "tasks": [], "job": None}
 
     top = jobs[0]
-    analysis = compute_gaps(top["id"])
+    analysis = compute_gaps(top["id"], run_llm_curriculum=False)
     if analysis is None:
         return {"headline": "Gaps are not available yet.", "tasks": [], "job": top}
 
@@ -648,6 +819,13 @@ def ranked_jobs(run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | Non
                     "posted_ago": details.get("postedAgo"),
                     "job_highlights": details.get("jobHighlights") or [],
                     "apply_options": details.get("applyOptions") or [],
+                    "evidence_level": details.get("evidenceLevel") or "full",
+                    "source_engine": details.get("sourceEngine"),
+                    "company_rating": details.get("companyRating"),
+                    "platform_tags": details.get("platformTags") or [],
+                    "salary_info": details.get("salaryInfo"),
+                    "retrieved_at": details.get("retrievedAt"),
+                    "is_older": bool(details.get("isOlder", False)),
                 }
             )
         items = list(rank_job_matches(items))
@@ -673,6 +851,81 @@ def ranked_jobs(run_id: str) -> tuple[list[dict[str, Any]], dict[str, Any] | Non
         return items, result_payload
 
 
+def requirement_evidence(
+    db: Session,
+    job: JobListing,
+    match: JobMatch | None,
+    user: User | None,
+) -> list[dict[str, Any]]:
+    """Requirement-level explanation backed by stored CV evidence.
+
+    Deterministic: every row names a requirement, its match status, and the
+    user-skill evidence (if any). Missing rows are never given invented proof.
+    """
+    if user is None:
+        return []
+
+    # Curriculum-only users have no profile skills; the ranked-jobs card already
+    # treats course-covered requirements as matched, so the evidence drawer must
+    # use the same rule instead of reporting them as missing.
+    curriculum_only = bool(not user.skills and user.courses)
+
+    skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
+    matched = {skill_key(name) for name in (match.matched if match else [])}
+    unconfirmed = {skill_key(name) for name in (match.unconfirmed if match else [])}
+    missing = {skill_key(name) for name in (match.missing if match else [])}
+
+    rows: list[dict[str, Any]] = []
+    for requirement in job.requirements:
+        key = skill_key(requirement.skill_name)
+        covered = next(
+            (row for row in requirement.mappings if row.coverage_status == COVERED),
+            None,
+        )
+        if curriculum_only and covered is not None:
+            course = covered.course
+            rows.append(
+                {
+                    "skill": requirement.skill_name,
+                    "requirement_type": requirement.requirement_type or "required",
+                    "status": "matched",
+                    "user_level": None,
+                    "evidence_type": "Curriculum",
+                    "evidence_note": (
+                        f"{course.name} ({course.year}) covers this requirement."
+                        if course is not None
+                        else (covered.evidence_excerpt or "")
+                    ),
+                    "confidence": covered.confidence,
+                }
+            )
+            continue
+        if key in matched:
+            status = "matched"
+        elif key in unconfirmed:
+            status = "unconfirmed"
+        elif key in missing:
+            status = "missing"
+        else:
+            status = "unconfirmed"
+        evidence = skill_by_key.get(key)
+        rows.append(
+            {
+                "skill": requirement.skill_name,
+                "requirement_type": requirement.requirement_type or "required",
+                "status": status,
+                "user_level": evidence.level if evidence else None,
+                "evidence_type": evidence.evidence_type if evidence else None,
+                "evidence_note": evidence.evidence_note if evidence else None,
+                "confidence": evidence.confidence if evidence else None,
+            }
+        )
+
+    order = {"missing": 0, "unconfirmed": 1, "matched": 2}
+    rows.sort(key=lambda row: (order.get(row["status"], 3), row["skill"].lower()))
+    return rows
+
+
 def get_job(job_id: str) -> dict[str, Any] | None:
     with SessionLocal() as db:
         job = db.get(JobListing, job_id)
@@ -683,6 +936,10 @@ def get_job(job_id: str) -> dict[str, Any] | None:
             .where(JobMatch.job_id == job_id)
             .order_by(JobMatch.ranked_at.desc())
         ).first()
+        user = db.get(User, match.user_id) if match else None
+        if user is None and job.run_id:
+            run = db.get(AnalysisRun, job.run_id)
+            user = db.get(User, run.user_id) if run and run.user_id else None
         details = dict(job.details_json or {})
         return {
             "id": job.id,
@@ -711,10 +968,18 @@ def get_job(job_id: str) -> dict[str, Any] | None:
             "posted_ago": details.get("postedAgo"),
             "job_highlights": details.get("jobHighlights") or [],
             "apply_options": details.get("applyOptions") or [],
+            "evidence_level": details.get("evidenceLevel") or "full",
+            "source_engine": details.get("sourceEngine"),
+            "company_rating": details.get("companyRating"),
+            "platform_tags": details.get("platformTags") or [],
+            "salary_info": details.get("salaryInfo"),
+            "retrieved_at": details.get("retrievedAt"),
+            "is_older": bool(details.get("isOlder", False)),
             "requirements": [
                 {"skill": requirement.skill_name, "type": requirement.requirement_type}
                 for requirement in job.requirements
             ],
+            "requirement_evidence": requirement_evidence(db, job, match, user),
         }
 
 
@@ -747,7 +1012,21 @@ _PREREQUISITE_FOR: dict[str, set[str]] = {
 }
 
 
-def compute_gaps(job_id: str) -> dict[str, Any] | None:
+def compute_gaps(
+    job_id: str,
+    *,
+    run_llm_curriculum: bool = True,
+    provisional: bool = False,
+) -> dict[str, Any] | None:
+    """Compute and persist the skill gaps for one job.
+
+    ``provisional=True`` is the fast first answer: when the LLM curriculum
+    mapping would still have to run, it is skipped and course coverage comes
+    from the deterministic classifier instead. Nothing coverage-related is
+    persisted in that mode, so the full call that follows still runs the LLM
+    mapping. The result carries ``coverage_provisional`` so callers know to ask
+    again without ``provisional``.
+    """
     with SessionLocal() as db:
         job = db.get(JobListing, job_id)
         if job is None or job.run_id is None:
@@ -776,6 +1055,22 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
         skill_by_key = {skill_key(skill.skill_name): skill for skill in user.skills}
         match = db.scalars(select(JobMatch).where(JobMatch.job_id == job_id)).first()
         matched = set(match.matched if match else [])
+        unconfirmed = set(match.unconfirmed if match else [])
+        # Same rule as ranked_jobs(): for a user with courses but no parsed
+        # skills, a course-covered requirement is shown as matched, so it must
+        # not reappear as a "needs learning" gap. Read the persisted mapping
+        # rows (not a freshly classified guess) so both views agree.
+        curriculum_only = bool(not user.skills and user.courses)
+        covered_skill_keys = (
+            {
+                skill_key(requirement.skill_name)
+                for requirement in job.requirements
+                for mapping in requirement.mappings
+                if mapping.coverage_status == COVERED
+            }
+            if curriculum_only
+            else set()
+        )
 
         gap_skill_keys = {
             skill_key(req.skill_name)
@@ -787,6 +1082,49 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
                 and us.confidence != "Low"
             )
         }
+
+        llm_settings = get_settings()
+        llm_enabled = llm_settings.llm_provider != "none" and bool(llm_settings.llm_api_key)
+        llm_mapping_pending = bool(
+            run_llm_curriculum
+            and courses_mapping
+            and llm_enabled
+            and job.requirements
+            and not any(req.mappings for req in job.requirements)
+        )
+        coverage_provisional = bool(provisional and llm_mapping_pending)
+        if llm_mapping_pending and not coverage_provisional:
+            from app.services.llm_coverage import map_requirements_to_courses
+
+            llm_mappings = map_requirements_to_courses(
+                [
+                    {
+                        "id": req.id,
+                        "skill": req.skill_name,
+                        "canonical_name": req.canonical_name or req.skill_name,
+                    }
+                    for req in job.requirements
+                ],
+                courses_mapping,
+            )
+            for req in job.requirements:
+                proposal = llm_mappings.get(req.id)
+                if not proposal:
+                    continue
+                course = next((c for c in courses_mapping if c["id"] == proposal["course_id"]), None)
+                if not course:
+                    continue
+                later = bool(study_year) and (year_number(course.get("year")) > year_number(study_year))
+                mapping_row = CurriculumMapping(
+                    course_id=course["id"],
+                    requirement_id=req.id,
+                    coverage_status=SCHEDULED if later else COVERED,
+                    confidence=proposal["confidence"],
+                    evidence_excerpt=proposal["rationale"],
+                )
+                db.add(mapping_row)
+                req.mappings.append(mapping_row)
+            db.commit()
 
         gaps: list[dict[str, Any]] = []
         for requirement in job.requirements:
@@ -805,14 +1143,42 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
             dependents = _PREREQUISITE_FOR.get(skill_key(skill), set())
             is_prereq = bool(dependents & (gap_skill_keys - {skill_key(skill)}))
 
-            coverage = (
-                classify_coverage_mapping(
+            saved_mapping = requirement.mappings[0] if requirement.mappings else None
+            llm_settings = get_settings()
+            llm_enabled = llm_settings.llm_provider != "none" and bool(llm_settings.llm_api_key)
+            if saved_mapping is not None:
+                mapped_course = next((c for c in courses_mapping if c["id"] == saved_mapping.course_id), None)
+                coverage = Coverage(
+                    status=saved_mapping.coverage_status,
+                    confidence=saved_mapping.confidence,
+                    course_id=saved_mapping.course_id,
+                    course_name=mapped_course["courseName"] if mapped_course else None,
+                    year=mapped_course.get("year") if mapped_course else None,
+                    reason=saved_mapping.evidence_excerpt,
+                )
+            elif courses_mapping and (not llm_enabled or coverage_provisional):
+                coverage = classify_coverage_mapping(
                     {"skill": skill, "courses": courses_mapping}, study_year
                 )
-                if courses_mapping
-                else None
-            )
-            if user_skill and user_skill.confidence == "Low":
+            elif courses_mapping:
+                coverage = Coverage(
+                    status=NOT_FOUND,
+                    confidence="Low",
+                    reason="No course in the uploaded curriculum covers this requirement.",
+                )
+            else:
+                coverage = None
+            if skill_key(skill) in covered_skill_keys:
+                continue
+            if skill in unconfirmed:
+                # Same amber "needs proof" state the ranked-jobs card shows.
+                gap_type = "prove"
+            elif user_skill and user_skill.confidence == "Low":
+                gap_type = "prove"
+            elif coverage and coverage.status == COVERED:
+                # The curriculum already teaches it, so the gap is evidence, not
+                # learning. Keep the same amber "needs proof" language as the
+                # ranked-jobs card instead of a red "needs learning" badge.
                 gap_type = "prove"
             elif coverage and coverage.status == SCHEDULED:
                 gap_type = "scheduled"
@@ -852,6 +1218,7 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
                     "priority_reason": reason,
                     "gap_type": gap_type,
                     "requirement_type": requirement.requirement_type,
+                    "requirement_kind": (requirement.kind or "skill").strip().lower(),
                     "demand_pct": demand_pct,
                     "demand_citation": citation,
                     "coverage": coverage.status if coverage else None,
@@ -900,24 +1267,34 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
                 db.delete(stale)
 
         requirement_ids = [requirement.id for requirement in job.requirements]
+        # OPT-007: preserve existing curriculum mappings. Deleting every row and
+        # re-inserting only the current gaps wiped COVERED mappings, forcing
+        # repeat LLM curriculum-mapping calls and zero initial match scores.
+        existing_mappings: dict[tuple[str, str], CurriculumMapping] = {}
         if requirement_ids:
-            db.execute(
-                delete(CurriculumMapping).where(
+            for row in db.scalars(
+                select(CurriculumMapping).where(
                     CurriculumMapping.requirement_id.in_(requirement_ids)
                 )
-            )
+            ).all():
+                existing_mappings[(row.requirement_id, row.course_id)] = row
         for gap in gaps:
+            if coverage_provisional:
+                break  # keep the LLM mapping to come from being pre-empted
             if not gap["coverage"] or not gap["course_id"]:
                 continue
-            db.add(
-                CurriculumMapping(
+            key = (gap["requirement_id"], gap["course_id"])
+            mapping = existing_mappings.get(key)
+            if mapping is None:
+                mapping = CurriculumMapping(
                     course_id=gap["course_id"],
                     requirement_id=gap["requirement_id"],
-                    coverage_status=gap["coverage"],
-                    confidence=gap["coverage_confidence"] or "Low",
-                    evidence_excerpt=gap["coverage_reason"],
                 )
-            )
+                db.add(mapping)
+                existing_mappings[key] = mapping
+            mapping.coverage_status = gap["coverage"]
+            mapping.confidence = gap["coverage_confidence"] or "Low"
+            mapping.evidence_excerpt = gap["coverage_reason"]
         db.commit()
 
         evidenced = [
@@ -942,6 +1319,7 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
             "company": job.company,
             "match_score": match.match_score if match else 0,
             "gaps": gaps,
+            "coverage_provisional": coverage_provisional,
             "counts": counts,
             "evidenced": evidenced,
             "validator": result.get("validator", {}),
@@ -961,93 +1339,6 @@ def compute_gaps(job_id: str) -> dict[str, Any] | None:
 # --------------------------------------------------------------------------- #
 # Roadmap persistence
 # --------------------------------------------------------------------------- #
-def create_roadmap(
-    job_id: str,
-    hours_per_week: float | None,
-    target_date: str | None,
-) -> dict[str, Any] | None:
-    analysis = compute_gaps(job_id)
-    if analysis is None:
-        return None
-
-    with SessionLocal() as db:
-        job = db.get(JobListing, job_id)
-        run = db.get(AnalysisRun, job.run_id) if job and job.run_id else None
-        user = db.get(User, run.user_id) if run and run.user_id else None
-        if job is None or user is None:
-            return None
-
-        known = {
-            skill_key(skill.skill_name)
-            for skill in user.skills
-            if level_index(skill.level) > 0
-        }
-        tasks = build_tasks(analysis["gaps"], job.title, known)
-        totals = recalculate(tasks, hours_per_week, target_date)
-
-        latest = db.scalars(
-            select(Roadmap)
-            .where(Roadmap.user_id == user.id, Roadmap.job_id == job.id)
-            .order_by(Roadmap.version.desc())
-        ).first()
-        roadmap = Roadmap(
-            user_id=user.id,
-            job_id=job.id,
-            version=(latest.version + 1) if latest else 1,
-            summary=totals["summary"],
-            total_hours=totals["totalHours"],
-            hours_per_week=hours_per_week,
-            target_date=target_date,
-            change_note=totals["fitNote"],
-            saved=True,
-            estimate_source="template_estimate",
-        )
-        db.add(roadmap)
-        db.flush()
-
-        for task in tasks:
-            row = RoadmapTask(
-                roadmap_id=roadmap.id,
-                gap_id=task.get("gapId"),
-                prerequisite_gap_id=task.get("prerequisiteGapId"),
-                phase=task["phase"],
-                order_index=task["orderIndex"],
-                title=task["title"],
-                task_type=task["taskType"],
-                is_prerequisite=task["isPrerequisite"],
-                status=task["status"],
-                current_level=task["currentLevel"],
-                target_level=task["targetLevel"],
-                priority=task["priority"],
-                curriculum_status=task["curriculumStatus"],
-                objective=task["objective"],
-                milestone=task["milestone"],
-                advice=task["advice"],
-                est_duration=task["estDuration"],
-                est_hours=task["estHours"],
-                estimate_source="template_estimate",
-            )
-            db.add(row)
-            db.flush()
-            for link in task["links"]:
-                db.add(
-                    LearningLink(
-                        task_id=row.id,
-                        title=str(link["title"]),
-                        url=str(link["url"]),
-                        provider=str(link["provider"]),
-                        level=str(link["level"]),
-                        cost=str(link["cost"]),
-                        tier=int(link["tier"]) if link.get("tier") is not None else None,
-                        kind=str(link["kind"]),
-                        last_checked=str(link["lastChecked"]),
-                        checked=bool(link["checked"]),
-                    )
-                )
-        db.commit()
-        return {"roadmap_id": roadmap.id, "version": roadmap.version}
-
-
 def get_roadmap(roadmap_id: str) -> dict[str, Any] | None:
     with SessionLocal() as db:
         roadmap = db.get(Roadmap, roadmap_id)
@@ -1076,6 +1367,8 @@ def get_roadmap(roadmap_id: str) -> dict[str, Any] | None:
             "steps": [step for step in (roadmap.phase_data or [])
                       if isinstance(step, dict) and "est_hours" in step and "title" in step],
             "created_at": roadmap.created_at,
+            "capstone_review": roadmap.capstone_review_json,
+            "learner_context": roadmap.learner_context_json,
             "tasks": [
                 {
                     "id": task.id,

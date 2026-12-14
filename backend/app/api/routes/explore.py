@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import uuid as uuid_module
 from datetime import datetime, timezone
 from typing import Any, Union
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
@@ -21,11 +19,22 @@ from app.core.rate_limit import enforce_rate_limit
 from app.db.base import get_db, SessionLocal
 from app.db.models import ExploreRun, ExploreFact, ExploreSummary, utcnow
 from app.services import explore as explore_svc
+from app.services.explore_d6 import D6RealityPayload
+from app.services.query_normalize import canonicalize_search
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/explore", tags=["explore"])
 _EXPLORE_TASKS: set[asyncio.Task[None]] = set()
+
+
+class ExploreCreateBody(BaseModel):
+    """Validated body for POST /explore (OPT-009)."""
+
+    query: str = ""
+    location: str = ""
+    specialization: str | None = None
+    mode: str = "quick"
 
 
 async def _run_explore_graph(explore_id: str) -> None:
@@ -89,8 +98,16 @@ async def _run_explore_graph(explore_id: str) -> None:
         with SessionLocal() as db:
             run = db.query(ExploreRun).filter_by(id=explore_id).first()
             if run:
+                merged = dict(result)
+                # Keep the canonical identity written at insert time so the run
+                # stays discoverable for reuse.
+                for preserved in ("searchKey", "searchCanonical"):
+                    value = (run.result or {}).get(preserved)
+                    if value is not None:
+                        merged[preserved] = value
+                merged.setdefault("dataFetchedAt", utcnow().isoformat())
                 run.status = "completed"
-                run.result = result
+                run.result = merged
                 run.finished_at = utcnow()
                 db.commit()
 
@@ -116,15 +133,26 @@ async def _run_explore_graph(explore_id: str) -> None:
             logger.error(f"[explore/{explore_id}] Failed to persist error: {db_exc}")
 
     finally:
-        # Close but keep the channel so late subscribers can replay history.
+        # Close now so live streams finish cleanly, then drop after a brief
+        # replay window so finished Explore channels do not accumulate in RAM.
         if not channel.closed:
             channel.close()
+        cleanup_task = asyncio.create_task(_drop_channel_later(explore_id))
+        _EXPLORE_TASKS.add(cleanup_task)
+        cleanup_task.add_done_callback(_EXPLORE_TASKS.discard)
+
+
+async def _drop_channel_later(explore_id: str, delay_seconds: float = 120.0) -> None:
+    await asyncio.sleep(delay_seconds)
+    registry.drop(explore_id)
 
 
 class ExploreStartSchema(BaseModel):
-    """Response for POST /explore (success, 202)."""
+    """Response for POST /explore (202)."""
+
     exploreId: str
     runToken: str
+    reused: bool = False
 
 
 class ExploreClarificationSchema(BaseModel):
@@ -155,17 +183,18 @@ class FactSchema(BaseModel):
 class DimensionSchema(BaseModel):
     """One dimension result."""
     id: str
-    status: str  # ok | partial | not_found | error
+    status: str  # ok | partial | not_found | error | queued
     summary: str | None = None
-    confidence: str | None = None
     facts: list[FactSchema] = []
     range: list[dict[str, Any]] | None = None
     skillDemand: dict[str, Any] | None = None
+    d6Reality: dict[str, Any] | None = None
 
 
 class ExploreProfileSchema(BaseModel):
     """Response for GET /explore/{id} (200)."""
     exploreId: str
+    status: str
     role: str
     location: str
     mode: str
@@ -203,16 +232,66 @@ async def create_explore(
         except Exception:
             raise HTTPException(status_code=400, detail="Invalid JSON body")
 
-        query = body.get("query", "").strip()
-        location = body.get("location", "").strip()
-        specialization = body.get("specialization", "").strip() or None
-        mode = body.get("mode", "quick")
+        try:
+            payload = ExploreCreateBody.model_validate(body)
+        except Exception:
+            raise HTTPException(status_code=422, detail="query and location must be strings")
+
+        query = (payload.query or "").strip()
+        location = (payload.location or "").strip()
+        specialization = (payload.specialization or "").strip() or None
+        mode = payload.mode or "quick"
 
         if not query or not location:
             raise HTTPException(status_code=422, detail="query and location are required")
 
         if mode != "quick":
             raise HTTPException(status_code=422, detail="Only 'quick' mode is supported")
+
+        # Optionally attach the authenticated user if a valid Bearer token was sent.
+        authorization = request.headers.get("Authorization", "")
+        scheme, _, bearer_token = authorization.partition(" ")
+        user_id = (
+            resolve_user_id(bearer_token.strip())
+            if scheme.lower() == "bearer" and bearer_token.strip()
+            else None
+        )
+
+        # Compare canonical search intent before spending an LLM classification
+        # call: an identical role/location can reuse a recent completed run
+        # instead of re-running search, extraction and synthesis.
+        canonical = await asyncio.to_thread(canonicalize_search, query, location)
+        reuse_key = explore_svc.explore_reuse_key(
+            canonical.role,
+            canonical.location,
+            mode=mode,
+            specialization=specialization,
+        )
+        reusable = explore_svc.find_reusable_explore(
+            session,
+            reuse_key,
+            mode=mode,
+            ttl_hours=int(get_settings().explore_reuse_ttl_hours or 0),
+        )
+        if reusable is not None:
+            token, token_hash = create_access_token()
+            clone = explore_svc.clone_explore_run(
+                session,
+                reusable,
+                owner_token_hash=token_hash,
+                user_id=user_id,
+                query=query,
+                mode=mode,
+                search_key=reuse_key,
+            )
+            logger.info(
+                "Explore reuse hit: %s -> %s (key=%s)",
+                reusable.id,
+                clone.id,
+                reuse_key[:8],
+            )
+            response.status_code = 202
+            return ExploreStartSchema(exploreId=clone.id, runToken=token, reused=True)
 
         # Classify input via LLM (off the event loop), unless the user already
         # picked a specialisation on the clarification screen.
@@ -239,22 +318,13 @@ async def create_explore(
                     status="needs_clarification",
                     options=[
                         {"label": spec, "specialization": spec}
-                        for spec in specializations[:4]
+                        for spec in specializations[:8]
                     ],
                 )
 
         # Reject non-career input (422)
         if classification not in {"occupation"}:
             raise HTTPException(status_code=422, detail="Input is not career-related")
-
-        # Optionally attach the authenticated user if a valid Bearer token was sent.
-        authorization = request.headers.get("Authorization", "")
-        scheme, _, bearer_token = authorization.partition(" ")
-        user_id = (
-            resolve_user_id(bearer_token.strip())
-            if scheme.lower() == "bearer" and bearer_token.strip()
-            else None
-        )
 
         # Create explore run
         token, token_hash = create_access_token()
@@ -268,6 +338,10 @@ async def create_explore(
             location=location,
             mode=mode,
             status="queued",
+            result={
+                "searchKey": reuse_key,
+                "searchCanonical": canonical.model_dump(by_alias=True),
+            },
         )
         session.add(explore_run)
         session.commit()
@@ -291,7 +365,12 @@ async def create_explore(
         raise
     except Exception as e:
         logger.error(f"POST /explore error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Explore failed: {str(e)}")
+        detail = (
+            f"Explore failed: {str(e)}"
+            if get_settings().environment.strip().lower() == "development"
+            else "Explore failed due to an internal error."
+        )
+        raise HTTPException(status_code=500, detail=detail)
 
 
 @router.get("/{explore_id}/events")
@@ -359,16 +438,53 @@ async def get_explore_profile(
 
     # Build dimensions
     dimension_skill_demand = None
+    d6_reality_validated: dict[str, Any] | None = None
+    d6_error: str | None = None
     if explore_run.result:
         dimension_skill_demand = explore_run.result.get("skill_demand") or None
+        raw_d6 = explore_run.result.get("d6_reality")
+        d6_error = explore_run.result.get("d6_error")
+        if isinstance(raw_d6, dict):
+            try:
+                d6_reality_validated = D6RealityPayload.model_validate(raw_d6).model_dump(mode="json")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Stored D6 payload invalid for explore %s: %s", explore_id, exc)
+                d6_error = d6_error or "Invalid stored D6 payload"
 
     dimensions: list[DimensionSchema] = []
-    for dim in ["D1", "D2", "D3", "D4", "D5"]:
+    for dim in ["D1", "D2", "D3", "D4", "D5", "D6"]:
         dim_facts = facts_by_dim.get(dim, [])
         dim_summary = next((s for s in summaries if s.dimension == dim), None)
         dim_skill_demand = dimension_skill_demand if dim == "D3" else None
+        dim_d6 = d6_reality_validated if dim == "D6" else None
 
-        if dim_facts or dim_skill_demand:
+        if dim == "D6":
+            if d6_error and not dim_d6:
+                status = "error"
+            elif dim_d6:
+                has_items = bool(
+                    dim_d6.get("challenges")
+                    or dim_d6.get("trade_offs")
+                    or dim_d6.get("risks_and_responsibilities")
+                )
+                ev_status = dim_d6.get("overall_evidence_status")
+                if not has_items or ev_status == "INSUFFICIENT_EVIDENCE":
+                    status = "not_found"
+                elif ev_status == "LIMITED_EVIDENCE" or not (
+                    dim_d6.get("challenges")
+                    and dim_d6.get("trade_offs")
+                    and dim_d6.get("risks_and_responsibilities")
+                ):
+                    status = "partial"
+                else:
+                    status = "ok"
+            elif dim_facts:
+                status = "ok"
+            elif explore_run.status == "completed":
+                status = "not_found"
+            else:
+                status = "queued"
+        elif dim_facts or dim_skill_demand:
             status = "ok"
         elif explore_run.status == "completed":
             status = "not_found"
@@ -442,16 +558,27 @@ async def get_explore_profile(
                 id=dim,
                 status=status,
                 summary=dim_summary.text if dim_summary else None,
-                confidence="medium",
                 facts=fact_schemas,
                 range=range_data,
                 skillDemand=dim_skill_demand,
+                d6Reality=dim_d6,
             )
         )
 
-    # Compute coverage
-    found = sum(1 for d in dimensions if d.facts or d.skillDemand)
-    missing = [d.id for d in dimensions if not d.facts and not d.skillDemand]
+    # Compute coverage across D1-D6
+    def _dim_populated(d: DimensionSchema) -> bool:
+        if d.facts or d.skillDemand:
+            return True
+        if d.id == "D6" and d.d6Reality:
+            return bool(
+                d.d6Reality.get("challenges")
+                or d.d6Reality.get("trade_offs")
+                or d.d6Reality.get("risks_and_responsibilities")
+            )
+        return False
+
+    found = sum(1 for d in dimensions if _dim_populated(d))
+    missing = [d.id for d in dimensions if not _dim_populated(d)]
 
     # Skill demand (D3 computed)
     computed = None
@@ -466,10 +593,11 @@ async def get_explore_profile(
 
     return ExploreProfileSchema(
         exploreId=explore_run.id,
+        status=explore_run.status,
         role=explore_run.normalized_role,
         location=explore_run.location,
         mode=explore_run.mode,
-        coverage={"found": found, "total": 5, "missing": missing},
+        coverage={"found": found, "total": 6, "missing": missing},
         dimensions=dimensions,
         computed=computed,
         warnings=warnings,

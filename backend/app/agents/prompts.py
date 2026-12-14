@@ -6,7 +6,7 @@ when evidence is missing.
 """
 
 SHARED_RULES = """
-You are part of CareerRadar AI, a career-readiness product for university
+You are part of Plotos, a career-readiness product for university
 students and fresh graduates worldwide, across all academic majors. Hard rules:
 1. Never invent, recalculate or change a score, percentage, priority or date.
    Quote only numbers present in the provided context. The single exception is

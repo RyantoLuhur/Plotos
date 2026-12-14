@@ -1,31 +1,93 @@
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
-const ACCESS_TOKEN_KEY = "careerradar:accessToken";
+const ACCESS_TOKEN_KEY = "plotos:accessToken";
 export const IS_DUMMY_MODE = import.meta.env.VITE_ENABLE_LIVE_API === "false";
 
 export type ApiError = Error & { status?: number; detail?: unknown };
+
+export const SLOW_START_EVENT = "plotos:slow-start";
+export const AWAKE_EVENT = "plotos:awake";
+const SLOW_START_MS = 5000;
+let bootTimer: number | undefined;
+let awake = false;
+
+function watchBoot(): void {
+  if (awake || bootTimer !== undefined) return;
+  bootTimer = window.setTimeout(() => {
+    bootTimer = undefined;
+    window.dispatchEvent(new Event(SLOW_START_EVENT));
+  }, SLOW_START_MS);
+}
+
+function markAwake(): void {
+  if (awake) return;
+  awake = true;
+  if (bootTimer !== undefined) {
+    window.clearTimeout(bootTimer);
+    bootTimer = undefined;
+  }
+  window.dispatchEvent(new Event(AWAKE_EVENT));
+}
+
+/** Start the server while the user is still reading, so the first real request is warm. */
+export async function prewarmServer(): Promise<void> {
+  if (IS_DUMMY_MODE) return;
+  watchBoot();
+  try {
+    await fetch(`${API_BASE}/api/health`);
+    markAwake();
+  } catch {
+    // A failed ping leaves the slow-start banner in charge of the message.
+  }
+}
+
+const DEFAULT_API_TIMEOUT_MS = 120000;
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (IS_DUMMY_MODE) {
     throw new Error("Dummy website mode is active: live API calls are disabled.");
   }
   const headers = new Headers(init.headers);
-  const accessToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+  const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
   if (accessToken && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), DEFAULT_API_TIMEOUT_MS);
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
   let response: Response;
+  watchBoot();
   try {
-    response = await fetch(`${API_BASE}/api${path}`, { ...init, headers });
+    response = await fetch(`${API_BASE}/api${path}`, { ...init, headers, signal: controller.signal });
   } catch (cause) {
+    if (controller.signal.aborted && !(externalSignal?.aborted)) {
+      const timeoutError = new Error("The request timed out. Please try again.") as ApiError;
+      timeoutError.cause = cause;
+      throw timeoutError;
+    }
+    if (externalSignal?.aborted) {
+      const abortError = new Error("Request cancelled.") as ApiError;
+      abortError.name = "AbortError";
+      abortError.cause = cause;
+      throw abortError;
+    }
     const error = new Error(
       `Cannot reach the Plotos API${API_BASE ? ` at ${API_BASE}` : ""}. Check VITE_API_URL and backend CORS.`,
     ) as ApiError;
     error.cause = cause;
     throw error;
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
+  markAwake();
 
   const body = response.status === 204 ? undefined : await response.json().catch(() => undefined);
   if (!response.ok) {
@@ -66,7 +128,7 @@ export function sseUrl(path: string): string {
 }
 
 export function storeAccessToken(token: string): void {
-  sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+  localStorage.setItem(ACCESS_TOKEN_KEY, token);
 }
 
 export type StreamEvent = { id?: string; event: string; data: string };
@@ -85,12 +147,13 @@ export function streamSse(
   const controller = new AbortController();
   let lastEventId = "";
   let retryDelay = 300;
+  let consecutiveFailures = 0;
 
   async function connect(): Promise<void> {
     while (!controller.signal.aborted) {
       try {
         const headers = new Headers({ Accept: "text/event-stream" });
-        const accessToken = sessionStorage.getItem(ACCESS_TOKEN_KEY);
+        const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
         if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
         if (extraHeaders) {
           for (const [k, v] of Object.entries(extraHeaders)) {
@@ -100,35 +163,50 @@ export function streamSse(
         if (lastEventId) headers.set("Last-Event-ID", lastEventId);
 
         const response = await fetch(sseUrl(path), { headers, signal: controller.signal });
-        if (!response.ok) throw new Error(`SSE request failed (${response.status})`);
+        if (!response.ok) {
+          const fatal = [401, 403, 404, 410].includes(response.status);
+          const err = new Error(`SSE request failed (${response.status})`);
+          if (fatal) {
+            onError(err);
+            return;
+          }
+          throw err;
+        }
         if (!response.body) throw new Error("The browser does not support streamed responses.");
 
         retryDelay = 300;
+        consecutiveFailures = 0;
         const reader = response.body.getReader();
         const decoder = new TextDecoder();
         let buffer = "";
         while (!controller.signal.aborted) {
           const { value, done } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
-          let boundary = buffer.indexOf("\n\n");
-          while (boundary >= 0) {
-            const frame = buffer.slice(0, boundary);
-            buffer = buffer.slice(boundary + 2);
-            const parsed = parseSseFrame(frame);
-            if (parsed.id) lastEventId = parsed.id;
-            if (parsed.event === "done") {
-              onDone();
-              return;
+          if (value) {
+            buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, "\n");
+            let boundary = buffer.indexOf("\n\n");
+            while (boundary >= 0) {
+              const frame = buffer.slice(0, boundary);
+              buffer = buffer.slice(boundary + 2);
+              const parsed = parseSseFrame(frame);
+              if (parsed.id) lastEventId = parsed.id;
+              if (parsed.event === "done") {
+                onDone();
+                return;
+              }
+              if (parsed.event === "progress") onProgress(parsed);
+              boundary = buffer.indexOf("\n\n");
             }
-            if (parsed.event === "progress") onProgress(parsed);
-            boundary = buffer.indexOf("\n\n");
+          }
+          if (done) {
+            throw new Error("SSE stream closed unexpectedly.");
           }
         }
       } catch (cause) {
         if (controller.signal.aborted) return;
+        consecutiveFailures += 1;
         const error = cause instanceof Error ? cause : new Error(String(cause));
         onError(error);
+        if (consecutiveFailures >= 6) return;
       }
       await new Promise<void>((resolve) => window.setTimeout(resolve, retryDelay));
       retryDelay = Math.min(retryDelay * 2, 5000);

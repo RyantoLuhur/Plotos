@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Plotos — Workspace (3D)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Commit+Mono:wght@400;600&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./src/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Sticky Translucent Navbar -->
+  <header class="navbar">
+    <div class="navbar-inner">
+      <div class="brand">
+        <img class="brand-mark" src="./assets/plotos-mark.png" alt="" aria-hidden="true" />
+        <span class="wordmark">plotos</span>
+        <span class="badge badge-brand">3D Workspace</span>
+      </div>
+
+      <div class="nav-actions">
+        <a class="btn btn-ghost" id="btn-home" href="/" target="_top">Main Page</a>
+
+        <div class="nav-status">
+          <span id="status-pill" class="badge badge-neutral">
+            <span class="dot"></span>
+            <span id="status-text">Loading GLB…</span>
+          </span>
+          <span id="mp-status" class="badge badge-neutral" hidden title="Visitors sharing the campus right now">
+            <span class="dot"></span>
+            <span id="mp-status-text">Offline</span>
+          </span>
+        </div>
+
+        <div class="nav-toolbar">
+          <button id="btn-messages" class="btn btn-secondary messages-toggle" type="button" title="Messages" aria-expanded="false" aria-controls="messages-panel">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2.4"/>
+              <path d="m3.6 6.4 8.4 6.2 8.4-6.2"/>
+            </svg>
+            <span class="btn-label">Messages</span>
+            <span id="messages-badge" class="messages-badge" hidden>0</span>
+          </button>
+          <button id="btn-chat-log" class="btn btn-secondary chat-log-toggle" type="button" title="View chat history" aria-expanded="false" aria-controls="chat-panel" data-chat-toggle>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z"/>
+              <path d="M8.5 11.6h7M8.5 14.2h4.5"/>
+            </svg>
+            <span class="btn-label">Chat</span>
+            <span id="chat-log-unread" class="chat-log-unread" data-chat-unread hidden>0</span>
+          </button>
+          <button id="btn-name" class="btn btn-secondary" type="button" title="Change your character name" aria-label="Change your character name">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.2"/>
+              <path d="M5.5 20c0-3.3 2.9-5.5 6.5-5.5s6.5 2.2 6.5 5.5"/>
+            </svg>
+            <span id="btn-name-text">Builder</span>
+          </button>
+          <div class="teleport-menu">
+            <button id="btn-teleport" class="btn btn-secondary" type="button" aria-haspopup="listbox" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
+                <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+                <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
+              </svg>
+              Teleport
+            </button>
+            <ul id="teleport-menu-list" class="teleport-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+          </div>
+        </div>
+
+        <button id="btn-reset-cam" class="btn btn-secondary" type="button">Reset View</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3D Viewport + Floating Workbench Inspector -->
+  <main class="viewport-shell">
+    <div id="canvas-container" aria-label="3D Plotos Workspace"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay">
+      <div class="loading-card">
+        <div class="spinner"></div>
+        <p class="loading-title">Loading <code>workspace.glb</code></p>
+        <p id="loading-progress" class="loading-sub tabular-nums">0%</p>
+      </div>
+    </div>
+
+    <!-- First Person Crosshair -->
+    <div id="fps-crosshair" class="fps-crosshair hidden" aria-hidden="true"></div>
+
+    <!-- Proximity hints live in one row so the screen prompt and the chat
+         prompt sit side by side instead of stacking. -->
+    <div class="hint-row">
+      <div id="screen-hint" class="screen-hint hidden" aria-live="polite">
+        <span class="screen-hint-key">T</span>
+        <span class="screen-hint-text">Use screen</span>
+      </div>
+
+      <!-- Proximity hint: appears when the character is near the octopus guide -->
+      <div id="npc-hint" class="screen-hint screen-hint--npc hidden" aria-live="polite">
+        <span class="screen-hint-key">P</span>
+        <span id="npc-hint-text" class="screen-hint-text">Talk to Otty</span>
+      </div>
+    </div>
+
+    <!-- Spawn tutorial hint: fades away on its own and is never clickable -->
+    <div id="run-hint" class="screen-hint screen-hint--run hidden" aria-live="polite">
+      <span class="screen-hint-text run-hint-text">Press <span class="run-key">Q</span> / <span class="run-key">Shift</span> to run</span>
+    </div>
+
+    <!-- Teleport moved into the map: click an area block to jump there -->
+    <div id="teleport-flash" class="teleport-flash" aria-hidden="true"></div>
+    <span id="teleport-toast" class="teleport-toast" aria-live="polite"></span>
+
+    <!-- Small music mute toggle, tucked just under the navbar -->
+    <button id="btn-mute" class="btn-mute" type="button" aria-pressed="false" aria-label="Mute music" title="Mute music">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+        <path d="M4 9h3.2L12 4.6v14.8L7.2 15H4z" fill="currentColor" />
+        <path class="mute-wave" d="M15 8.6a4.2 4.2 0 0 1 0 6.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <path class="mute-wave" d="M17.7 6a7.6 7.6 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        <line class="mute-slash" x1="4.5" y1="19.5" x2="19.5" y2="4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+      </svg>
+    </button>
+
+    <!-- Time of day: sun/moon toggle beside the volume button -->
+    <button id="btn-time" class="time-toggle" type="button" aria-pressed="false" aria-label="Switch to night mode" title="Switch to night mode">
+      <svg class="time-icon time-icon--sun" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+        <g stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <line x1="12" y1="2.6" x2="12" y2="5" />
+          <line x1="12" y1="19" x2="12" y2="21.4" />
+          <line x1="2.6" y1="12" x2="5" y2="12" />
+          <line x1="19" y1="12" x2="21.4" y2="12" />
+          <line x1="5.4" y1="5.4" x2="7" y2="7" />
+          <line x1="17" y1="17" x2="18.6" y2="18.6" />
+          <line x1="5.4" y1="18.6" x2="7" y2="17" />
+          <line x1="17" y1="7" x2="18.6" y2="5.4" />
+        </g>
+      </svg>
+      <svg class="time-icon time-icon--moon" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M20.4 14.6A8.4 8.4 0 0 1 9.4 3.6a8.4 8.4 0 1 0 11 11z" fill="currentColor" />
+      </svg>
+    </button>
+
+    <!-- Fullscreen: enter/exit immersive 3D like a game -->
+    <button id="btn-fullscreen" class="fs-toggle" type="button" aria-pressed="false" aria-label="Enter fullscreen" title="Enter fullscreen">
+      <svg class="fs-icon fs-icon--expand" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+      <svg class="fs-icon fs-icon--compress" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <!-- Fullscreen: teleport stays available even with the navbar hidden -->
+    <div class="teleport-fs">
+      <button id="btn-teleport-fs" class="teleport-fs-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-label="Teleport" title="Teleport">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2a4 4 0 0 1 4 4c0 1.5-1 3.5-4 6-3-2.5-4-4.5-4-6a4 4 0 0 1 4-4z"/>
+          <circle cx="12" cy="6" r="1.4" fill="currentColor" stroke="none"/>
+          <path d="M5 14h14M7 14l-2 7h14l-2-7"/>
+        </svg>
+        <span>Teleport</span>
+      </button>
+      <ul id="teleport-fs-list" class="teleport-list teleport-fs-list" role="listbox" aria-label="Teleport destinations" hidden></ul>
+    </div>
+
+    <!-- Point of view: icon buttons at the top-right, aligned with the left icon row -->
+    <div class="pov-dock" role="group" aria-label="Point of view">
+      <button id="btn-chat-pov" class="pov-btn chat-pov-toggle" type="button" aria-label="Chat history" aria-expanded="false" aria-controls="chat-panel" title="Riwayat chat" data-chat-toggle>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <path d="M8.5 11.6h7M8.5 14.2h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+        </svg>
+        <span class="chat-log-unread chat-log-unread--pov" data-chat-unread hidden>0</span>
+      </button>
+      <button class="pov-btn mode-btn" data-mode="fps" type="button" aria-label="First person view" aria-pressed="false" title="First Person">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M2.6 12S6.2 5.6 12 5.6 21.4 12 21.4 12 17.8 18.4 12 18.4 2.6 12 2.6 12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+          <circle cx="12" cy="12" r="3.1" fill="currentColor" />
+        </svg>
+      </button>
+      <button class="pov-btn mode-btn active" data-mode="top" type="button" aria-label="Top-down view" aria-pressed="true" title="Top WASD">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2.4 15 5.4h-2V10h4.6V7.9l3 3-3 3V12H13v4.6h2.1l-3 3-3-3H11V12H6.4v1.9l-3-3 3-3V10H11V5.4H8.9z" fill="currentColor" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Chat: press Enter to talk, bubbles float above the avatar -->
+    <div id="chat-bubble-layer" class="chat-bubble-layer" aria-live="polite"></div>
+    <div id="chat-composer" class="chat-composer hidden">
+      <span class="chat-composer-label">Enter</span>
+      <input
+        id="chat-input"
+        class="chat-input"
+        type="text"
+        maxlength="120"
+        placeholder="Type a message and press Enter…"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+
+    <!-- Chat history: everything said in the shared world, not just bubbles -->
+    <aside id="chat-panel" class="chat-panel" aria-label="Campus chat history" hidden>
+      <header class="chat-panel-head">
+        <div class="chat-panel-heading">
+          <h2 class="chat-panel-title">Campus chat</h2>
+          <p class="chat-panel-count" id="chat-panel-count">No messages yet</p>
+        </div>
+        <button id="chat-panel-close" class="chat-panel-close" type="button" aria-label="Close chat history">×</button>
+      </header>
+      <ol id="chat-panel-list" class="chat-panel-list" role="log" aria-live="polite" aria-relevant="additions">
+        <li id="chat-panel-empty" class="chat-panel-empty">
+          No messages yet. Press <kbd>Enter</kbd> to start chatting, or type in the field below.
+        </li>
+      </ol>
+      <form id="chat-panel-form" class="chat-panel-form" autocomplete="off">
+        <input
+          id="chat-panel-input"
+          class="chat-panel-input"
+          type="text"
+          maxlength="200"
+          placeholder="Type a message…"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="chat-panel-send" class="chat-panel-send" type="submit" aria-label="Send message">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 12 20 4l-6 16-3.2-6.4L4 12Z"/>
+          </svg>
+        </button>
+      </form>
+    </aside>
+
+    <!-- Messages: per-visitor results for background jobs (never broadcast) -->
+    <aside id="messages-panel" class="messages-panel" aria-label="Messages" hidden>
+      <header class="messages-panel-head">
+        <div class="messages-panel-heading">
+          <h2 class="messages-panel-title">Messages</h2>
+          <p class="messages-panel-count" id="messages-count">No updates yet</p>
+        </div>
+        <button id="messages-close" class="messages-panel-close" type="button" aria-label="Close messages">×</button>
+      </header>
+      <ol id="messages-list" class="messages-list" role="log" aria-live="polite" aria-relevant="additions"></ol>
+      <p id="messages-empty" class="messages-empty">
+        Start an assessment in Plotos Hub and we will message you here when your
+        ranked jobs are ready. Only you can see this list.
+      </p>
+    </aside>
+
+    <!-- Compact chat entry point when the navbar runs out of room. -->
+    <button id="btn-chat-fab" class="chat-log-fab" type="button" title="View chat history" aria-expanded="false" aria-controls="chat-panel" aria-label="Open chat history" data-chat-toggle>
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M20 12.4c0 3.7-3.6 6.6-8 6.6a9 9 0 0 1-2.6-.4L5 20l1-3.2A6.3 6.3 0 0 1 4 12.4C4 8.7 7.6 5.8 12 5.8s8 2.9 8 6.6Z"/>
+        <path d="M8.5 11.6h7M8.5 14.2h4.5"/>
+      </svg>
+      <span class="chat-log-unread" data-chat-unread hidden>0</span>
+    </button>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

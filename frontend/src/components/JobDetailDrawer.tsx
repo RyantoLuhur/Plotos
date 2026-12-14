@@ -1,20 +1,29 @@
 import { useEffect, useState } from "react";
+import { api } from "../api/client";
 import { StatusBadge } from "./StatusBadge";
-import type { JobPostingItem } from "../types/assessment";
+import { safeHttpUrl } from "../utils/url";
+import type {
+  JobPostingItem,
+  RequirementEvidence,
+} from "../types/assessment";
 
 interface JobDetailDrawerProps {
   job: JobPostingItem | null;
   open: boolean;
   onClose: () => void;
-  curriculumOnly?: boolean;
   isSaved?: boolean;
   bookmarkBusy?: boolean;
+  liveMode?: boolean;
   onToggleSave?: (jobId: string) => void;
   onAnalyzeGaps?: (job: JobPostingItem) => void;
-  onAddCv?: () => void;
-  simulatedSkills?: string[];
-  scoreDelta?: number;
+  onOpenRoadmap?: (jobId: string, skill: string) => void;
 }
+
+const EVIDENCE_TONE = {
+  matched: "positive",
+  unconfirmed: "warning",
+  missing: "danger",
+} as const;
 
 const HIGHLIGHT_ORDER: Record<string, number> = {
   qualifications: 0,
@@ -84,20 +93,53 @@ export function JobDetailDrawer({
   job,
   open,
   onClose,
-  curriculumOnly = false,
   isSaved = false,
   bookmarkBusy = false,
+  liveMode = false,
   onToggleSave,
   onAnalyzeGaps,
-  onAddCv,
-  simulatedSkills = [],
-  scoreDelta = 0,
+  onOpenRoadmap,
 }: JobDetailDrawerProps) {
   const [descExpanded, setDescExpanded] = useState(false);
+  const [confirmSkill, setConfirmSkill] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<RequirementEvidence[]>([]);
+  const [evidenceLoading, setEvidenceLoading] = useState(false);
+  const [detailDescription, setDetailDescription] = useState<string | null>(null);
 
   useEffect(() => {
     setDescExpanded(false);
-  }, [job?.id]);
+    setConfirmSkill(null);
+    setDetailDescription(null);
+  }, [job?.id, open]);
+
+  // The list response is lean; the detail response carries the full description
+  // and requirement-level evidence, so fetch it only when the drawer opens in
+  // live mode.
+  useEffect(() => {
+    if (!open || !job?.id || !liveMode) {
+      setEvidence(job?.requirementEvidence ?? []);
+      setEvidenceLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setEvidenceLoading(true);
+    void api<JobPostingItem>(`/jobs/${encodeURIComponent(job.id)}`)
+      .then((detail) => {
+        if (!cancelled) {
+          setEvidence(detail.requirementEvidence ?? []);
+          setDetailDescription(detail.description ?? null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setEvidence([]);
+      })
+      .finally(() => {
+        if (!cancelled) setEvidenceLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, job?.id, job?.requirementEvidence, liveMode]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,9 +171,8 @@ export function JobDetailDrawer({
     return rankA - rankB;
   });
 
-  const descriptionText = (job.description ?? "").trim();
+  const descriptionText = (detailDescription ?? job.description ?? "").trim();
   const canToggleDesc = descriptionText.length > 220 || descriptionText.includes("\n");
-  const simulatedSet = new Set(simulatedSkills.map((s) => s.trim().toLowerCase()));
 
   return (
     <div
@@ -182,8 +223,14 @@ export function JobDetailDrawer({
                   · {job.location || "Location not listed"}
                 </span>
               </p>
-              <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
-                via {job.source}
+              <p className="text-[11px] flex flex-wrap items-center gap-1.5" style={{ color: "var(--color-pewter)" }}>
+                <span>via {job.source}</span>
+                {typeof job.companyRating === "number" && (
+                  <span style={{ color: "var(--color-ink)" }}>· ★ {job.companyRating.toFixed(1)}</span>
+                )}
+                {job.isOlder && (
+                  <StatusBadge tone="neutral">Older (&gt;30d)</StatusBadge>
+                )}
               </p>
             </div>
           </div>
@@ -303,42 +350,42 @@ export function JobDetailDrawer({
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ember)" }}>
-                  {curriculumOnly ? "Curriculum Coverage" : "Profile Match"}
+                  Profile Match
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: "var(--color-graphite)" }}>
-                  {curriculumOnly
-                    ? "Estimated from your uploaded course titles, not personal mastery."
-                    : "Profile-to-requirement match, not hiring probability."}
+                  Profile-to-requirement match, not hiring probability.
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {scoreDelta > 0 && (
-                  <span
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded-full tabular-nums"
-                    style={{
-                      backgroundColor: "var(--color-positive-50)",
-                      color: "var(--color-positive)",
-                    }}
-                  >
-                    +{scoreDelta}% simulated
-                  </span>
-                )}
-                <div className="text-2xl font-semibold tabular-nums" style={{ color: scoreColor }}>
-                  {job.matchScore}%
-                </div>
+              <div className="text-2xl font-semibold tabular-nums shrink-0" style={{ color: scoreColor }}>
+                {job.matchScore}%
               </div>
             </div>
+
+            {job.platformTags && job.platformTags.length > 0 && (
+              <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
+                <p className="text-[11px] font-semibold" style={{ color: "var(--color-graphite)" }}>
+                  Platform listed skills
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {job.platformTags.map((tag) => (
+                    <StatusBadge key={`pt-${tag}`} tone="neutral">
+                      {tag}
+                    </StatusBadge>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div className="space-y-2.5 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
               {job.matchedSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-positive)" }}>
-                    {curriculumOnly ? "Covered by courses" : "Matched skills"} ({job.matchedSkills.length})
+                    Matched skills ({job.matchedSkills.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
                     {job.matchedSkills.map((s) => (
                       <StatusBadge key={`dm-${s}`} tone="positive">
-                        {simulatedSet.has(s.trim().toLowerCase()) ? `✓ ${s} (simulated)` : s}
+                        {s}
                       </StatusBadge>
                     ))}
                   </div>
@@ -348,14 +395,26 @@ export function JobDetailDrawer({
               {job.unconfirmedSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-warning)" }}>
-                    {curriculumOnly ? "Scheduled later" : "Needs proof"} ({job.unconfirmedSkills.length})
+                    Needs proof ({job.unconfirmedSkills.length})
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {job.unconfirmedSkills.map((s) => (
-                      <StatusBadge key={`du-${s}`} tone="warning">
-                        {s}
-                      </StatusBadge>
-                    ))}
+                    {job.unconfirmedSkills.map((s) =>
+                      onOpenRoadmap ? (
+                        <button
+                          key={`du-${s}`}
+                          type="button"
+                          onClick={() => setConfirmSkill(s)}
+                          className="cursor-pointer transition-opacity hover:opacity-80"
+                          title={`Open roadmap for ${s}`}
+                        >
+                          <StatusBadge tone="warning">{s}</StatusBadge>
+                        </button>
+                      ) : (
+                        <StatusBadge key={`du-${s}`} tone="warning">
+                          {s}
+                        </StatusBadge>
+                      ),
+                    )}
                   </div>
                 </div>
               )}
@@ -363,14 +422,118 @@ export function JobDetailDrawer({
               {job.missingSkills.length > 0 && (
                 <div className="space-y-1.5">
                   <p className="text-[11px] font-semibold" style={{ color: "var(--color-danger)" }}>
-                    {curriculumOnly ? "Not in curriculum" : "Missing skills"} ({job.missingSkills.length})
+                    Missing skills ({job.missingSkills.length})
+                    {onOpenRoadmap && (
+                      <span className="ml-1.5 font-normal" style={{ color: "var(--color-pewter)" }}>
+                        · click a skill to start its roadmap
+                      </span>
+                    )}
                   </p>
                   <div className="flex flex-wrap gap-1.5">
-                    {job.missingSkills.map((s) => (
-                      <StatusBadge key={`dx-${s}`} tone="danger">
-                        {s}
-                      </StatusBadge>
+                    {job.missingSkills.map((s) =>
+                      onOpenRoadmap ? (
+                        <button
+                          key={`dx-${s}`}
+                          type="button"
+                          onClick={() => setConfirmSkill(s)}
+                          className="cursor-pointer transition-opacity hover:opacity-80"
+                          title={`Open roadmap for ${s}`}
+                        >
+                          <StatusBadge tone="danger">{s}</StatusBadge>
+                        </button>
+                      ) : (
+                        <StatusBadge key={`dx-${s}`} tone="danger">
+                          {s}
+                        </StatusBadge>
+                      ),
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div
+                className="space-y-2 pt-2 border-t"
+                style={{ borderColor: "var(--color-mist)" }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold" style={{ color: "var(--color-graphite)" }}>
+                    Why this match
+                  </p>
+                  {evidenceLoading && (
+                    <span className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+                      Loading evidence…
+                    </span>
+                  )}
+                </div>
+                {!evidenceLoading && evidence.length === 0 && (
+                  <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+                    No requirement-level evidence is stored for this posting.
+                  </p>
+                )}
+                {evidence.length > 0 && (
+                  <ul className="space-y-1.5">
+                    {evidence.map((row) => (
+                      <li
+                        key={`ev-${row.skill}`}
+                        className="rounded-[8px] border px-2.5 py-2 space-y-0.5"
+                        style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-medium" style={{ color: "var(--color-ink)" }}>
+                            {row.skill}
+                          </span>
+                          <StatusBadge tone={EVIDENCE_TONE[row.status]}>
+                            <span className="capitalize">{row.status}</span>
+                          </StatusBadge>
+                        </div>
+                        <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-graphite)" }}>
+                          {row.evidenceNote?.trim() ||
+                            (row.status === "missing"
+                              ? "No matching CV evidence found."
+                              : "No stored evidence note.")}
+                        </p>
+                        {(row.userLevel || row.confidence) && (
+                          <p className="text-[10px]" style={{ color: "var(--color-pewter)" }}>
+                            {[row.userLevel, row.confidence ? `${row.confidence} confidence` : ""]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                      </li>
                     ))}
+                  </ul>
+                )}
+              </div>
+
+              {confirmSkill && onOpenRoadmap && (
+                <div
+                  className="rounded-[10px] border p-3 flex flex-wrap items-center justify-between gap-2.5"
+                  style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-ember-200)" }}
+                >
+                  <p className="text-xs" style={{ color: "var(--color-ink)" }}>
+                    Start learning roadmap for <strong>{confirmSkill}</strong>?
+                  </p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmSkill(null)}
+                      className="rounded-[8px] border px-2.5 py-1 text-xs font-medium cursor-pointer"
+                      style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = confirmSkill;
+                        setConfirmSkill(null);
+                        onClose();
+                        onOpenRoadmap(job.id, target);
+                      }}
+                      className="btn-glass-primary rounded-[8px] px-3 py-1 text-xs font-semibold cursor-pointer"
+                    >
+                      Open roadmap →
+                    </button>
                   </div>
                 </div>
               )}
@@ -472,7 +635,7 @@ export function JobDetailDrawer({
                   job.applyOptions.map((opt) => (
                     <a
                       key={`${opt.title}-${opt.link}`}
-                      href={opt.link}
+                      href={safeHttpUrl(opt.link)}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors hover:underline underline-offset-2"
@@ -488,7 +651,7 @@ export function JobDetailDrawer({
                   ))
                 ) : job.originalUrl ? (
                   <a
-                    href={job.originalUrl}
+                    href={safeHttpUrl(job.originalUrl)}
                     target="_blank"
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 rounded-[10px] border px-3 py-2 text-xs font-medium transition-colors hover:underline underline-offset-2"
@@ -514,7 +677,7 @@ export function JobDetailDrawer({
         >
           {job.originalUrl ? (
             <a
-              href={job.originalUrl}
+              href={safeHttpUrl(job.originalUrl)}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 text-xs font-medium transition-colors hover:underline underline-offset-2"
@@ -529,18 +692,7 @@ export function JobDetailDrawer({
             </span>
           )}
 
-          {curriculumOnly ? (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                if (onAddCv) onAddCv();
-              }}
-              className="btn-glass-primary px-4 py-2 text-xs sm:text-sm font-semibold rounded-[10px] cursor-pointer"
-            >
-              Add CV for gaps &amp; roadmap
-            </button>
-          ) : onAnalyzeGaps ? (
+          {onAnalyzeGaps ? (
             <button
               type="button"
               onClick={() => {

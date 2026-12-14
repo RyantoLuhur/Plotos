@@ -55,22 +55,81 @@ def year_number(year: str | None) -> int:
     return int(digits) if digits else 0
 
 
+_GENERIC_STOPWORDS = {
+    "and",
+    "the",
+    "for",
+    "with",
+    "from",
+    "into",
+    "using",
+    "use",
+    "skills",
+    "skill",
+    "methods",
+    "method",
+    "software",
+    "tools",
+    "tool",
+    "language",
+    "analysis",
+    "engineering",
+    "standards",
+    "standard",
+    "regulations",
+    "proficiency",
+    "diploma",
+    "data",
+    "process",
+    "system",
+    "systems",
+    "management",
+    "design",
+    "development",
+    "improvement",
+    "basic",
+    "basics",
+    "fundamentals",
+}
+
+
+def _word_in_title(word: str, title: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(word)}\b", title))
+
+
 def find_course(courses: list[Any], skill: str) -> Any | None:
     key = _norm(skill)
-    keywords = _KEYWORDS.get(key)
-    if keywords is None:
-        keywords = [word for word in re.split(r"[^a-z0-9]+", key) if len(word) > 2]
+    curated = _KEYWORDS.get(key)
+    if curated is not None:
+        best: tuple[int, Any] | None = None
+        for course in courses:
+            title = _norm(getattr(course, "name", ""))
+            for strength, keyword in enumerate(curated):
+                if keyword and _word_in_title(keyword, title):
+                    score = len(curated) - strength
+                    if best is None or score > best[0]:
+                        best = (score, course)
+                    break
+        return best[1] if best else None
 
-    best: tuple[int, Any] | None = None
+    words = [
+        w
+        for w in re.split(r"[^a-z0-9]+", key)
+        if len(w) > 2 and w not in _GENERIC_STOPWORDS
+    ]
+    if not words:
+        return None
+    min_hits = 1 if len(words) == 1 else 2
+
+    best_hits: tuple[int, Any] | None = None
     for course in courses:
         title = _norm(getattr(course, "name", ""))
-        for strength, keyword in enumerate(keywords):
-            if keyword and keyword in title:
-                score = len(keywords) - strength
-                if best is None or score > best[0]:
-                    best = (score, course)
-                break
-    return best[1] if best else None
+        if key in title:
+            return course
+        hits = sum(1 for w in words if _word_in_title(w, title))
+        if hits >= min_hits and (best_hits is None or hits > best_hits[0]):
+            best_hits = (hits, course)
+    return best_hits[1] if best_hits else None
 
 
 def _names_skill(course: Any, skill: str) -> bool:

@@ -178,8 +178,8 @@ def test_route_after_validator_stops_retrying():
     ) == "retry"
     assert nodes.route_after_validator(
         {"validator": {"decision": "retry"}, "retry_count": 1}
-    ) == "coach"
-    assert nodes.route_after_validator({"validator": {"decision": "warn"}}) == "coach"
+    ) == "finalize"
+    assert nodes.route_after_validator({"validator": {"decision": "warn"}}) == "finalize"
     assert nodes.route_after_retry({"retry_stage": "curriculum"}) == "curriculum"
     assert nodes.route_after_retry({"retry_stage": "market"}) == "market"
 

@@ -143,7 +143,7 @@ def _task(
 def build_tasks(
     gaps: list[dict[str, Any]], job_title: str, known_skills: set[str]
 ) -> list[dict[str, Any]]:
-    actionable = [gap for gap in gaps if gap.get("gap_type") != "scheduled"]
+    actionable = list(gaps)
     actionable.sort(
         key=lambda gap: (
             {"High": 0, "Medium": 1, "Low": 2}.get(gap.get("priority", "Medium"), 1),
@@ -209,15 +209,18 @@ def recalculate(
     )
 
     fit_note = ""
+    over_budget = False
+    capacity: float | None = None
     if hours_per_week and target_date:
         try:
             deadline = date.fromisoformat(target_date)
             weeks = max((deadline - date.today()).days / 7, 0)
             capacity = round(weeks * hours_per_week, 1)
             if total_hours > capacity:
+                over_budget = True
                 fit_note = (
                     f"Too long for the target date: {total_hours:g} hours needed vs "
-                    f"{capacity:g} available. Do Phase 1 first and postpone the rest."
+                    f"{capacity:g} available. Start with the first steps and postpone the rest."
                 )
             else:
                 fit_note = f"Fits the target date: {total_hours:g} hours needed, {capacity:g} available."
@@ -229,4 +232,6 @@ def recalculate(
         "activeTasks": len(active),
         "summary": summary,
         "fitNote": fit_note,
+        "overBudget": over_budget,
+        "capacity": capacity,
     }

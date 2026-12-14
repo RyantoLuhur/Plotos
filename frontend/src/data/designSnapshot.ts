@@ -16,7 +16,6 @@ export interface DesignSnapshot {
 export const DESIGN_SNAPSHOT: DesignSnapshot = {
   "cvName": "Alex Chen (Design Snapshot)",
   "intakeData": {
-    "mode": "find_job",
     "cvFile": null,
     "studyStatus": "studying",
     "studyYear": "Year 1",
@@ -619,7 +618,6 @@ export const DESIGN_SNAPSHOT: DesignSnapshot = {
     "period": "2026-12-05",
     "scope": "Indonesia",
     "byFixture": false,
-    "curriculumOnly": false,
     "validatorConfidence": "Medium",
     "validatorWarnings": [
       "Offline Design Mode active — showing your saved snapshot data without calling live APIs."

@@ -432,6 +432,9 @@ def test_serpapi_google_jobs_parses_structured_postings(sandbox, monkeypatch):
     settings = get_settings()
     monkeypatch.setattr(settings, "serpapi_api_key", "test-serpapi-key", raising=False)
     monkeypatch.setattr(settings, "serpapi_max_pages", 1, raising=False)
+    # This test parses a single standard Google Jobs page; force the strategy so
+    # a local .env cannot switch discovery to Deep Search.
+    monkeypatch.setattr(settings, "serpapi_strategy", "standard", raising=False)
 
     payload = {
         "jobs_results": [

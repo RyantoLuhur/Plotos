@@ -1,13 +1,13 @@
-# CareerRadar AI — Backend
+# Plotos — Backend
 
-FastAPI + Pydantic v2 + SQLAlchemy 2.0 backend for the CareerRadar AI competition MVP.
+FastAPI + Pydantic v2 + SQLAlchemy 2.0 backend for the Plotos competition MVP.
 SQLite by default (Postgres-ready), CORS for the Vite dev server, and an SSE stream the
 UI uses to show each agent working.
 
 Deterministic scoring and analysis can run offline; uploaded PDF extraction uses Gemini:
 
 - CV and curriculum PDF bytes are sent directly to Gemini for structured extraction. Set
-  `CAREERRADAR_LLM_PROVIDER=google_genai` and `CAREERRADAR_LLM_API_KEY`. PDFs are processed
+  `PLOTOS_LLM_PROVIDER=google_genai` and `PLOTOS_LLM_API_KEY`. PDFs are processed
   for the request and are not persisted by the upload endpoint.
 - Job discovery uses Tavily live search when configured, then a cached successful run;
   the bundled 19-row fixture is only a static demo fallback and is never presented as live.
@@ -17,7 +17,7 @@ Deterministic scoring and analysis can run offline; uploaded PDF extraction uses
   ranked and capped at five per node, with a curated fallback offline.
 - Orchestration uses a fixed LangGraph graph (PRD §8.5) with Profile Analyst, Market
   Intelligence, Evidence Validator and Career Coach nodes. LLM agents are optional; with
-  `CAREERRADAR_LLM_PROVIDER=none` every node still runs using deterministic analysis.
+  `PLOTOS_LLM_PROVIDER=none` every node still runs using deterministic analysis.
 
 ## Quickstart
 
@@ -31,7 +31,7 @@ Copy-Item .env.example .env          # optional; everything has a default
 
 - Swagger UI: <http://127.0.0.1:8000/docs>
 - Health: <http://127.0.0.1:8000/api/health>
-- SQLite file: `backend/careerradar.db` (created on first start)
+- SQLite file: `backend/plotos.db` (created on first start)
 
 Tests:
 
@@ -87,7 +87,7 @@ Smoke tests against a running server:
 ### Upload limits
 
 - PDF only, text-based (scanned/image-only PDFs are rejected with a clear message).
-- Maximum 5 MB (`CAREERRADAR_MAX_UPLOAD_BYTES`).
+- Maximum 5 MB (`PLOTOS_MAX_UPLOAD_BYTES`).
 - Curriculum rows need only `courseName` + `year`; descriptions/outcomes are optional.
 
 ### Confirmation gate
@@ -158,8 +158,8 @@ explain what changed. Drafts and saved tasks carry the `gapId` they came from, p
 Each run result includes a `cost` block with the search provider, number of new search
 calls, search cost and the configured LLM rates. Cached and fallback runs make no new
 search call, so their search cost is zero. Rates come from
-`CAREERRADAR_SEARCH_COST_PER_CALL_USD`, `CAREERRADAR_LLM_INPUT_COST_PER_1K_USD` and
-`CAREERRADAR_LLM_OUTPUT_COST_PER_1K_USD`.
+`PLOTOS_SEARCH_COST_PER_CALL_USD`, `PLOTOS_LLM_INPUT_COST_PER_1K_USD` and
+`PLOTOS_LLM_OUTPUT_COST_PER_1K_USD`.
 
 ## Deterministic Python tools
 
@@ -236,10 +236,10 @@ Enable LLM agents:
 
 ```powershell
 # backend/.env
-CAREERRADAR_LLM_PROVIDER=google_genai
-CAREERRADAR_LLM_MODEL=gemini-3.8-flash
-CAREERRADAR_EXTRACTION_MODEL=gemini-3.1-flash-lite
-CAREERRADAR_LLM_API_KEY=...
+PLOTOS_LLM_PROVIDER=google_genai
+PLOTOS_LLM_MODEL=gemini-3.8-flash
+PLOTOS_EXTRACTION_MODEL=gemini-3.1-flash-lite
+PLOTOS_LLM_API_KEY=...
 ```
 
 `openai` is also supported (install `langchain-openai`). Any LLM error silently falls back
@@ -250,16 +250,16 @@ to the deterministic result for that node.
 Discovery follows PRD §7.3. A search snippet is only used to find candidate URLs; the
 backend then opens each original posting.
 
-- **Permitted sources only.** `CAREERRADAR_SEARCH_ALLOWED_DOMAINS` is an allowlist
+- **Permitted sources only.** `PLOTOS_SEARCH_ALLOWED_DOMAINS` is an allowlist
   (default: LinkedIn, Glassdoor, JobStreet, Adzuna, Jooble). LinkedIn and Glassdoor are
   first-class sources, accessed only through channels their terms allow; robots.txt is
   still enforced for every URL.
-- **International by default.** `CAREERRADAR_SEARCH_LOCATION` accepts a country, city,
+- **International by default.** `PLOTOS_SEARCH_LOCATION` accepts a country, city,
   region, `worldwide` or `remote`. No country is privileged. Role families are open labels,
   so any discipline or user-defined role can be searched.
 - **robots.txt respected.** If robots.txt disallows the page (or cannot be read), the
   posting is stored as `Inaccessible` and never fetched. Toggle with
-  `CAREERRADAR_SEARCH_RESPECT_ROBOTS`.
+  `PLOTOS_SEARCH_RESPECT_ROBOTS`.
 - **Original posting opened.** The fetcher reads the page and extracts JSON-LD
   `JobPosting` (or page text fallback): title, company, location, posting date,
   description excerpt and requirements. Fetches are polite (allowlist, robots,
@@ -273,11 +273,11 @@ backend then opens each original posting.
 - **Stored fields:** company, title, location, experience level, description/excerpt,
   original URL, source, date found, posting date (if known) and retrieval status.
 - **Cache per query.** Successful live results are cached under
-  `CAREERRADAR_RUNTIME_DATA_DIR/search/` (default `backend/.runtime/search`) for
-  `CAREERRADAR_SEARCH_CACHE_TTL_MINUTES` (default 360).
+  `PLOTOS_RUNTIME_DATA_DIR/search/` (default `backend/.runtime/search`) for
+  `PLOTOS_SEARCH_CACHE_TTL_MINUTES` (default 360).
   A cache hit is labelled "cached" and keeps the original search date and location.
 - **Demo fallback.** The last successful live run per role family is saved to
-  `CAREERRADAR_RUNTIME_DATA_DIR/last_search_run.json` with its retrieval date and search location.
+  `PLOTOS_RUNTIME_DATA_DIR/last_search_run.json` with its retrieval date and search location.
   If live search fails (or no key is set), the API serves that saved run and labels the
   date and location; if the current location differs, the warning says so explicitly.
   On a fresh checkout the seeded fixture (9 AI/ML, 5 Data Analyst, 3 Marketing,
@@ -300,10 +300,10 @@ backend then opens each original posting.
 - **Limit:** at most 5 relevant links per node, mixing YouTube and web results
   when both exist. Fewer are returned when fewer real results exist.
 - **Cache:** ranked results are cached per search phrase under
-  `CAREERRADAR_RUNTIME_DATA_DIR/links/` (default `backend/.runtime/links`) for
-  `CAREERRADAR_LINK_CACHE_TTL_MINUTES` (default 720).
+  `PLOTOS_RUNTIME_DATA_DIR/links/` (default `backend/.runtime/links`) for
+  `PLOTOS_LINK_CACHE_TTL_MINUTES` (default 720).
 - **Fallback:** with no search key, a short official-link catalog is used and
-  labelled as the fallback. `CAREERRADAR_CHECK_LINKS=true` adds an HTTP reachability
+  labelled as the fallback. `PLOTOS_CHECK_LINKS=true` adds an HTTP reachability
   check; failures are dropped.
 
 ## Curriculum coverage wording
@@ -340,32 +340,32 @@ Postgres `LISTEN/NOTIFY` is the upgrade path if you scale out.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `CAREERRADAR_DATABASE_URL` | `sqlite:///backend/careerradar.db` | Use `postgresql+psycopg://...` for Postgres |
-| `CAREERRADAR_RUNTIME_DATA_DIR` | `backend/.runtime` | Search cache, link cache and saved-run JSON location; set to `/var/data/runtime` on Render |
-| `CAREERRADAR_AUTH_ENABLED` | on by default | Override capability-token protection |
-| `CAREERRADAR_EPISODIC_MEMORY_LIMIT` | `50` | Maximum episodic memories retained per user |
-| `CAREERRADAR_SEARCH_API_KEY` | empty | Tavily key; empty = saved successful run, then matching static sample or clear empty state |
-| `CAREERRADAR_SEARCH_ALLOWED_DOMAINS` | LinkedIn/Glassdoor/JobStreet/Adzuna/Jooble | Comma-separated allowlist of fetchable domains |
-| `CAREERRADAR_SEARCH_LOCATION` | `worldwide` | Country, city, region, `worldwide` or `remote` |
-| `CAREERRADAR_SEARCH_RESPECT_ROBOTS` | `true` | Skip URLs disallowed by robots.txt |
-| `CAREERRADAR_SEARCH_CACHE_TTL_MINUTES` | `360` | Per-query live search cache lifetime |
-| `CAREERRADAR_SEARCH_MAX_RESULTS` | `20` | Max search results opened per query |
-| `CAREERRADAR_SEARCH_FETCH_TIMEOUT_SECONDS` | `15` | Per-page fetch timeout |
-| `CAREERRADAR_YOUTUBE_API_KEY` | empty | YouTube Data API key for learning videos |
-| `CAREERRADAR_GOOGLE_CSE_API_KEY` | empty | Google Custom Search key for web links |
-| `CAREERRADAR_GOOGLE_CSE_ID` | empty | Google Programmable Search engine id |
-| `CAREERRADAR_LINK_SEARCH_API_KEY` | empty | Tavily key for web links; falls back to `SEARCH_API_KEY` |
-| `CAREERRADAR_LINK_LIMIT` | `5` | Maximum relevant links per roadmap node |
-| `CAREERRADAR_LINK_CACHE_TTL_MINUTES` | `720` | Per-query learning-link cache lifetime |
-| `CAREERRADAR_LLM_PROVIDER` | `none` | `none` (deterministic) or `google_genai` / `openai` |
-| `CAREERRADAR_LLM_MODEL` | `gemini-3.8-flash` | Chat model name for the configured provider |
-| `CAREERRADAR_EXTRACTION_MODEL` | `gemini-3.1-flash-lite` | Model for Market Intelligence extraction and structuring |
-| `CAREERRADAR_LLM_API_KEY` | empty | Provider API key; agents stay deterministic when empty |
-| `CAREERRADAR_LLM_TEMPERATURE` | `0.2` | Chat model temperature |
-| `CAREERRADAR_LLM_MAX_TOOL_ROUNDS` | `3` | Bound on the agent tool loop |
-| `CAREERRADAR_CHECK_LINKS` | `false` | Live-check learning links before returning them |
-| `CAREERRADAR_MAX_UPLOAD_BYTES` | `5242880` | 5 MB upload limit |
-| `CAREERRADAR_PIPELINE_STAGE_DELAY` | `0.0` | Optional SSE pacing (tests set 0) |
+| `PLOTOS_DATABASE_URL` | `sqlite:///backend/plotos.db` | Use `postgresql+psycopg://...` for Postgres |
+| `PLOTOS_RUNTIME_DATA_DIR` | `backend/.runtime` | Search cache, link cache and saved-run JSON location; set to `/var/data/runtime` on Render |
+| `PLOTOS_AUTH_ENABLED` | on by default | Override capability-token protection |
+| `PLOTOS_EPISODIC_MEMORY_LIMIT` | `50` | Maximum episodic memories retained per user |
+| `PLOTOS_SEARCH_API_KEY` | empty | Tavily key; empty = saved successful run, then matching static sample or clear empty state |
+| `PLOTOS_SEARCH_ALLOWED_DOMAINS` | LinkedIn/Glassdoor/JobStreet/Adzuna/Jooble | Comma-separated allowlist of fetchable domains |
+| `PLOTOS_SEARCH_LOCATION` | `worldwide` | Country, city, region, `worldwide` or `remote` |
+| `PLOTOS_SEARCH_RESPECT_ROBOTS` | `true` | Skip URLs disallowed by robots.txt |
+| `PLOTOS_SEARCH_CACHE_TTL_MINUTES` | `360` | Per-query live search cache lifetime |
+| `PLOTOS_SEARCH_MAX_RESULTS` | `20` | Max search results opened per query |
+| `PLOTOS_SEARCH_FETCH_TIMEOUT_SECONDS` | `15` | Per-page fetch timeout |
+| `PLOTOS_YOUTUBE_API_KEY` | empty | YouTube Data API key for learning videos |
+| `PLOTOS_GOOGLE_CSE_API_KEY` | empty | Google Custom Search key for web links |
+| `PLOTOS_GOOGLE_CSE_ID` | empty | Google Programmable Search engine id |
+| `PLOTOS_LINK_SEARCH_API_KEY` | empty | Tavily key for web links; falls back to `SEARCH_API_KEY` |
+| `PLOTOS_LINK_LIMIT` | `5` | Maximum relevant links per roadmap node |
+| `PLOTOS_LINK_CACHE_TTL_MINUTES` | `720` | Per-query learning-link cache lifetime |
+| `PLOTOS_LLM_PROVIDER` | `none` | `none` (deterministic) or `google_genai` / `openai` |
+| `PLOTOS_LLM_MODEL` | `gemini-3.8-flash` | Chat model name for the configured provider |
+| `PLOTOS_EXTRACTION_MODEL` | `gemini-3.1-flash-lite` | Model for Market Intelligence extraction and structuring |
+| `PLOTOS_LLM_API_KEY` | empty | Provider API key; agents stay deterministic when empty |
+| `PLOTOS_LLM_TEMPERATURE` | `0.2` | Chat model temperature |
+| `PLOTOS_LLM_MAX_TOOL_ROUNDS` | `3` | Bound on the agent tool loop |
+| `PLOTOS_CHECK_LINKS` | `false` | Live-check learning links before returning them |
+| `PLOTOS_MAX_UPLOAD_BYTES` | `5242880` | 5 MB upload limit |
+| `PLOTOS_PIPELINE_STAGE_DELAY` | `0.0` | Optional SSE pacing (tests set 0) |
 
 Schema changes are managed by Alembic (`migrations/`). Startup upgrades a fresh
 database; it stamps a pre-Alembic schema, applies known additive compatibility
@@ -387,12 +387,12 @@ Postgres:
 
 ```powershell
 # .env
-CAREERRADAR_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/careerradar
+PLOTOS_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/plotos
 ```
 
 Install `psycopg[binary]` and restart; models need no changes. `create_all` is used for
 now — swap in Alembic migrations once the schema stabilises. If you change columns,
-delete `backend/careerradar.db` so `create_all` recreates it.
+delete `backend/plotos.db` so `create_all` recreates it.
 
 ## Layout
 

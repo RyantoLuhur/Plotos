@@ -13,23 +13,28 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import logging
 import os
 import re
+import socket
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from html import unescape
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
 
 from app.core.config import Settings, get_settings
-from app.services import cost
-from app.services.skills import skills_in_text
+from app.core.redact import redact_text
+from app.services import cost, telemetry
+from app.services.skills import canonical_skill, skills_in_text
+from app.timing import timed
 
 DATA_FILE = Path(__file__).resolve().parents[1] / "data" / "demo_postings.json"
 LAST_RUN_FILE = get_settings().runtime_data_dir / "last_search_run.json"
@@ -68,6 +73,107 @@ _CLOSED_MARKERS = (
 )
 
 _ROBOTS_CACHE: dict[str, RobotFileParser] = {}
+_MAX_FETCH_BYTES = 2 * 1024 * 1024  # OPT-001: cap streamed posting bodies at 2 MB
+_MAX_REDIRECTS = 5
+
+
+class BlockedUrlError(Exception):
+    """Raised when a URL resolves to a private/loopback/link-local address."""
+
+
+def _ip_is_disallowed(raw_ip: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(raw_ip.split("%")[0])
+    except ValueError:
+        return True
+    return (
+        addr.is_private
+        or addr.is_loopback
+        or addr.is_link_local
+        or addr.is_reserved
+        or addr.is_multicast
+        or addr.is_unspecified
+    )
+
+
+async def _host_is_public(host: str) -> bool:
+    """True when ``host`` is a literal or resolves only to public addresses.
+
+    A DNS failure allows the request to proceed: no connection can be made, so
+    there is no SSRF surface. A host that resolves to any blocked address is
+    rejected outright.
+    """
+    host = (host or "").strip().strip("[]").lower()
+    if not host:
+        return False
+    try:
+        literal = ipaddress.ip_address(host)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        return not _ip_is_disallowed(str(literal))
+    try:
+        loop = asyncio.get_running_loop()
+        infos = await loop.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError, OSError):
+        return True
+    addresses = {info[4][0] for info in infos if info[4]}
+    if not addresses:
+        return True
+    return not any(_ip_is_disallowed(ip) for ip in addresses)
+
+
+async def _assert_public_url(url: str) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise BlockedUrlError("URL must be http(s) with a host")
+    if not await _host_is_public(parsed.hostname):
+        raise BlockedUrlError("URL resolves to a blocked (private/loopback/link-local) address")
+
+
+async def _fetch_limited(
+    client: httpx.AsyncClient,
+    url: str,
+    *,
+    headers: dict[str, str],
+    timeout: float | httpx.Timeout,
+) -> tuple[httpx.Response, bytes]:
+    """Fetch ``url`` with per-hop SSRF checks and a 2 MB streamed body cap."""
+    current = url
+    for _ in range(_MAX_REDIRECTS + 1):
+        await _assert_public_url(current)
+        request = client.build_request("GET", current, headers=headers, timeout=timeout)
+        response = await client.send(request, follow_redirects=False, stream=True)
+        location = response.headers.get("location")
+        if response.status_code in {301, 302, 303, 307, 308} and location:
+            await response.aclose()
+            current = urljoin(current, location)
+            continue
+        try:
+            chunks: list[bytes] = []
+            total = 0
+            async for chunk in response.aiter_bytes():
+                remaining = _MAX_FETCH_BYTES - total
+                if remaining <= 0:
+                    break
+                if len(chunk) > remaining:
+                    chunks.append(chunk[:remaining])
+                    total += remaining
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+            return response, b"".join(chunks)
+        finally:
+            await response.aclose()
+    raise BlockedUrlError("too many redirects")
+
+
+def _decode_body(body: bytes, response: httpx.Response) -> str:
+    encoding = response.encoding or "utf-8"
+    try:
+        return body.decode(encoding, errors="replace")
+    except (LookupError, UnicodeError):
+        return body.decode("utf-8", errors="replace")
 _TAG_RE = re.compile(r"<[^>]+>")
 _SCRIPT_RE = re.compile(r"<(script|style)\b[^>]*>.*?</\1>", re.IGNORECASE | re.DOTALL)
 _JSONLD_RE = re.compile(
@@ -92,6 +198,13 @@ class DiscoveryResult:
     cached: bool = False
     location: str = ""
     is_static_fixture: bool = False
+    telemetry: dict[str, Any] = field(default_factory=dict)
+    # True when a soft deadline stopped work before every posting was enriched.
+    partial: bool = False
+    partial_reason: str = ""
+    # Public search identity shared across users (canonical role/location/mode).
+    search_key: str = ""
+    canonical: dict[str, Any] = field(default_factory=dict)
 
 
 # --------------------------------------------------------------------------- #
@@ -449,6 +562,18 @@ def load_last_run(role_family: str) -> dict[str, Any] | None:
     return None
 
 
+def _compact_last_run_postings(postings: list[dict[str, Any]], limit: int = 30) -> list[dict[str, Any]]:
+    """Keep the saved-run fallback small enough to write inside a request."""
+    compact: list[dict[str, Any]] = []
+    for posting in postings[:limit]:
+        item = dict(posting)
+        description = str(item.get("description") or "")
+        if len(description) > 1200:
+            item["description"] = description[:1200]
+        compact.append(item)
+    return compact
+
+
 def save_last_run(
     role_family: str,
     *,
@@ -458,22 +583,28 @@ def save_last_run(
     location: str = "",
 ) -> None:
     """Overwrite the one saved run for this role; it is a cache, not a dataset."""
-    payload: dict[str, Any] = {"runs": {}}
-    if LAST_RUN_FILE.exists():
+    with timed("search.save_last_run", postings=len(postings)) as timer:
+        payload: dict[str, Any] = {"runs": {}}
+        if LAST_RUN_FILE.exists():
+            try:
+                existing = json.loads(LAST_RUN_FILE.read_text(encoding="utf-8"))
+                if isinstance(existing, dict) and isinstance(existing.get("runs"), dict):
+                    payload = {"runs": existing["runs"]}
+            except (OSError, ValueError):
+                pass
+        saved_run = {
+            "searchedAt": searched_at,
+            "provider": provider,
+            "location": location,
+            "postings": _compact_last_run_postings(postings),
+        }
+        payload["runs"][role_family] = saved_run
+        payload["savedAt"] = datetime.now(timezone.utc).isoformat()
+        _atomic_write(LAST_RUN_FILE, payload)
         try:
-            existing = json.loads(LAST_RUN_FILE.read_text(encoding="utf-8"))
-            if isinstance(existing, dict) and isinstance(existing.get("runs"), dict):
-                payload = {"runs": existing["runs"]}
-        except (OSError, ValueError):
-            pass
-    payload["runs"][role_family] = {
-        "searchedAt": searched_at,
-        "provider": provider,
-        "location": location,
-        "postings": postings,
-    }
-    payload["savedAt"] = datetime.now(timezone.utc).isoformat()
-    _atomic_write(LAST_RUN_FILE, payload)
+            timer.meta["bytes"] = LAST_RUN_FILE.stat().st_size
+        except OSError:
+            timer.meta["bytes"] = 0
 
 
 def _seeded_date(postings: list[dict[str, Any]], fallback: str) -> str:
@@ -707,6 +838,8 @@ async def robots_allows(client: httpx.AsyncClient, url: str, user_agent: str) ->
         return True, ""
     parsed = urlparse(url)
     base = f"{parsed.scheme}://{parsed.netloc}"
+    if not await _host_is_public(parsed.hostname or ""):
+        return False, "Source resolves to a blocked network address."
     parser = _ROBOTS_CACHE.get(base)
     if parser is None:
         parser = RobotFileParser()
@@ -764,15 +897,19 @@ async def _open_posting(
         return base
 
     try:
-        response = await client.get(
+        response, body = await _fetch_limited(
+            client,
             url,
             headers={
                 "User-Agent": settings.search_user_agent,
                 "Accept": "text/html,application/xhtml+xml",
             },
             timeout=settings.search_fetch_timeout_seconds,
-            follow_redirects=True,
         )
+    except BlockedUrlError:
+        base["validationStatus"] = "Inaccessible / Blocked network address"
+        base["description"] = "The original URL resolves to a private or internal address."
+        return base
     except httpx.HTTPError as exc:
         base["validationStatus"] = "Inaccessible / Fetch failed"
         base["description"] = f"Could not open the original posting ({type(exc).__name__})."
@@ -797,7 +934,7 @@ async def _open_posting(
 
     posting = posting_from_html(
         str(response.url),
-        response.text,
+        _decode_body(body, response),
         today,
         title_hint=title_hint,
     )
@@ -968,12 +1105,19 @@ async def _live_discovery(
         try:
             from app.services.llm_relevance import filter_by_relevance
 
-            candidates = await asyncio.to_thread(
-                filter_by_relevance,
-                candidates,
-                str(query_label or role_family),
-                str(location or ""),
-            )
+            with timed(
+                "search.relevance_total",
+                candidates=len(candidates),
+                status="error",
+            ) as relevance_timer:
+                candidates = await asyncio.to_thread(
+                    filter_by_relevance,
+                    candidates,
+                    str(query_label or role_family),
+                    str(location or ""),
+                )
+                relevance_timer.meta["status"] = "ok"
+                relevance_timer.meta["kept"] = len(candidates)
         except Exception:
             logger.exception("LLM relevance check failed; keeping all candidates")
 
@@ -984,7 +1128,13 @@ async def _live_discovery(
         try:
             from app.services.llm_requirements import extract_requirements
 
-            mapped = await asyncio.to_thread(extract_requirements, candidates)
+            with timed(
+                "search.extraction_total",
+                postings=len(candidates),
+                status="error",
+            ) as extraction_timer:
+                mapped = await asyncio.to_thread(extract_requirements, candidates)
+                extraction_timer.meta["status"] = "ok"
             for posting in candidates:
                 requirements = mapped.get(str(posting.get("originalUrl")), [])
                 if requirements:
@@ -1069,12 +1219,28 @@ def _serpapi_apply_url(item: dict[str, Any]) -> str:
 
 
 def _serpapi_fallback_requirements(item: dict[str, Any], description: str) -> list[dict[str, str]]:
-    """Deterministic requirements when Gemini is unavailable: skills_in_text + Qualifications."""
-    found = skills_in_text(description)
-    if found:
-        return [{"skill": skill, "type": "required"} for skill in found[:12]]
+    """Deterministic requirements when the LLM is unavailable.
+
+    Combines alias-detected skills with the posting's qualification bullets.
+    The previous version returned alias matches exclusively, which reduced
+    many postings to a single generic pill such as "Communication".
+    """
     reqs: list[dict[str, str]] = []
     seen: set[str] = set()
+
+    def _add(label: str) -> bool:
+        clean = canonical_skill(re.sub(r"\s+", " ", label or "").strip(" •-–.,;:"))
+        key = clean.lower()
+        if len(clean) < 3 or key in seen:
+            return False
+        seen.add(key)
+        reqs.append({"skill": clean, "type": "required"})
+        return len(reqs) >= 12
+
+    for skill in skills_in_text(description):
+        if _add(skill):
+            return reqs
+
     for block in item.get("job_highlights") or []:
         if not isinstance(block, dict):
             continue
@@ -1082,14 +1248,11 @@ def _serpapi_fallback_requirements(item: dict[str, Any], description: str) -> li
             continue
         for entry in block.get("items") or []:
             text = re.sub(r"\s+", " ", str(entry or "")).strip(" •-–.")
-            if not text or len(text) < 4:
+            text = re.sub(r"^(qualifications?|requirements?)\s+", "", text, flags=re.IGNORECASE)
+            label = text.split(";", 1)[0].strip(" ,:")
+            if len(label) < 4:
                 continue
-            label = text[:80].rstrip(" ,;:")
-            key = label.lower()
-            if key not in seen:
-                seen.add(key)
-                reqs.append({"skill": label, "type": "required"})
-            if len(reqs) >= 6:
+            if _add(label[:90].rstrip(" ,;:")):
                 return reqs
     return reqs
 
@@ -1328,6 +1491,9 @@ def _fallback(
     today: str,
     location: str | None = None,
     query_label: str | None = None,
+    *,
+    canonical: dict[str, Any] | None = None,
+    search_key: str = "",
 ) -> DiscoveryResult:
     settings = get_settings()
     location = (location or settings.search_location or "").strip() or "worldwide"
@@ -1394,6 +1560,8 @@ def _fallback(
         searched_at=searched_at,
         query=query_for(query_label or role_family, location),
         location=location,
+        canonical=canonical or {},
+        search_key=search_key,
         warnings=[
             f"{reason} {label} This is a cache of one run, not a collected dataset."
         ],
@@ -1404,8 +1572,38 @@ async def discover_postings(
     role_family: str,
     location: str | None = None,
     query_label: str | None = None,
+    *,
+    search_mode: str = "standard",
+    user_id: str | None = None,
+    is_demo: bool = False,
 ) -> DiscoveryResult:
-    """Discover postings for ``role_family``.
+    """Time the whole market-intelligence/search node without changing it."""
+    with timed(
+        "search.node.market_intelligence",
+        search_mode=search_mode,
+        is_demo=is_demo,
+        has_label=bool(query_label),
+    ):
+        return await _discover_postings_inner(
+            role_family,
+            location,
+            query_label,
+            search_mode=search_mode,
+            user_id=user_id,
+            is_demo=is_demo,
+        )
+
+
+async def _discover_postings_inner(
+    role_family: str,
+    location: str | None = None,
+    query_label: str | None = None,
+    *,
+    search_mode: str = "standard",
+    user_id: str | None = None,
+    is_demo: bool = False,
+) -> DiscoveryResult:
+    """Discover postings for ``role_family`` using SerpApi Deep Search -> Tavily -> stale cache.
 
     ``query_label`` (for example a free-text target role) only changes the
     search phrase; fixtures, saved runs and labels stay keyed by role family.
@@ -1413,11 +1611,23 @@ async def discover_postings(
     settings = get_settings()
     role_family = canonical_role_family(role_family, query_label)
     today = date.today()
+    soft_deadline = float(settings.search_soft_deadline_seconds or 0)
+    deadline = time.monotonic() + soft_deadline if soft_deadline > 0 else None
     location = (location or settings.search_location or "").strip() or "worldwide"
     label = (query_label or role_family).strip() or role_family
-    query = query_for(label, location)
+    from app.services.query_normalize import canonicalize_search, search_fingerprint
+
+    canonical = canonicalize_search(label, location, search_mode=search_mode)
+    search_role = canonical.role or label
+    search_location = canonical.location or location
+    search_key = search_fingerprint(canonical, search_mode)
+    canonical_payload = canonical.model_dump(by_alias=True)
+    query = query_for(search_role, search_location)
 
     use_serpapi = bool(settings.serpapi_api_key)
+    use_deep = use_serpapi and (
+        settings.serpapi_strategy.strip().lower() == "deep" or search_mode == "freelance"
+    )
     if not use_serpapi and not settings.search_api_key:
         return _fallback(
             role_family,
@@ -1425,42 +1635,137 @@ async def discover_postings(
             today.isoformat(),
             location,
             query_label=label,
+            canonical=canonical_payload,
+            search_key=search_key,
         )
 
-    provider = "Google Jobs (SerpApi)" if use_serpapi else f"{settings.search_provider.title()} live search"
-    key = _query_key(settings, label, location)
-    cached = read_cache(key, settings.search_cache_ttl_minutes)
-    if cached and cached.get("postings"):
-        cached_provider = str(cached.get("provider") or provider)
-        if "cached" not in cached_provider.lower():
-            cached_provider = f"{cached_provider} (cached)"
-        return DiscoveryResult(
-            postings=dedupe_postings(list(cached["postings"])),
-            provider=cached_provider,
-            by_fixture=False,
-            searched_at=str(cached.get("searchedAt") or today.isoformat()),
-            query=query,
-            cached=True,
-            location=str(cached.get("location") or location),
-            warnings=[
-                f"Search results reused from the per-query cache; original search run on "
-                f"{cached.get('searchedAt') or 'an earlier date'}."
-            ],
-        )
+    # 1) Deep Search orchestrator (handles its own global DB cache, credit guard & 4 engines)
+    deep_telemetry: dict[str, Any] = {}
+    serpapi_error: Exception | None = None
+    postings: list[dict[str, Any]] = []
+    provider = "Deep Search (SerpApi)" if use_deep else (
+        "Google Jobs (SerpApi)" if use_serpapi else f"{settings.search_provider.title()} live search"
+    )
+
+    if use_deep:
+        from app.services.deep_search import read_stale_serpapi_cache, run_deep_search
+
+        try:
+            with telemetry.span("search", "deep_search"), timed(
+                "search.serpapi_total",
+                search_mode=search_mode,
+                status="error",
+            ) as serpapi_timer:
+                deep = await asyncio.to_thread(
+                    run_deep_search,
+                    search_role,
+                    search_location,
+                    search_mode=search_mode,
+                    user_id=user_id,
+                    is_demo=is_demo,
+                    settings=settings,
+                    today=today,
+                    deadline=deadline,
+                )
+                serpapi_timer.meta["status"] = "ok"
+                serpapi_timer.meta["postings"] = len(deep.postings or [])
+            postings = list(deep.postings)
+            provider = deep.provider
+            deep_telemetry = dict(deep.telemetry or {})
+
+            # Run LLM requirement extraction on eligible API postings (top 15, 7-day cached).
+            if postings:
+                try:
+                    from app.services.llm_requirements import extract_requirements
+
+                    with telemetry.span("search", "extract_requirements", postings=len(postings)), timed(
+                        "search.extraction_total",
+                        postings=len(postings),
+                        status="error",
+                    ) as extraction_timer:
+                        mapped = await asyncio.to_thread(
+                            extract_requirements, postings, deadline=deadline
+                        )
+                        extraction_timer.meta["status"] = "ok"
+                    for posting in postings:
+                        extracted = mapped.get(str(posting.get("originalUrl") or ""))
+                        if extracted:
+                            posting["requirements"] = extracted
+                except Exception:
+                    logger.warning("LLM requirement extraction unavailable for Deep Search postings; keeping deterministic skills")
+
+            from app.tools import validate_job_posting
+
+            valid = [posting for posting in postings if validate_job_posting(posting)["valid"]]
+            with telemetry.span("search", "save_last_run", postings=len(postings)):
+                save_last_run(
+                    role_family,
+                    provider=provider,
+                    searched_at=deep.searched_at or today.isoformat(),
+                    postings=postings,
+                    location=location,
+                )
+            partial = bool(getattr(deep, "partial", False))
+            partial_reason = str(getattr(deep, "partial_reason", "") or "")
+            if partial:
+                telemetry.mark_partial(partial_reason or "search soft deadline reached")
+            return DiscoveryResult(
+                postings=postings,
+                provider=provider,
+                by_fixture=False,
+                searched_at=deep.searched_at or today.isoformat(),
+                query=query,
+                cached=deep.cached,
+                location=deep.location or location,
+                telemetry=deep_telemetry,
+                partial=partial,
+                partial_reason=partial_reason,
+                canonical=canonical_payload,
+                search_key=search_key,
+                warnings=[redact_text(w) for w in (list(deep.warnings) or [])]
+                or [
+                    f"Deep Search run on {deep.searched_at or today.isoformat()} for {location}; "
+                    f"{len(valid)} of {len(postings)} unique posting(s) verified active."
+                ],
+            )
+        except Exception as exc:  # noqa: BLE001
+            serpapi_error = exc
+            logger.info("SerpApi Deep Search fallback triggered (%s)", redact_text(exc))
+
+    key = _query_key(settings, search_role, search_location)
+    if not use_deep:
+        cached = read_cache(key, settings.search_cache_ttl_minutes)
+        if cached and cached.get("postings"):
+            cached_provider = str(cached.get("provider") or provider)
+            if "cached" not in cached_provider.lower():
+                cached_provider = f"{cached_provider} (cached)"
+            return DiscoveryResult(
+                postings=dedupe_postings(list(cached["postings"])),
+                provider=cached_provider,
+                by_fixture=False,
+                searched_at=str(cached.get("searchedAt") or today.isoformat()),
+                query=query,
+                cached=True,
+                location=str(cached.get("location") or location),
+                canonical=canonical_payload,
+                search_key=search_key,
+                warnings=[
+                    f"Search results reused from the per-query cache; original search run on "
+                    f"{cached.get('searchedAt') or 'an earlier date'}."
+                ],
+            )
 
     try:
-        postings: list[dict[str, Any]] = []
-        serpapi_error: Exception | None = None
-        if use_serpapi:
+        if use_serpapi and not use_deep:
             try:
-                postings = await _serpapi_google_jobs(settings, role_family, today, location, label)
+                postings = await _serpapi_google_jobs(settings, role_family, today, search_location, search_role)
             except Exception as exc:  # noqa: BLE001
                 serpapi_error = exc
                 if not settings.search_api_key:
                     raise
                 logger.info(
                     "SerpApi Google Jobs unavailable or empty (%s); falling back to %s live search",
-                    exc,
+                    redact_text(exc),
                     settings.search_provider,
                 )
 
@@ -1469,13 +1774,20 @@ async def discover_postings(
             try:
                 from app.services.llm_query_planner import plan_queries
 
-                plan = await asyncio.to_thread(plan_queries, label, location)
+                plan = await asyncio.to_thread(plan_queries, search_role, search_location)
                 queries = plan.queries
                 if plan.role_family:
                     role_family = canonical_role_family(plan.role_family)
             except Exception:
                 logger.info("Query planner unavailable; using deterministic query", exc_info=True)
-            postings = await _live_discovery(settings, role_family, today, location, label, queries)
+            postings = await _live_discovery(settings, role_family, today, search_location, search_role, queries)
+            for item in postings:
+                item.setdefault("sourceEngine", settings.search_provider)
+                item.setdefault("evidenceLevel", "partial")
+                item.setdefault("retrievedAt", today.isoformat())
+                status_str = str(item.get("validationStatus") or "")
+                if not status_str.startswith(("Expired", "Inaccessible")):
+                    item["validationStatus"] = "Verified active"
             if use_serpapi and serpapi_error is not None:
                 provider = f"{settings.search_provider.title()} live search (SerpApi fallback)"
         if not postings:
@@ -1487,9 +1799,6 @@ async def discover_postings(
 
         valid = [posting for posting in postings if validate_job_posting(posting)["valid"]]
 
-        # A live run is still useful when every opened page is expired or
-        # inaccessible: keep those postings and flag them instead of hiding the
-        # result behind the fallback.
         write_cache(
             key,
             provider=provider,
@@ -1511,19 +1820,45 @@ async def discover_postings(
             searched_at=today.isoformat(),
             query=query,
             location=location,
+            telemetry={"enginesCalled": [settings.search_provider], "fallbackUsed": True},
+            canonical=canonical_payload,
+            search_key=search_key,
             warnings=[
                 f"Live search run on {today.isoformat()} for {location}; {len(valid)} of "
                 f"{len(postings)} opened posting(s) are verified active. "
-                "Expired, inaccessible or unverifiable postings are kept and flagged."
+                "Fallback results carry lower structured evidence."
             ],
         )
-    except Exception as exc:  # noqa: BLE001 - always fall back to the saved run
+    except Exception as exc:  # noqa: BLE001 - check 7-day stale cache before saved-run fallback
+        if use_deep:
+            from app.services.deep_search import read_stale_serpapi_cache
+
+            stale = read_stale_serpapi_cache(search_role, search_location, search_mode=search_mode, max_age_days=7)
+            if stale and stale.get("postings"):
+                retrieved_date = str(stale.get("retrievedAt") or today.isoformat())
+                return DiscoveryResult(
+                    postings=list(stale["postings"]),
+                    provider=f"{stale.get('provider') or 'SerpApi'} (stale cache · {retrieved_date})",
+                    by_fixture=True,
+                    searched_at=retrieved_date,
+                    query=query,
+                    cached=True,
+                    location=location,
+                    telemetry={**dict(stale.get("telemetry") or {}), "stale": True, "cacheHit": True},
+                    canonical=canonical_payload,
+                    search_key=search_key,
+                    warnings=[
+                        f"Live search failed ({redact_text(exc)}). Showing cached results retrieved {retrieved_date} (within 7-day window)."
+                    ],
+                )
         return _fallback(
             role_family,
-            f"Live search failed ({exc}).",
+            f"Live search failed ({redact_text(exc)}).",
             today.isoformat(),
             location,
             query_label=label,
+            canonical=canonical_payload,
+            search_key=search_key,
         )
 
 

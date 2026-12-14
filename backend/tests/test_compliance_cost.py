@@ -7,10 +7,10 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-_TMP_DIR = Path(tempfile.mkdtemp(prefix="careerradar-compliance-"))
-os.environ["CAREERRADAR_DATABASE_URL"] = f"sqlite:///{(_TMP_DIR / 'compliance.db').as_posix()}"
-os.environ["CAREERRADAR_PIPELINE_STAGE_DELAY"] = "0"
-os.environ["CAREERRADAR_ALLOW_DEMO_FIXTURE"] = "true"
+_TMP_DIR = Path(tempfile.mkdtemp(prefix="plotos-compliance-"))
+os.environ["PLOTOS_DATABASE_URL"] = f"sqlite:///{(_TMP_DIR / 'compliance.db').as_posix()}"
+os.environ["PLOTOS_PIPELINE_STAGE_DELAY"] = "0"
+os.environ["PLOTOS_ALLOW_DEMO_FIXTURE"] = "true"
 
 from sqlalchemy import select  # noqa: E402
 

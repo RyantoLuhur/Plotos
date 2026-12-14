@@ -1,15 +1,11 @@
 import { useState } from "react";
-import { SelectMenu } from "../components/SelectMenu";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
-  deriveSkillConfidence,
-  type ConfidenceLevel,
   type CourseItem,
-  type EvidenceType,
   type IntakePayload,
   type ProfileEntry,
   type SkillItem,
-  type SkillLevel,
 } from "../types/assessment";
 
 interface ConfirmPageProps {
@@ -36,24 +32,6 @@ interface ConfirmPageProps {
 
 type ProfileTab = "skills" | "education" | "projects" | "experience" | "courses";
 
-const CONFIDENCE_STYLE: Record<ConfidenceLevel, { bg: string; ink: string; label: string }> = {
-  High: {
-    bg: "var(--color-positive-50)",
-    ink: "var(--color-positive)",
-    label: "High (Project-linked)",
-  },
-  Medium: {
-    bg: "var(--color-warning-50)",
-    ink: "var(--color-warning)",
-    label: "Medium (Confirmed)",
-  },
-  Low: {
-    bg: "var(--color-danger-50)",
-    ink: "var(--color-danger)",
-    label: "Low (CV-only)",
-  },
-};
-
 export function ConfirmPage({
   intake,
   skills,
@@ -75,14 +53,10 @@ export function ConfirmPage({
   extractionNotice = null,
   sampleNotice = null,
 }: ConfirmPageProps) {
-  const isCurriculumOnly =
-    intake.mode === "check_curriculum" ||
-    (!intake.cvFile && courses.length > 0 && skills.length === 0);
-  const [activeTab, setActiveTab] = useState<ProfileTab>(isCurriculumOnly ? "courses" : "skills");
+  const [activeTab, setActiveTab] = useState<ProfileTab>("skills");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const hasEmptySkillName = skills.some((s) => s.name.trim().length === 0);
-  const unconfirmedCount = skills.filter((s) => !s.confirmed && s.evidenceType === "CV mention").length;
 
   const updateSkill = (id: string, patch: Partial<SkillItem>) => {
     setValidationError(null);
@@ -102,21 +76,6 @@ export function ConfirmPage({
         evidenceNote: "Added manually during confirmation.",
       },
     ]);
-  };
-
-  const confirmAllCvSkills = () => {
-    setValidationError(null);
-    onUpdateSkills((prev) =>
-      prev.map((sk) =>
-        sk.evidenceType === "CV mention" && !sk.confirmed
-          ? {
-              ...sk,
-              confirmed: true,
-              evidenceNote: "Confirmed by student during review.",
-            }
-          : sk,
-      ),
-    );
   };
 
   const handleConfirmClick = () => {
@@ -142,75 +101,84 @@ export function ConfirmPage({
     detailPlaceholder: string,
   ) => (
     <div className="space-y-3">
-      {items.map((item) => (
-        <div
-          key={item.id}
-          className="rounded-[12px] p-4 space-y-2.5 border"
-          style={{
-            backgroundColor: "var(--color-fog)",
-            borderColor: "var(--color-mist)",
-          }}
-        >
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <input
-              type="text"
-              value={item.title}
-              placeholder={titlePlaceholder}
-              onChange={(e) =>
-                setItems((prev) =>
-                  prev.map((x) => (x.id === item.id ? { ...x, title: e.target.value } : x)),
-                )
-              }
-              className="sm:col-span-6 rounded-[12px] px-3 py-2 text-sm font-semibold border focus:outline-none focus:border-[var(--color-ember)]"
+      {items.length === 0 ? (
+        <p className="text-xs py-2" style={{ color: "var(--color-pewter)" }}>
+          No items extracted yet. Add one below if needed.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {items.map((item) => (
+            <div
+              key={item.id}
+              className="rounded-[12px] p-3.5 space-y-2 border"
               style={{
-                backgroundColor: "var(--color-paper)",
+                backgroundColor: "var(--color-warm-fog)",
                 borderColor: "var(--color-mist)",
-                color: "var(--color-ink)",
               }}
-            />
-            <input
-              type="text"
-              value={item.subtitle}
-              placeholder={subtitlePlaceholder}
-              onChange={(e) =>
-                setItems((prev) =>
-                  prev.map((x) => (x.id === item.id ? { ...x, subtitle: e.target.value } : x)),
-                )
-              }
-              className="sm:col-span-5 rounded-[12px] px-3 py-2 text-xs border focus:outline-none focus:border-[var(--color-ember)]"
-              style={{
-                backgroundColor: "var(--color-paper)",
-                borderColor: "var(--color-mist)",
-                color: "var(--color-ink)",
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}
-              className="sm:col-span-1 text-xs font-medium rounded-[12px] px-2 py-2 transition-colors cursor-pointer hover:underline"
-              style={{ color: "var(--color-graphite)" }}
             >
-              Remove
-            </button>
-          </div>
-          <input
-            type="text"
-            value={item.detail}
-            placeholder={detailPlaceholder}
-            onChange={(e) =>
-              setItems((prev) =>
-                prev.map((x) => (x.id === item.id ? { ...x, detail: e.target.value } : x)),
-              )
-            }
-            className="w-full rounded-[12px] px-3 py-2 text-xs border focus:outline-none focus:border-[var(--color-ember)]"
-            style={{
-              backgroundColor: "var(--color-paper)",
-              borderColor: "var(--color-mist)",
-              color: "var(--color-ink)",
-            }}
-          />
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={item.title}
+                  placeholder={titlePlaceholder}
+                  onChange={(e) =>
+                    setItems((prev) =>
+                      prev.map((x) => (x.id === item.id ? { ...x, title: e.target.value } : x)),
+                    )
+                  }
+                  className="flex-1 rounded-[8px] px-2.5 py-1.5 text-xs sm:text-sm font-semibold border focus:outline-none focus:border-[var(--color-ember)]"
+                  style={{
+                    backgroundColor: "var(--color-paper)",
+                    borderColor: "var(--color-mist)",
+                    color: "var(--color-ink)",
+                  }}
+                />
+                <button
+                  type="button"
+                  aria-label="Remove entry"
+                  onClick={() => setItems((prev) => prev.filter((x) => x.id !== item.id))}
+                  className="shrink-0 text-sm font-medium px-2 py-1 rounded hover:bg-[var(--color-fog)] cursor-pointer"
+                  style={{ color: "var(--color-pewter)" }}
+                >
+                  ×
+                </button>
+              </div>
+              <input
+                type="text"
+                value={item.subtitle}
+                placeholder={subtitlePlaceholder}
+                onChange={(e) =>
+                  setItems((prev) =>
+                    prev.map((x) => (x.id === item.id ? { ...x, subtitle: e.target.value } : x)),
+                  )
+                }
+                className="w-full rounded-[8px] px-2.5 py-1.5 text-xs border focus:outline-none focus:border-[var(--color-ember)]"
+                style={{
+                  backgroundColor: "var(--color-paper)",
+                  borderColor: "var(--color-mist)",
+                  color: "var(--color-ink)",
+                }}
+              />
+              <input
+                type="text"
+                value={item.detail}
+                placeholder={detailPlaceholder}
+                onChange={(e) =>
+                  setItems((prev) =>
+                    prev.map((x) => (x.id === item.id ? { ...x, detail: e.target.value } : x)),
+                  )
+                }
+                className="w-full rounded-[8px] px-2.5 py-1.5 text-xs border focus:outline-none focus:border-[var(--color-ember)]"
+                style={{
+                  backgroundColor: "var(--color-paper)",
+                  borderColor: "var(--color-mist)",
+                  color: "var(--color-ink)",
+                }}
+              />
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
       <button
         type="button"
@@ -220,7 +188,7 @@ export function ConfirmPage({
             { id: `entry-${Date.now()}`, title: "", subtitle: "", detail: "" },
           ])
         }
-        className="text-xs font-semibold px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer"
+        className="text-xs font-semibold px-3.5 py-2 rounded-[10px] border transition-colors cursor-pointer"
         style={{
           backgroundColor: "var(--color-paper)",
           borderColor: "var(--color-mist)",
@@ -238,7 +206,6 @@ export function ConfirmPage({
         currentStep={2}
         onNavigateStep={onNavigateStep}
         onBackHome={onBackHome}
-        curriculumOnly={isCurriculumOnly}
       />
 
       <main className="flex-1 py-10 sm:py-14">
@@ -252,7 +219,7 @@ export function ConfirmPage({
               className="text-3xl sm:text-4xl font-semibold leading-[1.15]"
               style={{ color: "var(--color-ink)", letterSpacing: "-0.02em" }}
             >
-              {isCurriculumOnly ? "Confirm Extracted Courses" : "Confirm Your Profile & Courses"}
+              Confirm Your Profile &amp; Courses
             </h1>
             <p className="text-base leading-relaxed max-w-[66ch]" style={{ color: "var(--color-graphite)" }}>
               {intake.cvFile ? (
@@ -262,11 +229,7 @@ export function ConfirmPage({
                   or confirm CV mentions to move them to <strong style={{ color: "var(--color-ink)" }}>Medium</strong>.
                 </>
               ) : (
-                <>
-                  Review extracted courses from{" "}
-                  <strong style={{ color: "var(--color-ink)" }}>{intake.curriculumFile?.name ?? "your curriculum"}</strong>.
-                  Curriculum-only mode compares your programme against live job postings in Step 3.
-                </>
+                <>Review your profile and curriculum before searching live job postings.</>
               )}
             </p>
           </div>
@@ -298,6 +261,14 @@ export function ConfirmPage({
             </div>
           )}
 
+          {confirmBusy ? (
+            <TabLoadingSkeleton
+              title="Saving confirmed profile…"
+              subtitle="Locking your reviewed skills, projects, and coursework before job matching."
+              variant="form"
+            />
+          ) : (
+          <>
           {/* Extracted Profile & Coursework Editor */}
           <section
             className="rounded-[12px] p-6 sm:p-8 space-y-5 border"
@@ -308,10 +279,9 @@ export function ConfirmPage({
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-lg font-semibold" style={{ color: "var(--color-ink)" }}>
-                {isCurriculumOnly ? "Extracted Curriculum Courses" : "Extracted Profile Editor"}
+                Extracted Profile Editor
               </h2>
 
-              {!isCurriculumOnly && (
               <div
                 role="tablist"
                 aria-label="Profile and curriculum sections"
@@ -351,141 +321,48 @@ export function ConfirmPage({
                   );
                 })}
               </div>
-              )}
             </div>
 
             {activeTab === "skills" && (
               <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs" style={{ color: "var(--color-pewter)" }}>
-                    Confidence rule: Project-linked = High · Confirmed / Self-assessed = Medium · CV-only = Low
-                  </span>
-                  {unconfirmedCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={confirmAllCvSkills}
-                      className="text-xs font-semibold underline underline-offset-2 cursor-pointer"
-                      style={{ color: "var(--color-ember)" }}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {skills.map((sk) => (
+                    <div
+                      key={sk.id}
+                      className="rounded-[10px] px-2.5 py-2 border flex items-center gap-2"
+                      style={{
+                        backgroundColor: "var(--color-warm-fog)",
+                        borderColor:
+                          sk.name.trim() === "" ? "var(--color-ember)" : "var(--color-mist)",
+                      }}
                     >
-                      Confirm all CV mentions ({unconfirmedCount})
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-2.5">
-                  {skills.map((sk) => {
-                    const confidence = deriveSkillConfidence(sk);
-                    const conf = CONFIDENCE_STYLE[confidence];
-                    return (
-                      <div
-                        key={sk.id}
-                        className="rounded-[12px] p-3.5 space-y-2.5 border"
+                      <input
+                        type="text"
+                        value={sk.name}
+                        placeholder="Skill name"
+                        aria-label="Skill name"
+                        onChange={(e) => updateSkill(sk.id, { name: e.target.value })}
+                        className="min-w-0 flex-1 rounded-[8px] px-2.5 py-1.5 text-xs sm:text-sm font-medium border focus:outline-none focus:border-[var(--color-ember)]"
                         style={{
-                          backgroundColor: "var(--color-fog)",
-                          borderColor:
-                            sk.name.trim() === "" ? "var(--color-ember)" : "var(--color-mist)",
+                          backgroundColor: "var(--color-paper)",
+                          borderColor: "var(--color-mist)",
+                          color: "var(--color-ink)",
                         }}
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove ${sk.name || "skill"}`}
+                        onClick={() => {
+                          setValidationError(null);
+                          onUpdateSkills((prev) => prev.filter((item) => item.id !== sk.id));
+                        }}
+                        className="shrink-0 text-sm font-medium px-2 py-1 rounded hover:bg-[var(--color-fog)] cursor-pointer"
+                        style={{ color: "var(--color-pewter)" }}
                       >
-                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
-                          <input
-                            type="text"
-                            value={sk.name}
-                            placeholder="Skill name (required)"
-                            aria-label="Skill name"
-                            onChange={(e) => updateSkill(sk.id, { name: e.target.value })}
-                            className="md:col-span-4 rounded-[12px] px-3 py-2 text-sm font-medium border focus:outline-none focus:border-[var(--color-ember)]"
-                            style={{
-                              backgroundColor: "var(--color-paper)",
-                              borderColor: "var(--color-mist)",
-                              color: "var(--color-ink)",
-                            }}
-                          />
-
-                          <SelectMenu
-                            value={sk.level}
-                            ariaLabel="Skill level"
-                            options={["Beginner", "Intermediate", "Advanced"]}
-                            onChange={(val) =>
-                              updateSkill(sk.id, { level: val as SkillLevel })
-                            }
-                            className="md:col-span-2"
-                          />
-
-                          <SelectMenu
-                            value={sk.evidenceType}
-                            ariaLabel="Evidence type"
-                            options={["CV mention", "Project evidence", "Self-assessed"]}
-                            onChange={(val) => {
-                              const nextType = val as EvidenceType;
-                              updateSkill(sk.id, {
-                                evidenceType: nextType,
-                                confirmed: nextType !== "CV mention",
-                                linkedProjectId:
-                                  nextType === "Project evidence"
-                                    ? sk.linkedProjectId ?? projects[0]?.id
-                                    : undefined,
-                              });
-                            }}
-                            className="md:col-span-3"
-                          />
-
-                          <div className="md:col-span-2">
-                            <span
-                              className="inline-block text-[11px] font-semibold px-2.5 py-1 rounded-[6px]"
-                              style={{ backgroundColor: conf.bg, color: conf.ink }}
-                            >
-                              {conf.label}
-                            </span>
-                          </div>
-
-                          <div className="md:col-span-1 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setValidationError(null);
-                                onUpdateSkills((prev) => prev.filter((item) => item.id !== sk.id));
-                              }}
-                              className="text-xs font-medium cursor-pointer hover:underline"
-                              style={{ color: "var(--color-graphite)" }}
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* Evidence Note + Project Link Control */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span style={{ color: "var(--color-graphite)" }}>
-                            Evidence: {sk.evidenceNote}
-                          </span>
-                          {sk.evidenceType === "Project evidence" && projects.length > 0 && (
-                            <div className="inline-flex items-center gap-2">
-                              <span style={{ color: "var(--color-pewter)" }}>Linked project:</span>
-                              <SelectMenu
-                                compact
-                                ariaLabel="Linked project"
-                                value={sk.linkedProjectId ?? ""}
-                                options={[
-                                  { value: "", label: "None" },
-                                  ...projects.map((p) => ({
-                                    value: p.id,
-                                    label: p.title || "Untitled Project",
-                                  })),
-                                ]}
-                                onChange={(val) =>
-                                  updateSkill(sk.id, {
-                                    linkedProjectId: val || undefined,
-                                    confirmed: true,
-                                  })
-                                }
-                                className="min-w-[160px]"
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                        ×
+                      </button>
+                    </div>
+                  ))}
                 </div>
 
                 <button
@@ -533,117 +410,137 @@ export function ConfirmPage({
                 "Key responsibilities or outcomes",
               )}
 
-            {activeTab === "courses" && intake.curriculumFile && (
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                    Extracted from{" "}
-                    <strong style={{ color: "var(--color-ink)" }}>{intake.curriculumFile.name}</strong>.
-                    The upload is read as <strong style={{ color: "var(--color-ink)" }}>course title + year only</strong>.
-                    Correct either before mapping runs.
-                  </p>
-                  <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-pewter)" }}>
-                    No descriptions or learning outcomes are required. Title matches are labelled with a
-                    confidence level and are never treated as proof that a skill is taught in depth.
-                  </p>
-                </div>
+            {activeTab === "courses" && intake.curriculumFile && (() => {
+              const yearGroups = Array.from(
+                new Set([
+                  "Year 1",
+                  "Year 2",
+                  "Year 3",
+                  "Year 4",
+                  ...courses.map((c) => c.year || "Unassigned"),
+                ]),
+              ).filter((yr) => ["Year 1", "Year 2", "Year 3", "Year 4"].includes(yr) || courses.some((c) => (c.year || "Unassigned") === yr));
 
-                <div className="space-y-2.5">
-                  {courses.map((course) => (
-                    <div
-                      key={course.id}
-                      className="rounded-[12px] p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center border"
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                      Extracted from <strong style={{ color: "var(--color-ink)" }}>{intake.curriculumFile.name}</strong> (course title + year).
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateCourses((prev) => [
+                          ...prev,
+                          { id: `crs-${Date.now()}`, courseName: "", year: intake.studyYear },
+                        ])
+                      }
+                      className="text-xs font-semibold px-3 py-1.5 rounded-[10px] border transition-colors cursor-pointer"
                       style={{
-                        backgroundColor: "var(--color-fog)",
+                        backgroundColor: "var(--color-paper)",
                         borderColor: "var(--color-mist)",
+                        color: "var(--color-ink)",
                       }}
                     >
-                      <input
-                        type="text"
-                        value={course.courseName}
-                        placeholder="Course title"
-                        aria-label="Course title"
-                        onChange={(e) =>
-                          onUpdateCourses((prev) =>
-                            prev.map((c) =>
-                              c.id === course.id ? { ...c, courseName: e.target.value } : c,
-                            ),
-                          )
-                        }
-                        className="lg:col-span-8 rounded-[12px] px-3 py-2 text-xs font-semibold border focus:outline-none focus:border-[var(--color-ember)]"
-                        style={{
-                          backgroundColor: "var(--color-paper)",
-                          borderColor: "var(--color-mist)",
-                          color: "var(--color-ink)",
-                        }}
-                      />
-                      <SelectMenu
-                        value={course.year ?? ""}
-                        ariaLabel="Course year"
-                        placeholder="Select year"
-                        options={[
-                          { value: "", label: "Select year" },
-                          ...Array.from({ length: 8 }, (_, index) => `Year ${index + 1}`),
-                        ]}
-                        onChange={(val) =>
-                          onUpdateCourses((prev) =>
-                            prev.map((c) =>
-                              c.id === course.id
-                                ? { ...c, year: (val || null) as CourseItem["year"] }
-                                : c,
-                            ),
-                          )
-                        }
-                        className="lg:col-span-2"
-                      />
-                      <div className="lg:col-span-2 flex items-center justify-end gap-2">
-                        {course.sourcePage && (
-                          <span
-                            className="text-[10px] truncate max-w-[90px]"
-                            title={`Audit source: ${course.sourcePage}`}
-                            style={{ color: "var(--color-pewter)" }}
-                          >
-                            {course.sourcePage}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            onUpdateCourses((prev) => prev.filter((c) => c.id !== course.id))
-                          }
-                          className="text-xs font-medium cursor-pointer hover:underline"
-                          style={{ color: "var(--color-graphite)" }}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                      + Add Course
+                    </button>
+                  </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateCourses((prev) => [
-                      ...prev,
-                      {
-                        id: `crs-${Date.now()}`,
-                        courseName: "",
-                        year: intake.studyYear,
-                      },
-                    ])
-                  }
-                  className="text-xs font-semibold px-3.5 py-2 rounded-[12px] border transition-colors cursor-pointer"
-                  style={{
-                    backgroundColor: "var(--color-paper)",
-                    borderColor: "var(--color-mist)",
-                    color: "var(--color-ink)",
-                  }}
-                >
-                  + Add Course
-                </button>
-              </div>
-            )}
+                  <div className="space-y-4">
+                    {yearGroups.map((yr) => {
+                      const groupCourses = courses.filter((c) => (c.year || "Unassigned") === yr);
+                      return (
+                        <div
+                          key={yr}
+                          className="rounded-[12px] border p-4 space-y-3"
+                          style={{ backgroundColor: "var(--color-warm-fog)", borderColor: "var(--color-mist)" }}
+                        >
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b" style={{ borderColor: "var(--color-mist)" }}>
+                            <div className="flex items-center gap-2">
+                              <h3 className="text-xs font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ink)" }}>
+                                {yr}
+                              </h3>
+                              <span
+                                className="text-[11px] font-semibold px-2 py-0.5 rounded-[6px] tabular-nums"
+                                style={{ backgroundColor: "var(--color-paper)", color: "var(--color-graphite)" }}
+                              >
+                                {groupCourses.length}
+                              </span>
+                            </div>
+                            {yr !== "Unassigned" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onUpdateCourses((prev) => [
+                                    ...prev,
+                                    {
+                                      id: `crs-${Date.now()}`,
+                                      courseName: "",
+                                      year: yr as CourseItem["year"],
+                                    },
+                                  ])
+                                }
+                                className="text-[11px] font-semibold px-2.5 py-1 rounded-[8px] border transition-colors cursor-pointer"
+                                style={{
+                                  backgroundColor: "var(--color-paper)",
+                                  borderColor: "var(--color-mist)",
+                                  color: "var(--color-ink)",
+                                }}
+                              >
+                                + Add to {yr}
+                              </button>
+                            )}
+                          </div>
+
+                          {groupCourses.length === 0 ? (
+                            <p className="text-xs" style={{ color: "var(--color-pewter)" }}>
+                              No courses in {yr}
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                              {groupCourses.map((course) => (
+                                <div key={course.id} className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={course.courseName}
+                                    placeholder="Course title"
+                                    aria-label="Course title"
+                                    onChange={(e) =>
+                                      onUpdateCourses((prev) =>
+                                        prev.map((c) =>
+                                          c.id === course.id ? { ...c, courseName: e.target.value } : c,
+                                        ),
+                                      )
+                                    }
+                                    className="min-w-0 flex-1 rounded-[8px] px-2.5 py-1.5 text-xs font-medium border focus:outline-none focus:border-[var(--color-ember)]"
+                                    style={{
+                                      backgroundColor: "var(--color-paper)",
+                                      borderColor: "var(--color-mist)",
+                                      color: "var(--color-ink)",
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label={`Remove ${course.courseName || "course"}`}
+                                    onClick={() =>
+                                      onUpdateCourses((prev) => prev.filter((c) => c.id !== course.id))
+                                    }
+                                    className="shrink-0 text-xs px-1.5 py-1 rounded hover:bg-[var(--color-fog)] cursor-pointer"
+                                    style={{ color: "var(--color-pewter)" }}
+                                  >
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
           </section>
 
           {!intake.curriculumFile && (
@@ -694,7 +591,7 @@ export function ConfirmPage({
               >
                 Back to Intake
               </button>
-              {!isCurriculumOnly && onDeleteCvData && (
+              {onDeleteCvData && (
                 <button
                   type="button"
                   onClick={() => void onDeleteCvData()}
@@ -732,6 +629,8 @@ export function ConfirmPage({
             </button>
           </div>
           {confirmError && <p role="alert" className="mt-3 text-sm font-medium" style={{ color: "var(--color-danger)" }}>{confirmError}</p>}
+          </>
+          )}
         </div>
       </main>
     </div>

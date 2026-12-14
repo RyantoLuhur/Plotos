@@ -16,6 +16,7 @@ class RunCreate(CamelModel):
     role_family: str | None = Field(default=None, max_length=64)
     target_role: str | None = Field(default=None, max_length=160)
     location_preference: str | None = Field(default=None, max_length=160)
+    search_mode: Literal["standard", "freelance"] = "standard"
 
 
 class RunEventRead(CamelModel):

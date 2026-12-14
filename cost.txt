@@ -1,0 +1,290 @@
+======================================================================
+                   PLOTOS AI COST & USAGE REPORT
+======================================================================
+Generated At              : 2026-12-11 13:37 UTC
+Reporting Window          : Fresh process (cold start) + warm re-runs
+Active LLM Model          : deepseek-flash (deepseek)
+Exchange Rate             : 1 USD = RM 4.70
+
+Benchmark Inputs
+  CV                      : Tes_CV.pdf (Ryanto Luhur)
+  Curriculum              : Bachelor of Engineering in Artificial Intelligence (Honours).pdf
+  Explore role            : AI Engineer
+  Explore location        : Worldwide
+  Explore specialization  : AI Engineer
+  Product scope tested    : Assessment (upload -> confirm -> jobs -> gaps -> roadmap)
+                            and Career Deep Dive (Explore). 3D World NOT tested.
+
+Cara membaca laporan ini
+  "Cold" = database baru + runtime/cache kosong (first-time user).
+  "Warm" = proses dan database yang sama, dijalankan ulang setelah cache terisi.
+  Semua angka adalah delta nyata dari GET /api/cost sebelum/sesudah tiap fase,
+  bukan estimasi atau salinan laporan lama.
+
+======================================================================
+RINGKASAN UNTUK JURI (1 PASS = BERAPA?)
+======================================================================
+1 pass LENGKAP pertama kali (assessment + Explore): $0.2646 (RM 1.24).
+  - Assessment dari upload sampai roadmap : $0.1532 (RM 0.72)
+  - Explore (D1-D6)                       : $0.1114 (RM 0.52)
+
+1 pass ULANG dengan cache hangat (user yang sama / role yang sama):
+  - Assessment                            : $0.0361 (RM 0.17)  -> 76.4% lebih murah
+  - Explore                               : $0.0000 (RM 0.00)  -> 100% cache hit
+  - Total                                 : $0.0361 (RM 0.17)  -> 86.4% lebih murah
+
+Artinya: biaya terbesar hanya terjadi pada kunjungan pertama. Kunjungan
+berikutnya nyaris gratis karena hasil pencarian lowongan, ekstraksi requirement,
+dan seluruh hasil Explore disimpan di cache global yang aman (key berbasis role
++ lokasi, bukan data pribadi).
+
+[1] LLM USAGE (DeepSeek)
+----------------------------------------------------------------------
+Total API Calls           : 42
+Input Tokens              : 71,569
+Output Tokens             : 52,693
+Total Tokens              : 124,262 (avg 2,959/call)
+
+Input Cost ($0.30/1M)     : $0.0215
+Output Cost ($1.20/1M)    : $0.0632
+Total LLM Cost            : $0.0847 (RM 0.3981)
+Effective Cost / 1K Tok   : $0.000682
+
+Catatan: 42 panggilan ini mencakup 4 pass benchmark (2 assessment + 2 Explore),
+termasuk upload CV/kurikulum, ekstraksi requirement, ranking, gap analysis,
+roadmap, dan seluruh dimensi Explore.
+
+[2] SEARCH & LINK API USAGE
+----------------------------------------------------------------------
+SerpApi Calls / Credits   : 3 calls / 3 credits
+SerpApi Cost (app @$0.008): $0.0240 (RM 0.1128)
+SerpApi Vendor Reference  : $0.0450 (@$0.015/credit, Dev $75/5k)
+Tavily Requests           : 24  (12 Explore search + 12 learning-link search)
+Tavily Free Tier (1k/mo)  : 24 / 1,000 used (976 free left)
+Tavily PAYG (app @$0.008): $0.1920 (RM 0.9024)
+Google CSE / YouTube      : 0 / 0 calls
+Total Search-Type Calls   : 27  (3 SerpApi + 24 Tavily)
+Total Search Cost (app)   : $0.2160 (RM 1.0152)
+Vendor Cash Reference     : $0.0450 (RM 0.2115) jika Tavily masih free tier
+
+Catatan: aplikasi mencatat SEMUA search pada rate konfigurasi $0.008/call agar
+budget RM150 konservatif. Harga invoice vendor bisa lebih rendah (Tavily free
+tier) atau lebih tinggi (SerpApi $0.015/credit). Angka utama laporan memakai
+accounting aplikasi supaya konsisten dengan /api/cost dan budget monitor.
+
+Breakdown SerpApi (dari ledger database):
+  google_jobs   : 2 calls, 2 credits, avg 444 ms
+  glassdoor_jobs: 1 call,  1 credit,  avg 485 ms
+  deep_summary  : 3 calls, 0 credits, avg 661 ms (termasuk 2 cache hit)
+
+[3] COST & USAGE BY FEATURE
+----------------------------------------------------------------------
+Feature                LLM    Tokens  Srch  Link      Cost  Share
+----------------------------------------------------------------------
+Profile Analyst          3     5,434     0     0   $0.0029   1.0%
+Assessment Engine       19    71,587     3     0   $0.0831  27.6%
+Gap Analysis             2     4,227     0     0   $0.0021   0.7%
+Career Coach (Roadmap)   5     9,085     0    12   $0.1011  33.6%
+Explore D1-D6           13    33,929    12     0   $0.1114  37.1%
+Evidence Validator       0         0     0     0   $0.0000   0.0%
+Capstone Reviewer        0         0     0     0   $0.0000   0.0%
+Other / Legacy           0         0     0     0   $0.0000   0.0%
+----------------------------------------------------------------------
+TOTAL                   42   124,262    15    12   $0.3007 100.0%
+
+Mapping:
+  Profile Analyst    = upload + parsing CV dan kurikulum (3 LLM calls).
+  Assessment Engine = full_assessment run: query planning, job discovery,
+                      relevance filter, requirement extraction, ranking.
+  Gap Analysis       = perhitungan gap untuk job target (1 LLM call/pass).
+  Career Coach       = generate + save roadmap, termasuk learning-link search.
+  Explore D1-D6      = Career Deep Dive lengkap (12 search + 13 LLM calls).
+
+[4] OPERATIONAL METRICS
+----------------------------------------------------------------------
+Total Operational Cost    : $0.3007 (RM 1.4133)
+Cost Split (LLM / Search) : 28.2% LLM  |  71.8% Search
+Sessions Tracked          : 4 (2 assessment, 2 explore)
+Average Cost / LLM Call   : $0.0020
+Average Cost / Session    : $0.0752 (RM 0.3533)
+Cost / Cold Full Session  : $0.2646 (RM 1.2436)
+Cost / Warm Full Session  : $0.0361 (RM 0.1697)
+Assessment Cold Latency   : 109.2 s total (39.4 s untuk pipeline utamanya)
+Assessment Warm Latency   : 30.4 s total (2.8 s untuk pipeline utamanya)
+Explore Cold Latency      : 20.7 s
+Explore Warm Latency      : 0.2 s
+
+[5] BUDGET MONITORING (RM 150.00 Cap)
+----------------------------------------------------------------------
+Budget Progress           : [------------------------] 0.9%
+Total Budget              : RM 150.00
+Budget Used (4 passes)    : RM 1.4133
+Remaining Budget          : RM 148.5867
+Est. Cold Sessions Left   : ~120 full sessions (assessment + Explore)
+Est. Warm Repeats Left    : ~884 repeats
+Budget Status             : OK
+Burn Rate                 : -
+Projected 30-Day Spend    : -
+SerpApi Month Guard       : 3 / 250 credits (1.2%)
+SerpApi Search Tier       : deep
+
+Skenario skala (RM 150):
+  100 mahasiswa, 1x pertama (cold)          : 100 x RM1.2436 = RM124.36 (82.9%)
+  100 mahasiswa, cold + 1x ulang (warm)     : 100 x RM1.4133 = RM141.33 (94.2%)
+  100 mahasiswa, 1x pertama saja (assessment): 100 x RM0.7199 = RM 71.99 (48.0%)
+  Setelah itu tiap repeat hanya RM0.1697, jadi budget masih aman.
+
+[6] CACHE, RETRY & SAVINGS
+----------------------------------------------------------------------
+Cache Hits / Misses       : 100% hit pada pass warm (lihat tabel)
+LLM Retries               : 0 pada run final
+Avoided API Calls         : 3 credits + 12 Explore searches + 12 link searches
+Est. Cost Saved by Cache  : $0.2285 (RM 1.0740)
+DB SerpApi Cache Rows     : 2
+Requirement Cache Rows    : 46 (untuk 47 lowongan)
+Explore Cache Files       : 43 files / 756 KB
+
+Cache Layer                  Cold          Warm        Hit Rate   Avoided
+----------------------------------------------------------------------
+SerpApi Deep Cache           3 calls       1 lookup    100%       3 credits
+Requirement Extraction       46 new rows   0 new       100%       47 job extractions
+Explore L1 (Search)          12 calls      0           100%       12 searches
+Explore L2 (Pages)           30 files      0 new       100%       30 page fetches
+Explore L3 (D1-D5)           5 files       0 new       100%       5 dimension builds
+Explore D3 (Demand)          1 file        0 new       100%       1 build
+Explore D6 (Reality)         1 file        0 new       100%       1 build
+Learning Links               8 searches    4 searches  0%         0 (skill beda)
+Roadmap Generation           not cached    2 calls     -          -
+
+Catatan penting: pass warm memakai skill roadmap yang berbeda (JavaScript vs
+Java pada pass cold), sehingga learning-link search tidak memakai cache yang
+sama. Ini membuat angka warm assessment konservatif (lebih mahal dari kondisi
+ideal user yang mengulang skill yang sama).
+
+Cold vs Warm (angka utama):
+----------------------------------------------------------------------
+Flow          Cold Cost          Warm Cost          Saving
+----------------------------------------------------------------------
+Assessment    $0.1532 / RM0.7199 $0.0361 / RM0.1697  76.4%
+Explore       $0.1114 / RM0.5238 $0.0000 / RM0.0000 100.0%
+----------------------------------------------------------------------
+TOTAL         $0.2646 / RM1.2436 $0.0361 / RM0.1697  86.4%
+
+Waktu:
+  Assessment  : 109.2 s -> 30.4 s  (72.2% lebih cepat, 3.6x)
+  Explore     :  20.7 s ->  0.2 s  (~100x lebih cepat)
+  Total       : 130.0 s -> 30.6 s  (76.5% lebih cepat, 4.2x)
+
+LLM calls:
+  Assessment  : 24 -> 5 calls (-79.2%); token 82,440 -> 7,893 (-90.4%)
+  Explore     : 13 -> 0 calls (-100%);   token 33,929 -> 0
+
+[7] SERPAPI ENGINE MIX
+----------------------------------------------------------------------
+Engine                   Calls   Credits   Avg ms
+----------------------------------------------------------------------
+google_jobs                 2         2      444
+glassdoor_jobs              1         1      485
+deep_summary                3         0      661
+
+[8] RECENT RUNS
+----------------------------------------------------------------------
+Time (UTC)   Type                 Status      Duration   Notes
+----------------------------------------------------------------------
+13:34:38     full_assessment      completed   39.4 s     Cold cache
+13:36:01     full_assessment      completed    2.8 s     Warm cache
+13:36:31     explore              completed   20.7 s     Cold cache (6 dims, 21 facts)
+13:36:52     explore              completed    0.2 s     Warm cache (6 dims, 21 facts)
+
+PER-PHASE BREAKDOWN (COLD ASSESSMENT)
+----------------------------------------------------------------------
+Phase                      LLM  Tokens(in/out)  Srch  Link   Cost      Time
+----------------------------------------------------------------------
+Upload CV + curriculum       3    4,009/1,425      0     0  $0.0029   26.5 s
+Create + confirm profile     0            0/0      0     0  $0.0000    0.1 s
+Full assessment run         18   29,058/41,294    3     0  $0.0823   42.8 s
+Ranked jobs                  0            0/0      0     0  $0.0000    0.1 s
+Skill gaps                   1    1,642/467        0     0  $0.0011    3.4 s
+Roadmap generation           2    2,811/1,734      0     8  $0.0669   36.1 s
+Roadmap save                 0            0/0      0     0  $0.0000    0.1 s
+----------------------------------------------------------------------
+TOTAL                       24   37,520/44,920    3     8  $0.1532  109.2 s
+
+PER-PHASE BREAKDOWN (WARM ASSESSMENT)
+----------------------------------------------------------------------
+Phase                      LLM  Tokens(in/out)  Srch  Link   Cost      Time
+----------------------------------------------------------------------
+Full assessment run          1      737/498      0     0  $0.0008    3.1 s
+Ranked jobs                  0            0/0    0     0  $0.0000    0.3 s
+Skill gaps                   1    1,642/476      0     0  $0.0011    2.1 s
+Roadmap generation           2    2,565/914      0     4  $0.0339   24.2 s
+Roadmap save                 1    1,020/41       0     0  $0.0004    0.7 s
+----------------------------------------------------------------------
+TOTAL                        5    5,964/1,929      0     4  $0.0361   30.4 s
+
+PER-PHASE BREAKDOWN (EXPLORE)
+----------------------------------------------------------------------
+Phase                      LLM  Tokens(in/out)  Srch  Link   Cost      Time
+----------------------------------------------------------------------
+Cold: start + pipeline      13   28,085/5,844   12     0  $0.1114   20.7 s
+Warm: start + pipeline       0            0/0     0     0  $0.0000    0.2 s
+
+ASSUMPTIONS & LIMITATIONS
+----------------------------------------------------------------------
+1. Rate yang dipakai adalah konfigurasi aplikasi (bukan invoice): search
+   $0.008/call, LLM input $0.30/1M token, output $1.20/1M token, USD->RM 4.70.
+   LLM cost adalah upper bound cache-miss DeepSeek-V4.1-Flash.
+2. Input nyata: CV dan transkrip kurikulum yang disediakan. Role/lokasi Explore
+   satu kombinasi (AI Engineer / Worldwide) agar cold vs warm apple-to-apple.
+3. Cold = DB baru + runtime dir baru + proses baru. Warm = proses, DB, dan
+   cache yang sama dijalankan ulang segera (dalam TTL: SerpApi 24 jam,
+   requirement extraction 7 hari, Explore 7 hari).
+4. Warm assessment = returning user menjalankan full_assessment lagi tanpa
+   upload ulang. Upload PDF tidak di-cache, jadi user baru selalu bayar
+   ~RM0.014 untuk parsing CV + kurikulum.
+5. Roadmap warm memakai skill berbeda, sehingga link search-nya tidak cache-hit.
+   Repeat untuk skill yang sama akan lebih murah dari angka warm di atas.
+6. Token dan calls diambil dari counter internal aplikasi (actual usage yang
+   dilaporkan provider), bukan tiktoken estimate.
+7. Latency bergantung jaringan dan antrean LLM; biaya token lebih stabil
+   daripada waktu.
+8. 3D World, Share Wall, dan fitur sosial tidak termasuk pengukuran.
+9. Tidak ada retry/error yang membengkakkan biaya pada run final ini; retry
+   otomatis tetap dibatasi konfigurasi (llm_max_retries=1).
+
+IMPLIKASI UNTUK JURI (IMPACT & SCALABILITY)
+----------------------------------------------------------------------
+Biaya per mahasiswa sangat kecil dan turun tajam pada pemakaian berulang:
+  - Assessment pertama : RM0.72
+  - Explore pertama    : RM0.52
+  - Sesi lengkap pertama: RM1.24
+  - Sesi lengkap ulang  : RM0.17 (86% lebih murah)
+
+Dengan budget RM150, Plotos bisa melayani sekitar 120 sesi lengkap pertama
+ATAU sekitar 884 sesi ulang. Untuk pilot 100 mahasiswa (cold + 1 warm), total
+estimasi RM141.33, masih di bawah cap.
+
+Kenapa bisa skalabel:
+  - Cache bersifat global dan privacy-safe (key role + lokasi, bukan CV user),
+    sehingga satu mahasiswa memanaskan cache untuk seluruh kohort.
+  - Explore yang sudah pernah dicari menjadi gratis (0 search, 0 LLM).
+  - Ekstraksi requirement 47 lowongan hanya dilakukan sekali, lalu dipakai
+    ulang lintas user dan lintas run.
+  - Bottleneck biaya ada di job discovery + roadmap resource search, bukan di
+    personalisasi. Ini bisa dikendalikan lewat TTL cache, jumlah engine, dan
+    link cache tanpa mengubah kualitas output.
+
+Penghematan lebih lanjut (tanpa fitur baru):
+  - Naikkan TTL cache untuk role populer (kohort kampus).
+  - Batasi engine SerpApi per run atau pakai mode light saat traffic tinggi.
+  - Pertahankan prompt caching DeepSeek dan batch requirement extraction.
+  - Roadmap link search di-cache per skill supaya repeat user tidak bayar dua
+    kali.
+
+Kesimpulan: Plotos layak secara biaya untuk pilot kampus. Biaya utamanya
+muncul saat pertama kali sebuah role/lokasi dijelajahi, lalu turun hingga
+~RM0.17 per repeat. Dengan RM150, target pilot 100 mahasiswa masih tercapai.
+
+======================================================================
+                       END OF COST REPORT
+======================================================================

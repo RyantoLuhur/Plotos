@@ -65,6 +65,8 @@ class User(TimestampMixin, Base):
     curriculum_confirmed_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
     )
+    # User-level roadmap preferences (learning_style[], free_only). Per PRD v7.1.
+    learner_preferences_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     skills: Mapped[list[UserSkill]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
@@ -75,6 +77,10 @@ class User(TimestampMixin, Base):
     courses: Mapped[list[Course]] = relationship(
         back_populates="user", cascade="all, delete-orphan", lazy="selectin"
     )
+
+    @property
+    def learner_preferences(self) -> dict[str, Any] | None:
+        return self.learner_preferences_json
 
 
 class Account(Base):
@@ -130,7 +136,7 @@ class Course(TimestampMixin, Base):
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(240), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
@@ -154,6 +160,7 @@ class AnalysisRun(TimestampMixin, Base):
 
     __tablename__ = "analysis_runs"
     __table_args__ = (
+        Index("ix_analysis_runs_user_status", "user_id", "status"),
         Index(
             "uq_active_run_user_kind",
             "user_id",
@@ -265,6 +272,9 @@ class JobRequirement(TimestampMixin, Base):
 
 class JobMatch(TimestampMixin, Base):
     saved: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    application_status: Mapped[str] = mapped_column(
+        String(24), default="interested", server_default=text("'interested'"), nullable=False
+    )
     __tablename__ = "job_matches"
     __table_args__ = (
         UniqueConstraint("user_id", "job_id", name="uq_job_match_user_job"),
@@ -311,6 +321,7 @@ class SkillGap(TimestampMixin, Base):
     __tablename__ = "skill_gaps"
     __table_args__ = (
         UniqueConstraint("user_id", "job_id", "skill_name", name="uq_skill_gap"),
+        Index("ix_skill_gaps_user_job", "user_id", "job_id"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -371,10 +382,17 @@ class Roadmap(TimestampMixin, Base):
         String(32), default="llm_estimate", nullable=False
     )
     phase_data: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list, nullable=False)
+    capstone_review_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Per-roadmap learner context (goal, learningStyle, hours, targetDate, focusNote, freeOnly).
+    learner_context_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
 
     tasks: Mapped[list[RoadmapTask]] = relationship(
         back_populates="roadmap", cascade="all, delete-orphan", lazy="selectin"
     )
+
+    @property
+    def learner_context(self) -> dict[str, Any] | None:
+        return self.learner_context_json
 
 
 class RoadmapTask(TimestampMixin, Base):
@@ -423,6 +441,8 @@ class RoadmapTask(TimestampMixin, Base):
 
 class LearningLink(TimestampMixin, Base):
     __tablename__ = "learning_links"
+    __table_args__ = (Index("ix_learning_links_task_id", "task_id"),)
+
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
     task_id: Mapped[str] = mapped_column(
         ForeignKey("roadmap_tasks.id", ondelete="CASCADE"), nullable=False
@@ -497,10 +517,10 @@ class ExploreRun(TimestampMixin, Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     facts: Mapped[list[ExploreFact]] = relationship(
-        back_populates="run", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="run", cascade="all, delete-orphan", lazy="select"
     )
     summaries: Mapped[list[ExploreSummary]] = relationship(
-        back_populates="run", cascade="all, delete-orphan", lazy="selectin"
+        back_populates="run", cascade="all, delete-orphan", lazy="select"
     )
 
 
@@ -577,3 +597,88 @@ class SkillAlias(TimestampMixin, Base):
     model: Mapped[str] = mapped_column(String(80), nullable=False)
     confidence: Mapped[str] = mapped_column(String(16), default="low", nullable=False)
 
+
+class SerpApiCache(TimestampMixin, Base):
+    """Global privacy-safe cache of SerpApi job searches (keyed without user/CV data)."""
+
+    __tablename__ = "serpapi_cache"
+    __table_args__ = (
+        Index("ix_serpapi_cache_expires", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    cache_key: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    engine: Mapped[str] = mapped_column(String(32), nullable=False)
+    query_norm: Mapped[str] = mapped_column(String(200), nullable=False)
+    location_norm: Mapped[str] = mapped_column(String(160), nullable=False)
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    is_empty: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_demo: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    retrieved_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class SerpApiCreditLedger(Base):
+    """Per-call credit & telemetry ledger for SerpApi budget guard and tuning."""
+
+    __tablename__ = "serpapi_credit_ledger"
+    __table_args__ = (
+        Index("ix_serpapi_ledger_month", "billing_month"),
+        Index("ix_serpapi_ledger_user_created", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    billing_month: Mapped[str] = mapped_column(String(7), nullable=False)
+    engine: Mapped[str] = mapped_column(String(32), nullable=False)
+    user_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    credits: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    cache_hit: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_full: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_partial: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    results_minimal: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    duplicates_removed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False, index=True
+    )
+
+
+class RequirementExtractionCache(TimestampMixin, Base):
+    """7-day cache for LLM job requirement extraction keyed by posting fingerprint."""
+
+    __tablename__ = "requirement_extraction_cache"
+    __table_args__ = (
+        Index("ix_req_extract_cache_expires", "expires_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    fingerprint: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    requirements_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, default=list, nullable=False
+    )
+    model: Mapped[str] = mapped_column(String(80), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class ShareWallPost(TimestampMixin, Base):
+    """Public profile card posted from the Plotos Share Wall in the 3D world."""
+
+    __tablename__ = "share_wall_posts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    full_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    headline: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    university: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    major: Mapped[str] = mapped_column(String(200), default="", nullable=False)
+    linkedin_url: Mapped[str | None] = mapped_column(String(700))
+    portfolio_url: Mapped[str | None] = mapped_column(String(700))
+    skills: Mapped[str] = mapped_column(String(500), default="", nullable=False)
+    description: Mapped[str] = mapped_column(Text, default="", nullable=False)
+    achievement: Mapped[str] = mapped_column(Text, default="", nullable=False)

@@ -3,7 +3,7 @@
 import sqlite3
 from pathlib import Path
 
-db_path = Path(__file__).resolve().parents[1] / "careerradar.db"
+db_path = Path(__file__).resolve().parents[1] / "plotos.db"
 if not db_path.exists():
     raise SystemExit(f"No database at {db_path}. Start the API once first.")
 

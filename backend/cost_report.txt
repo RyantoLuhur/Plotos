@@ -1,0 +1,95 @@
+======================================================================
+                   PLOTOS AI COST & USAGE REPORT
+======================================================================
+Generated At              : 2026-12-14 22:02:57
+Reporting Window          : Live benchmark run (plotos-cost-bench-21k4gvhq)
+Active LLM Model          : deepseek-flash (deepseek)
+Exchange Rate             : 1 USD = RM 4.70
+Benchmark Inputs          : Tes_CV.pdf + curriculum PDF
+
+[1] LLM USAGE (DeepSeek)
+----------------------------------------------------------------------
+Total API Calls           : 47
+Input Tokens              : 87,864
+Output Tokens             : 120,811
+Total Tokens              : 208,675 (avg 4,439/call)
+
+Input Cost ($0.30/1M)     : $0.0264
+Output Cost ($1.20/1M)    : $0.1450
+Total LLM Cost            : $0.1713 (RM 0.8053)
+Effective Cost / 1K Tok   : $0.0008
+
+[2] SEARCH & LINK API USAGE
+----------------------------------------------------------------------
+Billed Search Calls       : 15 (successful calls only)
+Assessment Searches       : 3 (SerpApi deep search)
+Explore Searches          : 12 (Tavily search)
+SerpApi Ledger Rows       : 5 (3 paid credits, 1 cache hits)
+Search Cost (@$0.008)     : $0.1200
+Web Search / Link Calls   : 16 calls (8 per assessment pass)
+Link Cost (@$0.008)       : $0.1280
+Google CSE / YouTube      : 0 / 0 calls
+Total Search + Link Cost  : $0.2480 (RM 1.1656)
+
+[3] COST & USAGE BY FEATURE
+----------------------------------------------------------------------
+Feature                     LLM    Tokens  Srch  Link      Cost  Share
+----------------------------------------------------------------------
+Assessment (cold+warm)        25   117,474     3    16   $0.2538  60.5%
+Explore D1-D6 (cold+warm)     22    91,201    12     0   $0.1655  39.5%
+Total                         47   208,675    15    16   $0.4193 100.0%
+
+[4] OPERATIONAL METRICS
+----------------------------------------------------------------------
+Total Operational Cost    : $0.4193 (RM 1.9709)
+Cost Split (LLM/Search/Link): 40.9% / 28.6% / 30.5%
+Benchmark Passes          : 4 (assessment cold/warm, explore cold/warm)
+Average Cost / Pass       : $0.1048
+Explore Cold -> Warm      : 42.62s -> 0.05s, cost $0.1655 -> $0.0000
+
+[5] BUDGET MONITORING (RM 150.00 Cap)
+----------------------------------------------------------------------
+Budget Progress           : [--------------------] 1.31%
+Total Budget              : RM 150.00
+Budget Used               : RM 1.9709
+Remaining Budget          : RM 148.0291
+Est. Sessions Remaining   : ~357 benchmark-sized sessions
+Budget Status             : OK
+SerpApi Month Guard       : 3 / 250 credits (1.2%)
+
+[6] CACHE, RETRY & SAVINGS
+----------------------------------------------------------------------
+SerpApi Cache Hits        : 1
+SerpApi Cache Rows        : 4
+Requirement Cache Rows    : 46
+Explore Cache Files       : 42 (582,569 bytes)
+  root                     6 file(s), 83,397 bytes
+  d6                       1 file(s), 14,083 bytes
+  demand                   1 file(s), 3,436 bytes
+  dimensions               5 file(s), 16,172 bytes
+  pages                    29 file(s), 465,481 bytes
+Warm Explore Reuse        : 6 dimensions / 22 facts served from cache in 0.05s,
+                            0 LLM calls, 0 search calls, $0.0000
+Failed-Call Billing       : Tavily HTTP 432 responses are no longer charged;
+                            a 5-minute pause stops repeated doomed calls
+
+[7] SERPAPI ENGINE MIX
+----------------------------------------------------------------------
+Engine                   Calls   Credits   Avg ms
+----------------------------------------------------------------------
+google_jobs                  2         2    2,311
+deep_summary                 2         0    2,953
+glassdoor_jobs               1         1      453
+
+[8] BENCHMARK PASSES
+----------------------------------------------------------------------
+Pass               Secs    LLM    TokIn   TokOut  Srch  Link      Cost
+----------------------------------------------------------------------
+assessment_cold     72.69     23   40,713   72,344     3     8   $0.1870
+assessment_warm     19.80      2    2,786    1,631     0     8   $0.0668
+explore_cold        42.62     22   44,365   46,836    12     0   $0.1655
+explore_warm         0.05      0        0        0     0     0   $0.0000
+
+======================================================================
+                       END OF COST REPORT
+======================================================================

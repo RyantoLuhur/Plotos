@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/client";
+import { CareerCoachCard } from "../components/CareerCoachCard";
+import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
 import { WorkspaceStepper } from "../components/WorkspaceStepper";
 import {
   StatusBadge,
   TONE_SOLID,
   TONE_STYLE,
   labelForGapType,
-  toneForCoverage,
   toneForGapType,
 } from "../components/StatusBadge";
 import {
@@ -22,6 +23,7 @@ import {
   getMarketSnapshot,
   LOW_SAMPLE_THRESHOLD,
   type BackendGapsResponse,
+  type Coaching,
   type CourseItem,
   type JobPostingItem,
   type MarketSkillStat,
@@ -45,9 +47,11 @@ interface GapsPageProps {
   reassessSummary?: ReassessSummary | null;
   onConfirmSkill?: (skillName: string) => void;
   onBackHome: () => void;
+  coaching?: Coaching | null;
 }
 
 type Priority = "High" | "Medium" | "Low";
+type GapCategory = "technical" | "soft" | "credential";
 
 interface AnalyzedGap {
   skill: string;
@@ -57,6 +61,8 @@ interface AnalyzedGap {
   priority: Priority;
   gapType: GapType;
   requirementWeight: RequirementWeight;
+  requirementKind: string;
+  category: GapCategory;
   demandCitation: string;
   demandPct?: number;
   priorityReason: string;
@@ -65,6 +71,32 @@ interface AnalyzedGap {
   mappingReason?: string;
   courseNote?: string;
   source: "missing" | "unconfirmed";
+}
+
+const CREDENTIAL_RE =
+  /\b(bachelor'?s?|master'?s?|ph\.?d\.?|doctorate|diploma|degree|undergraduate|graduate|gpa|cpa|cfa|acca|ca\b|bar\s+exam|pe\s+licen[cs]e|licen[cs]e[ds]?|certification|certified|years?\s+(of\s+)?experience|internship\s+experience|work\s+experience|prior\s+experience|relevant\s+experience|willingness\s+to\s+(work|travel|relocate)|driver'?s?\s+licen[cs]e|security\s+clearance|work\s+authorization)\b/i;
+
+const SOFT_SKILL_RE =
+  /\b(communication|teamwork|collaboration|leadership|interpersonal|presentation|stakeholder|problem[\s-]solving|analytical\s+(skills?|thinking)|critical\s+thinking|time\s+management|adaptability|self[\s-]motivated|attention\s+to\s+detail|detail[\s-]oriented|negotiation|mentoring|coaching|coordination|customer\s+service|client\s+relations|work\s+ethic|organizational\s+skills?|multitasking|fast[\s-]paced|english|mandarin|bahasa|japanese|korean|german|french|spanish|bilingual|multilingual|language\s+proficiency)\b/i;
+
+function classifyGapCategory(skill: string, kind?: string): GapCategory {
+  const k = (kind ?? "").trim().toLowerCase();
+  if (k === "credential" || k === "license" || k === "experience") return "credential";
+  if (k === "soft_skill" || k === "language") return "soft";
+  if (CREDENTIAL_RE.test(skill)) return "credential";
+  if (SOFT_SKILL_RE.test(skill)) return "soft";
+  return "technical";
+}
+
+function labelForRequirementCategory(kind: string, category: GapCategory): string {
+  const k = kind.trim().toLowerCase();
+  if (category === "credential") {
+    if (k === "license" || /\b(cpa|cfa|acca|licen[cs]e|bar\s+exam)\b/i.test(kind)) return "License";
+    if (k === "experience") return "Experience";
+    return "Credential";
+  }
+  if (k === "language") return "Language";
+  return "Soft skill";
 }
 
 const PRIORITY_RANK: Record<Priority, number> = { High: 0, Medium: 1, Low: 2 };
@@ -95,22 +127,46 @@ function yearNumber(year: string) {
   return Number.isNaN(value) ? 0 : value;
 }
 
+const COURSE_STOPWORDS = new Set([
+  "and", "the", "for", "with", "from", "into", "using", "use", "skills", "skill",
+  "methods", "method", "software", "tools", "tool", "language", "analysis",
+  "engineering", "standards", "standard", "regulations", "proficiency", "diploma",
+  "data", "process", "system", "systems", "management", "design", "development",
+  "improvement", "basic", "basics", "fundamentals",
+]);
+
+function hasWholeWord(title: string, word: string) {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\b${escaped}\\b`, "i").test(title);
+}
+
 function courseForSkill(courses: CourseItem[], skill: string): CourseItem | undefined {
   const s = norm(skill);
-  let keywords: string[];
+  let curated: string[] | null = null;
 
-  if (s.includes("sql")) keywords = ["sql", "database"];
-  else if (s.includes("fastapi")) keywords = ["fastapi", "mlops", "deployment", "api", "serving"];
-  else if (s.includes("docker")) keywords = ["docker", "container", "mlops", "devops", "deployment"];
-  else if (s.includes("cloud")) keywords = ["cloud", "aws", "azure", "gcp"];
-  else if (s.includes("power bi")) keywords = ["power bi", "business intelligence", "visualization"];
-  else if (s.includes("a/b")) keywords = ["a/b", "experiment", "statistics"];
-  else if (s.includes("pytorch")) keywords = ["pytorch", "deep learning"];
-  else keywords = s.split(/[^a-z0-9]+/).filter((word) => word.length > 2).slice(0, 2);
+  if (s.includes("sql")) curated = ["sql", "database"];
+  else if (s.includes("fastapi")) curated = ["fastapi", "mlops", "deployment", "api", "serving"];
+  else if (s.includes("docker")) curated = ["docker", "container", "mlops", "devops", "deployment"];
+  else if (s.includes("cloud")) curated = ["cloud", "aws", "azure", "gcp"];
+  else if (s.includes("power bi")) curated = ["power bi", "business intelligence", "visualization"];
+  else if (s.includes("a/b")) curated = ["a/b", "experiment", "statistics"];
+  else if (s.includes("pytorch")) curated = ["pytorch", "deep learning"];
 
+  if (curated) {
+    return courses.find((course) => {
+      const title = norm(course.courseName);
+      return curated!.some((keyword) => hasWholeWord(title, keyword));
+    });
+  }
+
+  const words = s.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !COURSE_STOPWORDS.has(w));
+  if (words.length === 0) return undefined;
+  const minHits = words.length === 1 ? 1 : 2;
   return courses.find((course) => {
     const title = norm(course.courseName);
-    return keywords.some((keyword) => title.includes(keyword));
+    if (title.includes(s)) return true;
+    const hits = words.filter((w) => hasWholeWord(title, w)).length;
+    return hits >= minHits;
   });
 }
 
@@ -143,12 +199,16 @@ function LevelProgress({
 }) {
   const currentIdx = levelIndex(current);
   const targetIdx = Math.max(levelIndex(target), currentIdx + 1);
+  // "None" is not a level the user has reached; it means no confirmed level yet.
+  // Keep the first segment empty so the bar cannot look like progress.
+  const currentLabel =
+    currentIdx === 0 && current.trim().toLowerCase() === "none" ? "Not confirmed" : current;
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2 text-[11px]">
         <span style={{ color: "var(--color-graphite)" }}>
-          Current: <strong style={{ color: "var(--color-ink)" }}>{current}</strong>
+          Current: <strong style={{ color: "var(--color-ink)" }}>{currentLabel}</strong>
         </span>
         <span className="tabular-nums" style={{ color: "var(--color-pewter)" }}>
           Gap: {gapSize} {gapSize === 1 ? "level" : "levels"}
@@ -160,10 +220,10 @@ function LevelProgress({
       <div
         className="flex items-center gap-1"
         role="img"
-        aria-label={`Current level ${current}, target level ${target}`}
+        aria-label={`Current level ${currentLabel}, target level ${target}`}
       >
         {LEVELS.map((level, index) => {
-          const isCurrent = index <= currentIdx;
+          const isCurrent = currentIdx > 0 && index <= currentIdx;
           const isTarget = index > currentIdx && index <= targetIdx;
           return (
             <span
@@ -180,6 +240,11 @@ function LevelProgress({
           );
         })}
       </div>
+      {currentIdx === 0 && (
+        <p className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
+          Gap measured from your confirmed level.
+        </p>
+      )}
     </div>
   );
 }
@@ -199,33 +264,58 @@ export function GapsPage({
   reassessSummary = null,
   onConfirmSkill,
   onBackHome,
+  coaching = null,
 }: GapsPageProps) {
   const [backendAnalysis, setBackendAnalysis] = useState<BackendGapsResponse | null>(null);
-  const [gapsLoading, setGapsLoading] = useState(false);
+  const [gapsLoading, setGapsLoading] = useState(() => Boolean(liveMode && job?.id));
   const [gapsError, setGapsError] = useState("");
+  const [refiningCoverage, setRefiningCoverage] = useState(false);
 
   useEffect(() => {
     if (!liveMode || !job?.id) {
       setBackendAnalysis(null);
+      setGapsLoading(false);
+      setRefiningCoverage(false);
       return;
     }
     let cancelled = false;
+    setBackendAnalysis(null);
     setGapsLoading(true);
     setGapsError("");
-    void api<BackendGapsResponse>(`/jobs/${encodeURIComponent(job.id)}/gaps`)
+    setRefiningCoverage(false);
+    const base = `/jobs/${encodeURIComponent(job.id)}/gaps`;
+    // Quick answer first (deterministic course coverage). When the backend says
+    // it is only an estimate, fetch the LLM-refined result in the background and
+    // swap it in; if that fails the quick answer simply stays.
+    void api<BackendGapsResponse>(`${base}?fast=true`)
       .then((res) => {
-        if (!cancelled) setBackendAnalysis(res);
+        if (cancelled) return;
+        setBackendAnalysis(res);
+        setGapsLoading(false);
+        if (!res.coverageProvisional) return;
+        setRefiningCoverage(true);
+        api<BackendGapsResponse>(base)
+          .then((full) => {
+            if (!cancelled) setBackendAnalysis(full);
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            if (!cancelled) setRefiningCoverage(false);
+          });
       })
       .catch((reason: Error) => {
-        if (!cancelled) setGapsError(reason.message);
-      })
-      .finally(() => {
-        if (!cancelled) setGapsLoading(false);
+        if (cancelled) return;
+        setGapsError(reason.message);
+        setGapsLoading(false);
       });
     return () => {
       cancelled = true;
     };
   }, [liveMode, job?.id]);
+
+  const isAwaitingBackendGaps = Boolean(
+    reassessBusy || (liveMode && job?.id && (gapsLoading || (!backendAnalysis && !gapsError))),
+  );
 
   const market = job ? getMarketSnapshot(job.roleFamily) : null;
   const sampleTotal = backendAnalysis?.sample?.n ?? market?.totalListings ?? 0;
@@ -237,27 +327,38 @@ export function GapsPage({
 
   const analysis = useMemo(() => {
     if (liveMode && backendAnalysis) {
-      const mapped: AnalyzedGap[] = backendAnalysis.gaps.map((g) => ({
-        skill: g.skill,
-        current: g.currentLevel,
-        target: g.targetLevel,
-        gapSize: g.gapSize ?? Math.max(levelIndex(g.targetLevel) - levelIndex(g.currentLevel), 1),
-        priority: g.priority,
-        gapType: g.gapType,
-        requirementWeight: (g.requirementType === "Preferred" ? "Preferred" : "Required") as RequirementWeight,
-        demandCitation: g.demandCitation,
-        demandPct: g.demandPct ?? undefined,
-        priorityReason: g.priorityReason ?? "",
-        coverage: (g.coverage ?? undefined) as CoverageStatus | undefined,
-        coverageConfidence: (g.coverageConfidence ?? undefined) as CoverageConfidence | undefined,
-        mappingReason: g.coverageReason ?? undefined,
-        courseNote: g.courseName ? `${g.courseName}${g.courseYear ? ` (${g.courseYear})` : ""}` : undefined,
-        source: g.gapType === "prove" ? "unconfirmed" : "missing",
-      }));
+      const mapped: AnalyzedGap[] = backendAnalysis.gaps.map((g) => {
+        const requirementKind = (g.requirementKind ?? "skill").trim().toLowerCase();
+        const category = classifyGapCategory(g.skill, requirementKind);
+        return {
+          skill: g.skill,
+          current: g.currentLevel,
+          target: g.targetLevel,
+          gapSize: g.gapSize ?? Math.max(levelIndex(g.targetLevel) - levelIndex(g.currentLevel), 1),
+          priority: g.priority,
+          gapType: g.gapType,
+          requirementWeight: (g.requirementType === "Preferred" ? "Preferred" : "Required") as RequirementWeight,
+          requirementKind,
+          category,
+          demandCitation: g.demandCitation,
+          demandPct: g.demandPct ?? undefined,
+          priorityReason: g.priorityReason ?? "",
+          coverage: (g.coverage ?? undefined) as CoverageStatus | undefined,
+          coverageConfidence: (g.coverageConfidence ?? undefined) as CoverageConfidence | undefined,
+          mappingReason: g.coverageReason ?? undefined,
+          courseNote: g.courseName ? `${g.courseName}${g.courseYear ? ` (${g.courseYear})` : ""}` : undefined,
+          source: g.gapType === "prove" ? "unconfirmed" : "missing",
+        };
+      });
+      const technical = mapped.filter((g) => g.category === "technical");
       return {
-        prove: mapped.filter((g) => g.gapType === "prove"),
-        learn: mapped.filter((g) => g.gapType === "learn" || g.gapType === "unclear"),
-        scheduled: mapped.filter((g) => g.gapType === "scheduled"),
+        prove: technical.filter((g) => g.gapType === "prove"),
+        learn: technical.filter(
+          (g) => g.gapType === "learn" || g.gapType === "unclear" || g.gapType === "scheduled",
+        ),
+        scheduledCount: technical.filter((g) => g.gapType === "scheduled").length,
+        soft: mapped.filter((g) => g.category === "soft"),
+        credentials: mapped.filter((g) => g.category === "credential"),
       };
     }
 
@@ -265,7 +366,9 @@ export function GapsPage({
       return {
         prove: [] as AnalyzedGap[],
         learn: [] as AnalyzedGap[],
-        scheduled: [] as AnalyzedGap[],
+        scheduledCount: 0,
+        soft: [] as AnalyzedGap[],
+        credentials: [] as AnalyzedGap[],
       };
     }
 
@@ -367,6 +470,8 @@ export function GapsPage({
         }
       }
 
+      const category = classifyGapCategory(skill);
+
       return {
         skill,
         current,
@@ -375,6 +480,8 @@ export function GapsPage({
         priority,
         gapType,
         requirementWeight,
+        requirementKind: category === "credential" ? "credential" : category === "soft" ? "soft_skill" : "skill",
+        category,
         demandCitation,
         demandPct: demand?.demandPct,
         priorityReason: `${demand ? `${demand.demandPct}% demand` : "posting requirement"} × ${requirementWeight.toLowerCase()} × ${target} gap`,
@@ -394,14 +501,19 @@ export function GapsPage({
 
     gaps.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
 
+    const technical = gaps.filter((g) => g.category === "technical");
     return {
-      prove: gaps.filter((g) => g.gapType === "prove"),
-      learn: gaps.filter((g) => g.gapType === "learn" || g.gapType === "unclear"),
-      scheduled: gaps.filter((g) => g.gapType === "scheduled"),
+      prove: technical.filter((g) => g.gapType === "prove"),
+      learn: technical.filter(
+        (g) => g.gapType === "learn" || g.gapType === "unclear" || g.gapType === "scheduled",
+      ),
+      scheduledCount: technical.filter((g) => g.gapType === "scheduled").length,
+      soft: gaps.filter((g) => g.category === "soft"),
+      credentials: gaps.filter((g) => g.category === "credential"),
     };
   }, [liveMode, backendAnalysis, job, market, hasCurriculum, confirmedSkills, courses, studyYear]);
 
-  const totalGaps = analysis.prove.length + analysis.learn.length + analysis.scheduled.length;
+  const totalGaps = analysis.prove.length + analysis.learn.length;
 
   const evidenced = useMemo(() => {
     if (liveMode && backendAnalysis?.evidenced) {
@@ -458,7 +570,9 @@ export function GapsPage({
   }
 
   const renderGapCard = (gap: AnalyzedGap) => {
-    const tone = toneForGapType(gap.gapType);
+    const isScheduledLater = gap.gapType === "scheduled";
+    const displayGapType: GapType = isScheduledLater ? "learn" : gap.gapType;
+    const tone = toneForGapType(displayGapType);
     const showCourseNote =
       gap.courseNote &&
       (!gap.mappingReason || !gap.mappingReason.toLowerCase().includes(gap.courseNote.replace(/\.$/, "").toLowerCase()));
@@ -477,9 +591,14 @@ export function GapsPage({
             <h3 className="text-sm sm:text-base font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
               {gap.skill}
             </h3>
-            <StatusBadge tone={tone} className="shrink-0">
-              {labelForGapType(gap.gapType)}
-            </StatusBadge>
+            <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+              {hasCurriculum && isScheduledLater && (
+                <StatusBadge tone="neutral">Coming in curriculum</StatusBadge>
+              )}
+              <StatusBadge tone={tone}>
+                {labelForGapType(displayGapType)}
+              </StatusBadge>
+            </div>
           </div>
 
           <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
@@ -590,11 +709,6 @@ export function GapsPage({
             )}
           </div>
 
-          {gapsLoading && (
-            <div className="rounded-[12px] border bg-[var(--color-paper)] px-4 py-3 text-xs" style={{ borderColor: "var(--color-mist)", color: "var(--color-graphite)" }}>
-              Loading gap analysis from backend…
-            </div>
-          )}
           {gapsError && (
             <div className="rounded-[12px] border px-4 py-3 text-xs" style={{ backgroundColor: "var(--color-danger-50)", borderColor: "var(--color-danger-100)", color: "var(--color-danger)" }}>
               {gapsError}
@@ -607,7 +721,30 @@ export function GapsPage({
             </div>
           )}
 
-          {/* Two-column workspace: Primary gap lists (left) + Sticky context rail (right) */}
+          <CareerCoachCard
+            coaching={coaching}
+            jobId={job.id}
+            onOpenRoadmap={onOpenRoadmap}
+          />
+
+          {/* Two-column workspace: Skeleton while categorizing with backend/LLM, otherwise gap lists + sticky rail */}
+          {isAwaitingBackendGaps ? (
+            <TabLoadingSkeleton
+              title={
+                reassessBusy
+                  ? "Reassessing your skill gaps…"
+                  : "Categorizing requirements & analyzing skill gaps…"
+              }
+              subtitle="Waiting for backend classification before displaying prioritized gaps."
+              variant="two-col"
+            />
+          ) : (
+          <>
+          {refiningCoverage && (
+            <p role="status" className="mb-4 text-sm" style={{ color: "var(--color-graphite)" }}>
+              Refining which of your courses cover these requirements. Course coverage may update in a moment.
+            </p>
+          )}
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-8 items-start">
             {/* Left column: Actionable gap lists */}
             <div className="min-w-0 space-y-8">
@@ -636,11 +773,108 @@ export function GapsPage({
                       Needs learning ({analysis.learn.length})
                     </h2>
                     <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
-                      Not yet covered in your profile
+                      Technical & self-learnable skills not yet covered in your profile
                     </span>
                   </div>
                   <div className="space-y-3">
                     {analysis.learn.map(renderGapCard)}
+                  </div>
+                </section>
+              )}
+
+              {/* Empty technical gaps note when only soft/credential requirements remain */}
+              {analysis.prove.length === 0 &&
+                analysis.learn.length === 0 &&
+                (analysis.soft.length > 0 || analysis.credentials.length > 0) && (
+                  <div
+                    className="rounded-[12px] border p-5 text-sm"
+                    style={{
+                      backgroundColor: "var(--color-paper)",
+                      borderColor: "var(--color-mist)",
+                      color: "var(--color-graphite)",
+                    }}
+                  >
+                    <p className="font-semibold" style={{ color: "var(--color-ink)" }}>
+                      No self-learnable technical gaps flagged for this posting.
+                    </p>
+                    <p className="mt-1 text-xs">
+                      Review the soft-skill expectations and formal credentials below to verify your fit.
+                    </p>
+                  </div>
+                )}
+
+              {/* Soft skills & workplace traits (separated from technical learning gaps) */}
+              {analysis.soft.length > 0 && (
+                <section className="space-y-3 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>
+                      Soft skills & workplace traits ({analysis.soft.length})
+                    </h2>
+                    <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                      Demonstrated through teamwork, projects, and interviews rather than a technical roadmap
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.soft.map((gap) => (
+                      <article
+                        key={`soft-${gap.source}-${gap.skill}`}
+                        className="rounded-[12px] border p-4 space-y-2"
+                        style={{
+                          backgroundColor: "var(--color-paper)",
+                          borderColor: "var(--color-mist)",
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
+                            {gap.skill}
+                          </h3>
+                          <StatusBadge tone="neutral" className="shrink-0">
+                            {labelForRequirementCategory(gap.requirementKind, "soft")}
+                          </StatusBadge>
+                        </div>
+                        <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                          {gap.requirementWeight} · {gap.demandCitation}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Formal credentials, licenses & experience (not self-learnable via roadmap) */}
+              {analysis.credentials.length > 0 && (
+                <section className="space-y-3 pt-2 border-t" style={{ borderColor: "var(--color-mist)" }}>
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-base font-semibold" style={{ color: "var(--color-ink)" }}>
+                      Credentials, licenses & experience ({analysis.credentials.length})
+                    </h2>
+                    <span className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                      Formal degree, certification, or work prerequisites outside self-study roadmaps
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {analysis.credentials.map((gap) => (
+                      <article
+                        key={`cred-${gap.source}-${gap.skill}`}
+                        className="rounded-[12px] border p-4 space-y-2"
+                        style={{
+                          backgroundColor: "var(--color-paper)",
+                          borderColor: "var(--color-mist)",
+                        }}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
+                            {gap.skill}
+                          </h3>
+                          <StatusBadge tone="neutral" className="shrink-0">
+                            {labelForRequirementCategory(gap.requirementKind, "credential")}
+                          </StatusBadge>
+                        </div>
+                        <p className="text-xs" style={{ color: "var(--color-graphite)" }}>
+                          {gap.requirementWeight} · {gap.demandCitation}
+                        </p>
+                      </article>
+                    ))}
                   </div>
                 </section>
               )}
@@ -707,14 +941,36 @@ export function GapsPage({
                       {analysis.learn.length}
                     </span>
                   </div>
-                  {analysis.scheduled.length > 0 && (
+                  {analysis.scheduledCount > 0 && (
                     <div className="flex items-center justify-between">
                       <span className="inline-flex items-center gap-2" style={{ color: "var(--color-graphite)" }}>
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--color-steel)" }} />
-                        Taught later
+                        Coming in curriculum
                       </span>
                       <span className="tabular-nums" style={{ color: "var(--color-ink)" }}>
-                        {analysis.scheduled.length}
+                        {analysis.scheduledCount}
+                      </span>
+                    </div>
+                  )}
+                  {analysis.soft.length > 0 && (
+                    <div className="flex items-center justify-between pt-1.5 border-t" style={{ borderColor: "var(--color-fog)" }}>
+                      <span className="inline-flex items-center gap-2" style={{ color: "var(--color-graphite)" }}>
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--color-pewter)" }} />
+                        Soft skills
+                      </span>
+                      <span className="tabular-nums" style={{ color: "var(--color-ink)" }}>
+                        {analysis.soft.length}
+                      </span>
+                    </div>
+                  )}
+                  {analysis.credentials.length > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-2" style={{ color: "var(--color-graphite)" }}>
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "var(--color-pewter)" }} />
+                        Credentials & exp.
+                      </span>
+                      <span className="tabular-nums" style={{ color: "var(--color-ink)" }}>
+                        {analysis.credentials.length}
                       </span>
                     </div>
                   )}
@@ -730,42 +986,6 @@ export function GapsPage({
                   <span>{liveMode ? hostnameOf(job.originalUrl) : "Static sample"}</span>
                 </div>
               </section>
-
-              {/* Taught later */}
-              {hasCurriculum && analysis.scheduled.length > 0 && (
-                <section
-                  className="rounded-[12px] p-4 border space-y-2.5"
-                  style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <h2 className="text-xs font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--color-ink)" }}>
-                      Coming in curriculum
-                    </h2>
-                    <span className="text-[11px]" style={{ color: "var(--color-pewter)" }}>
-                      {analysis.scheduled.length}
-                    </span>
-                  </div>
-                  <ul className="space-y-3">
-                    {analysis.scheduled.map((gap) => (
-                      <li key={`sched-${gap.skill}`} className="text-xs space-y-1">
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="font-semibold leading-snug" style={{ color: "var(--color-ink)" }}>
-                            {gap.skill}
-                          </span>
-                          {gap.coverage && (
-                            <StatusBadge tone={toneForCoverage(gap.coverage)} className="shrink-0">
-                              Later year
-                            </StatusBadge>
-                          )}
-                        </div>
-                        <p className="text-[11px] leading-relaxed" style={{ color: "var(--color-graphite)" }}>
-                          {gap.courseNote} · {gap.demandCitation}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
 
               {/* Progressive disclosure: Counted in your match */}
               {evidenced.length > 0 && (
@@ -845,6 +1065,8 @@ export function GapsPage({
               </details>
             </aside>
           </div>
+          </>
+          )}
         </div>
       </main>
     </div>

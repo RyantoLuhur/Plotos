@@ -1,1 +1,1 @@
-"""LangGraph agents, memory and schemas for CareerRadar AI."""
+"""LangGraph agents, memory and schemas for Plotos."""
