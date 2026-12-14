@@ -45,7 +45,7 @@ interface GapsPageProps {
   onReassess?: () => void;
   reassessBusy?: boolean;
   reassessSummary?: ReassessSummary | null;
-  onConfirmSkill?: (skillName: string) => void;
+  onConfirmSkill?: (skillName: string, targetLevel?: string) => void | Promise<void>;
   onBackHome: () => void;
   coaching?: Coaching | null;
 }
@@ -270,6 +270,23 @@ export function GapsPage({
   const [gapsLoading, setGapsLoading] = useState(() => Boolean(liveMode && job?.id));
   const [gapsError, setGapsError] = useState("");
   const [refiningCoverage, setRefiningCoverage] = useState(false);
+  const [confirmingSkill, setConfirmingSkill] = useState<string | null>(null);
+
+  const handleConfirmLevel = async (skillName: string, targetLevel: string) => {
+    if (confirmingSkill) return;
+    setConfirmingSkill(skillName);
+    try {
+      await onConfirmSkill?.(skillName, targetLevel);
+      if (liveMode && job?.id) {
+        const res = await api<BackendGapsResponse>(`/jobs/${encodeURIComponent(job.id)}/gaps?fast=true`);
+        setBackendAnalysis(res);
+      }
+    } catch {
+      // Keep UI responsive even if background refresh fails.
+    } finally {
+      setConfirmingSkill(null);
+    }
+  };
 
   useEffect(() => {
     if (!liveMode || !job?.id) {
@@ -627,15 +644,16 @@ export function GapsPage({
               <>
                 <button
                   type="button"
-                  onClick={() => onConfirmSkill?.(gap.skill)}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-[10px] border cursor-pointer transition-colors"
+                  disabled={confirmingSkill === gap.skill}
+                  onClick={() => void handleConfirmLevel(gap.skill, gap.target)}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-[10px] border cursor-pointer transition-colors disabled:opacity-50"
                   style={{
                     backgroundColor: "var(--color-paper)",
                     borderColor: "var(--color-mist)",
                     color: "var(--color-ink)",
                   }}
                 >
-                  Confirm level
+                  {confirmingSkill === gap.skill ? "Confirming…" : "Confirm level"}
                 </button>
                 <button
                   type="button"

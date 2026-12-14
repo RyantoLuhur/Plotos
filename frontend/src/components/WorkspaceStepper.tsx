@@ -1,4 +1,5 @@
 import { PlotosMark } from "./PlotosMark";
+import { readMaxStep } from "../world/portals";
 interface WorkspaceStepperProps {
   currentStep: 1 | 2 | 3 | 4 | 5;
   onNavigateStep?: (step: 1 | 2 | 3 | 4 | 5) => void;
@@ -56,7 +57,9 @@ export function WorkspaceStepper({
           {steps.map((step, idx) => {
             const isActive = step.num === currentStep;
             const isDone = step.num < currentStep;
-            const canClick = isDone && Boolean(onNavigateStep);
+            const maxStep = Math.max(currentStep, readMaxStep());
+            const isVisited = !isActive && step.num <= maxStep;
+            const canClick = isVisited && Boolean(onNavigateStep);
 
             return (
               <div key={step.num} className="flex items-center gap-2">
@@ -70,8 +73,11 @@ export function WorkspaceStepper({
                       outlineColor: "var(--color-ember)",
                     }}
                   >
-                    <span className="tabular-nums text-[11px] font-semibold" style={{ color: "var(--color-positive)" }}>
-                      ✓ 0{step.num}
+                    <span
+                      className="tabular-nums text-[11px] font-semibold"
+                      style={{ color: isDone ? "var(--color-positive)" : "var(--color-ember)" }}
+                    >
+                      {isDone ? `✓ 0${step.num}` : `0${step.num}`}
                     </span>
                     <span>{step.label}</span>
                   </button>

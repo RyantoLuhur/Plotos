@@ -59,6 +59,7 @@ export const PORTAL_KEYS: PortalKey[] = ["academy", "explore", "hub", "sharewall
 
 export const LAST_STEP_KEY = "plotos:lastStep";
 export const LAST_PATH_KEY = "plotos:lastPath";
+export const MAX_STEP_KEY = "plotos:maxStep";
 
 export interface PersistedLiveSessionLike {
   version?: number;
@@ -112,6 +113,13 @@ export function readLastStep(): number {
   return Number.isFinite(value) ? Math.min(Math.max(value, 0), 5) : 0;
 }
 
+export function readMaxStep(): number {
+  const session = safeSession();
+  const raw = session?.getItem(MAX_STEP_KEY) ?? "0";
+  const value = Number.parseInt(raw, 10);
+  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 5) : 0;
+}
+
 export function recordReachedStep(step: number, path: string): void {
   if (step < 1 || step > 5) return;
   const session = safeSession();
@@ -120,6 +128,10 @@ export function recordReachedStep(step: number, path: string): void {
     // fresh instead of resurrecting a half-finished assessment.
     session?.setItem(LAST_STEP_KEY, String(step));
     session?.setItem(LAST_PATH_KEY, path);
+    const prevMax = readMaxStep();
+    if (step > prevMax) {
+      session?.setItem(MAX_STEP_KEY, String(step));
+    }
   } catch {
     // Resume metadata is best-effort; never break navigation for it.
   }

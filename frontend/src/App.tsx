@@ -208,6 +208,7 @@ function resetAssessmentOnReload() {
     sessionStorage.removeItem("plotos:careerSearch:v1");
     sessionStorage.removeItem("plotos:lastStep");
     sessionStorage.removeItem("plotos:lastPath");
+    sessionStorage.removeItem("plotos:maxStep");
     localStorage.removeItem("plotos:lastStep");
     localStorage.removeItem("plotos:lastPath");
   } catch {
@@ -1197,46 +1198,73 @@ export function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const confirmSkill = (skillName: string) => {
+  const confirmSkill = async (skillName: string, targetLevel?: string) => {
     const targetLower = skillName.trim().toLowerCase();
-    const nextSkills = skills.map((skill) =>
-      skill.name.trim().toLowerCase() === targetLower
-        ? {
-            ...skill,
-            confirmed: true,
-            evidenceNote: skill.evidenceNote.includes("Confirmed by student")
-              ? skill.evidenceNote
-              : `${skill.evidenceNote} Confirmed by student during review.`,
-          }
-        : skill,
-    );
+    const resolvedLevel: SkillItem["level"] =
+      targetLevel === "Advanced"
+        ? "Advanced"
+        : targetLevel === "Beginner"
+          ? "Beginner"
+          : "Intermediate";
+    const levelRank = (lvl: string) =>
+      lvl === "Advanced" ? 3 : lvl === "Intermediate" ? 2 : lvl === "Beginner" ? 1 : 0;
+
+    let found = false;
+    const nextSkills: SkillItem[] = skills.map((skill) => {
+      if (skill.name.trim().toLowerCase() !== targetLower) return skill;
+      found = true;
+      return {
+        ...skill,
+        level: levelRank(skill.level) >= levelRank(resolvedLevel) ? skill.level : resolvedLevel,
+        confirmed: true,
+        evidenceNote: skill.evidenceNote.includes("Confirmed by student")
+          ? skill.evidenceNote
+          : `${skill.evidenceNote} Confirmed by student during review.`.trim(),
+      };
+    });
+    if (!found && skillName.trim()) {
+      nextSkills.push({
+        id: `sk-confirm-${Date.now()}`,
+        name: skillName.trim(),
+        level: resolvedLevel,
+        evidenceType: "Self-assessed",
+        confirmed: true,
+        evidenceNote: "Confirmed by student during review.",
+      });
+    }
     setSkills(nextSkills);
     if (liveMode) {
       const userId = localStorage.getItem("plotos:userId");
       if (userId) {
-        void api(`/users/${userId}/skills`, {
-          method: "PUT",
-          body: JSON.stringify({
-            skills: nextSkills.filter((s) => s.name.trim()).map((s) => ({
-              name: s.name.trim(),
-              level: s.level,
-              evidenceType: s.evidenceType,
-              confidence: deriveSkillConfidence(s),
-              confirmed: s.confirmed,
-              evidenceNote: s.evidenceNote,
-            })),
-          }),
-        }).catch(() => undefined);
+        try {
+          await api(`/users/${userId}/skills`, {
+            method: "PUT",
+            body: JSON.stringify({
+              skills: nextSkills.filter((s) => s.name.trim()).map((s) => ({
+                name: s.name.trim(),
+                level: s.level,
+                evidenceType: s.evidenceType,
+                confidence: deriveSkillConfidence(s),
+                confirmed: s.confirmed,
+                evidenceNote: s.evidenceNote,
+              })),
+            }),
+          });
+        } catch {
+          // Best-effort sync; keep local confirmation state.
+        }
       }
       setBackendJobs((prev) =>
         prev
           ? prev.map((job) => {
               const promoted = job.unconfirmedSkills.filter((s) => s.toLowerCase() === targetLower);
-              if (!promoted.length) return job;
+              const missingPromoted = job.missingSkills.filter((s) => s.toLowerCase() === targetLower);
+              if (!promoted.length && !missingPromoted.length) return job;
               return {
                 ...job,
-                matchedSkills: [...job.matchedSkills, ...promoted],
+                matchedSkills: [...job.matchedSkills, ...promoted, ...missingPromoted],
                 unconfirmedSkills: job.unconfirmedSkills.filter((s) => s.toLowerCase() !== targetLower),
+                missingSkills: job.missingSkills.filter((s) => s.toLowerCase() !== targetLower),
               };
             })
           : prev,
