@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import tempfile
+import time
 import unicodedata
 from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -44,6 +45,26 @@ DIMENSION_PROMPT_VERSION = "d15-v1"
 DIMENSION_CACHE_TTL_HOURS = 24 * 7
 DIMENSION_EMPTY_CACHE_TTL_HOURS = 6
 DEMAND_CACHE_TTL_HOURS = 24
+
+# Tavily plan/quota failures (for example HTTP 432) are account-wide, so every
+# planned query would fail the same way. Remember the failure briefly: a single
+# run stops hammering the API and a warm run fails fast instead of spending
+# seconds waiting on requests that cannot succeed.
+_SEARCH_FAIL_FAST_STATUS = {401, 403, 429, 432}
+_SEARCH_BLOCK_SECONDS = 300
+_search_blocked_until = 0.0
+_search_blocked_reason = ""
+
+
+def _search_blocked() -> bool:
+    return time.monotonic() < _search_blocked_until
+
+
+def _block_search(reason: str) -> None:
+    global _search_blocked_until, _search_blocked_reason
+    _search_blocked_until = time.monotonic() + _SEARCH_BLOCK_SECONDS
+    _search_blocked_reason = reason
+    logger.warning("Tavily search paused for %ss: %s", _SEARCH_BLOCK_SECONDS, reason)
 
 
 @dataclass
@@ -743,6 +764,11 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
     if cost.budget_exceeded():
         logger.warning("Tavily search skipped: budget exceeded")
         return []
+    if _search_blocked():
+        logger.warning(
+            "Tavily search skipped: %s", _search_blocked_reason or "provider cooldown"
+        )
+        return []
 
     payload = {
         "api_key": settings.search_api_key,
@@ -753,10 +779,12 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
         "include_raw_content": False,
     }
     try:
-        cost.record_search()
         client = get_httpx_client(30.0)
         response = client.post("https://api.tavily.com/search", json=payload)
         response.raise_for_status()
+        # Bill only a request the provider accepted; failed/quota-rejected calls
+        # are not charged by Tavily and must not inflate the cost report.
+        cost.record_search()
         data = response.json()
         results = data.get("results", []) or []
         cleaned: list[dict[str, Any]] = []
@@ -772,6 +800,11 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
             )
         logger.info(f"Tavily search '{query[:60]}' -> {len(cleaned)} results")
         return cleaned
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in _SEARCH_FAIL_FAST_STATUS:
+            _block_search(f"Tavily returned HTTP {exc.response.status_code}")
+        logger.error(f"Tavily search failed for '{query[:60]}': {exc}")
+        return []
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily search failed for '{query[:60]}': {exc}")
         return []
@@ -779,8 +812,15 @@ def tavily_search(query: str, max_results: int = 5) -> list[dict[str, Any]]:
 
 def tavily_extract(urls: list[str]) -> dict[str, str]:
     """Call Tavily Extract API. Returns {url: extracted_text}. Never raises."""
+    import httpx
+
     settings = get_settings()
     if not settings.search_api_key or not urls:
+        return {}
+    if _search_blocked():
+        logger.warning(
+            "Tavily extract skipped: %s", _search_blocked_reason or "provider cooldown"
+        )
         return {}
 
     urls_to_extract = [u for u in urls if u][:5]
@@ -792,6 +832,8 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
         client = get_httpx_client(45.0)
         response = client.post("https://api.tavily.com/extract", json=payload)
         response.raise_for_status()
+        # Extract bills 1 credit per 5 URLs, and only when the call succeeds.
+        cost.record_search()
         data = response.json()
         out: dict[str, str] = {}
         for item in data.get("results", []) or []:
@@ -801,6 +843,11 @@ def tavily_extract(urls: list[str]) -> dict[str, str]:
                 out[url] = text
         logger.info(f"Tavily extract -> {len(out)}/{len(urls_to_extract)} pages")
         return out
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code in _SEARCH_FAIL_FAST_STATUS:
+            _block_search(f"Tavily returned HTTP {exc.response.status_code}")
+        logger.error(f"Tavily extract failed: {exc}")
+        return {}
     except Exception as exc:  # noqa: BLE001 - degrade gracefully
         logger.error(f"Tavily extract failed: {exc}")
         return {}
@@ -840,9 +887,7 @@ def extract_pages(urls: list[str], dimension: str) -> dict[str, str]:
     """
     if not urls:
         return {}
-    # Tavily Extract bills 1 credit per 5 URLs.
-    if urls:
-        cost.record_search()
+    # Billing happens inside ``tavily_extract`` once the provider accepts it.
     return tavily_extract(urls)
 
 

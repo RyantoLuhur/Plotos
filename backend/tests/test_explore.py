@@ -465,6 +465,63 @@ def test_l1_search_dimension_normalizes_keys_and_never_caches_empty(
     assert len(calls) == 3
 
 
+def test_failed_tavily_call_is_not_billed_and_pauses_searches(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import httpx
+
+    from app.services import cost
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "runtime_data_dir", str(tmp_path))
+    monkeypatch.setattr(settings, "search_api_key", "test-key")
+    monkeypatch.setattr(explore_svc, "_search_blocked_until", 0.0)
+    monkeypatch.setattr(explore_svc, "_search_blocked_reason", "")
+    cost.reset()
+
+    calls: list[str] = []
+
+    class _QuotaClient:
+        def post(self, url: str, json=None):  # noqa: A002 - httpx signature
+            calls.append(url)
+            return httpx.Response(432, request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(
+        explore_svc, "get_httpx_client", lambda *_args, **_kwargs: _QuotaClient()
+    )
+
+    assert explore_svc.tavily_search("first query") == []
+    # A rejected call is not charged by Tavily, so it must not be billed here.
+    assert cost.snapshot().search_calls == 0
+    assert len(calls) == 1
+
+    # The account-wide quota failure is remembered: the next dimension (and the
+    # next warm run) fails fast without hitting the provider or billing.
+    assert explore_svc.tavily_search("second query") == []
+    assert explore_svc.extract_pages(["https://example.com/a"], "D1") == {}
+    assert cost.snapshot().search_calls == 0
+    assert len(calls) == 1
+
+    # Once the pause expires a successful call is billed exactly once.
+    monkeypatch.setattr(explore_svc, "_search_blocked_until", 0.0)
+
+    class _OkClient:
+        def post(self, url: str, json=None):  # noqa: A002 - httpx signature
+            request = httpx.Request("POST", url)
+            return httpx.Response(
+                200,
+                json={"results": [{"title": "t", "url": "https://x", "content": "c"}]},
+                request=request,
+            )
+
+    monkeypatch.setattr(
+        explore_svc, "get_httpx_client", lambda *_args, **_kwargs: _OkClient()
+    )
+    results = explore_svc.tavily_search("recovered query")
+    assert results[0]["url"] == "https://x"
+    assert cost.snapshot().search_calls == 1
+
+
 def test_l2_extract_pages_cached_shared_between_d15_and_d6(
     tmp_path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
