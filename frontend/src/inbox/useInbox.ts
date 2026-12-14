@@ -10,7 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/client";
 
-export type InboxKind = "assessment" | "explore" | "roadmap";
+export type InboxKind = "assessment" | "explore" | "roadmap" | "career-search";
 export type InboxStatus = "running" | "ready" | "failed";
 
 export interface InboxItem {
@@ -151,6 +151,21 @@ export function useInbox() {
     nextPollRef.current[input.id] = 0;
   }, []);
 
+  const complete = useCallback((id: string, status: "ready" | "failed", error?: string) => {
+    delete nextPollRef.current[id];
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status,
+              error: status === "failed" ? error || "The process did not finish." : undefined,
+            }
+          : item,
+      ),
+    );
+  }, []);
+
   const markRead = useCallback((id: string) => {
     setItems((prev) => prev.map((item) => (item.id === id ? { ...item, read: true } : item)));
   }, []);
@@ -213,7 +228,10 @@ export function useInbox() {
       }
       const now = Date.now();
       const due = itemsRef.current.filter(
-        (item) => item.status === "running" && (nextPollRef.current[item.id] ?? 0) <= now,
+        (item) =>
+          item.status === "running" &&
+          item.kind !== "career-search" &&
+          (nextPollRef.current[item.id] ?? 0) <= now,
       );
       await Promise.allSettled(
         due.map(async (item) => {
@@ -252,7 +270,7 @@ export function useInbox() {
     };
   }, []);
 
-  return { items, track, markRead, dismiss };
+  return { items, track, complete, markRead, dismiss };
 }
 
 export function toWorldItems(items: InboxItem[]): WorldInboxItem[] {

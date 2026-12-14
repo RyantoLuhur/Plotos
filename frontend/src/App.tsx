@@ -205,6 +205,7 @@ function resetAssessmentOnReload() {
     sessionStorage.removeItem("plotos:selectedJobId");
     sessionStorage.removeItem("plotos:inbox:v1");
     sessionStorage.removeItem("plotos:exploreResume");
+    sessionStorage.removeItem("plotos:careerSearch:v1");
     sessionStorage.removeItem("plotos:lastStep");
     sessionStorage.removeItem("plotos:lastPath");
     localStorage.removeItem("plotos:lastStep");
@@ -229,6 +230,7 @@ export function App() {
   const inboxItems = inbox.items;
   const worldInboxItems = useMemo(() => toWorldItems(inboxItems), [inboxItems]);
   const trackInbox = inbox.track;
+  const completeInbox = inbox.complete;
   const markInboxRead = inbox.markRead;
   const [pendingInboxId, setPendingInboxId] = useState<string | null>(null);
   const [exploreResume, setExploreResume] = useState<ExploreResumeState | null>(readExploreResume);
@@ -491,6 +493,10 @@ export function App() {
       return;
     }
     if (portal === "explore") {
+      if (pending?.kind === "career-search") {
+        navigateToPath("/browse-jobs");
+        return;
+      }
       // Re-entering the building must reopen the run this visitor already has,
       // even when it was started from the fantasy modal or a previous visit.
       // The inbox survives app navigation, so it is the source of truth here.
@@ -553,6 +559,32 @@ export function App() {
       portal: "explore",
     });
   }, [trackInbox]);
+
+  const trackCareerSearch = useCallback((info: {
+    id: string;
+    query: string;
+    location: string;
+    searchMode: "standard" | "freelance";
+  }) => {
+    trackInbox({
+      id: info.id,
+      kind: "career-search",
+      runId: info.id,
+      title: `Career Search · ${info.query}${info.location ? ` · ${info.location}` : ""}`,
+      target: info.query,
+      href: "/browse-jobs",
+      portal: "explore",
+    });
+  }, [trackInbox]);
+
+  const completeCareerSearch = useCallback((info: {
+    id: string;
+    status: "ready" | "failed";
+    totalFound?: number;
+    error?: string;
+  }) => {
+    completeInbox(info.id, info.status, info.error);
+  }, [completeInbox]);
 
   const trackRoadmap = useCallback((info: {
     runId: string;
@@ -1276,6 +1308,8 @@ export function App() {
           onUploadCv={() => navigateToUpload()}
           resumeExplore={exploreResume}
           onExploreStart={trackExplore}
+          onCareerSearchStart={trackCareerSearch}
+          onCareerSearchComplete={completeCareerSearch}
           onExploreReset={() => setExploreResume(null)}
           onBusyChange={setExploreBusy}
           onFindPostings={() => {

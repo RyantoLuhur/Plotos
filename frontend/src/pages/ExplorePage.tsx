@@ -19,6 +19,18 @@ interface ExplorePageProps {
   onBackHome: () => void;
   onUploadCv?: () => void;
   initialTab?: "explore" | "search";
+  onCareerSearchStart?: (info: {
+    id: string;
+    query: string;
+    location: string;
+    searchMode: "standard" | "freelance";
+  }) => void;
+  onCareerSearchComplete?: (info: {
+    id: string;
+    status: "ready" | "failed";
+    totalFound?: number;
+    error?: string;
+  }) => void;
   onViewProfile?: (profile: ExploreProfileResponse) => void;
   onFindPostings?: (profile: ExploreProfileResponse) => void;
   onCompareProfile?: (profile: ExploreProfileResponse) => void;
@@ -139,6 +151,8 @@ export function ExplorePage({
   onBackHome,
   onUploadCv,
   initialTab = "explore",
+  onCareerSearchStart,
+  onCareerSearchComplete,
   onViewProfile,
   onFindPostings,
   onCompareProfile,
@@ -442,7 +456,11 @@ export function ExplorePage({
         <ExploreHeader onBackHome={onBackHome} />
         {renderModeTabs()}
         <main className="flex-1">
-          <CareerSearchPanel onUploadCv={onUploadCv ?? onBackHome} />
+          <CareerSearchPanel
+            onUploadCv={onUploadCv ?? onBackHome}
+            onSearchStart={onCareerSearchStart}
+            onSearchComplete={onCareerSearchComplete}
+          />
         </main>
       </div>
     );

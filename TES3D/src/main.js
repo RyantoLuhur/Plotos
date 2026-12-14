@@ -3793,6 +3793,7 @@ function inboxAge(createdAt) {
 
 function inboxKindIcon(kind) {
   if (kind === 'explore') return '🧭';
+  if (kind === 'career-search') return '🔎';
   if (kind === 'roadmap') return '🗺️';
   return '💼';
 }

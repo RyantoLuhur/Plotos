@@ -42,6 +42,36 @@ interface RawJobSearchResponse {
 
 interface CareerSearchPanelProps {
   onUploadCv: () => void;
+  onSearchStart?: (info: {
+    id: string;
+    query: string;
+    location: string;
+    searchMode: "standard" | "freelance";
+  }) => void;
+  onSearchComplete?: (info: {
+    id: string;
+    status: "ready" | "failed";
+    totalFound?: number;
+    error?: string;
+  }) => void;
+}
+
+const CAREER_SEARCH_STORAGE_KEY = "plotos:careerSearch:v1";
+
+interface StoredCareerSearch {
+  roleInput?: string;
+  locationInput?: string;
+  searchMode?: "standard" | "freelance";
+  response?: RawJobSearchResponse | null;
+}
+
+function readStoredCareerSearch(): StoredCareerSearch {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(CAREER_SEARCH_STORAGE_KEY) ?? "null");
+    return raw && typeof raw === "object" ? (raw as StoredCareerSearch) : {};
+  } catch {
+    return {};
+  }
 }
 
 interface BrowseJobsPageProps {
@@ -67,16 +97,36 @@ function isRemoteJob(job: RawJobItem): boolean {
   return text.includes("remote");
 }
 
-export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
-  const [roleInput, setRoleInput] = useState("");
-  const [locationInput, setLocationInput] = useState("Worldwide");
-  const [searchMode, setSearchMode] = useState<"standard" | "freelance">("standard");
+export function CareerSearchPanel({
+  onUploadCv,
+  onSearchStart,
+  onSearchComplete,
+}: CareerSearchPanelProps) {
+  const [savedInitial] = useState<StoredCareerSearch>(() => readStoredCareerSearch());
+  const [roleInput, setRoleInput] = useState(savedInitial.roleInput ?? "");
+  const [locationInput, setLocationInput] = useState(savedInitial.locationInput ?? "Worldwide");
+  const [searchMode, setSearchMode] = useState<"standard" | "freelance">(
+    savedInitial.searchMode === "freelance" ? "freelance" : "standard",
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [response, setResponse] = useState<RawJobSearchResponse | null>(null);
+  const [response, setResponse] = useState<RawJobSearchResponse | null>(
+    savedInitial.response ?? null,
+  );
   const [filterText, setFilterText] = useState("");
   const [workFilter, setWorkFilter] = useState<"all" | "remote" | "onsite">("all");
   const [selectedJob, setSelectedJob] = useState<RawJobItem | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        CAREER_SEARCH_STORAGE_KEY,
+        JSON.stringify({ roleInput, locationInput, searchMode, response }),
+      );
+    } catch {
+      // Best-effort cache for tab switches.
+    }
+  }, [roleInput, locationInput, searchMode, response]);
 
   useEffect(() => {
     if (!selectedJob) return;
@@ -91,9 +141,11 @@ export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
     const q = queryText.trim();
     if (!q || busy) return;
     const loc = locText.trim() || "Worldwide";
+    const searchId = `career-search:${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     setBusy(true);
     setError("");
     setSelectedJob(null);
+    onSearchStart?.({ id: searchId, query: q, location: loc, searchMode: mode });
 
     if (IS_DUMMY_MODE) {
       const sampleJobs: RawJobItem[] = INITIAL_RANKED_JOBS.map((j) => ({
@@ -129,6 +181,7 @@ export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
         warnings: [],
         jobs: sampleJobs,
       });
+      onSearchComplete?.({ id: searchId, status: "ready", totalFound: sampleJobs.length });
       setBusy(false);
       return;
     }
@@ -143,8 +196,11 @@ export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
         }),
       });
       setResponse(data);
+      onSearchComplete?.({ id: searchId, status: "ready", totalFound: data.totalFound });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not search live jobs right now.");
+      const message = err instanceof Error ? err.message : "Could not search live jobs right now.";
+      setError(message);
+      onSearchComplete?.({ id: searchId, status: "failed", error: message });
     } finally {
       setBusy(false);
     }
@@ -172,7 +228,7 @@ export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
 
   return (
     <>
-      <div className="max-w-[1060px] w-full mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6">
+      <div aria-busy={busy} className="max-w-[1060px] w-full mx-auto px-5 sm:px-8 py-8 sm:py-10 space-y-6">
         {/* Top Heading + Locked Assessment Callout */}
         <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5">
@@ -368,6 +424,22 @@ export function CareerSearchPanel({ onUploadCv }: CareerSearchPanelProps) {
             </div>
           </form>
         </section>
+
+        {busy && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-[12px] border px-4 py-3 text-xs leading-relaxed"
+            style={{
+              backgroundColor: "var(--color-ember-50)",
+              borderColor: "var(--color-ember-100)",
+              color: "var(--color-ink)",
+            }}
+          >
+            Searching live job postings… You can close this window and explore the 3D World—we
+            will notify you in <strong>Messages</strong> when your results are ready.
+          </div>
+        )}
 
         {error && (
           <div
