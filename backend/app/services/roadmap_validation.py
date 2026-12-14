@@ -208,7 +208,13 @@ def validate_roadmap(
             capstone_seen = True
             if index != len(steps):
                 blocking.append(f"Step '{step_name}': the capstone step must be the last step.")
-            if "publish" not in str(step.get("milestone") or "").lower() and "proof" not in str(step.get("milestone") or "").lower():
+            # The prompt asks for the topic to be the publishing proof and the
+            # milestone to be the published evidence ("repo link", "demo URL"),
+            # so either field (or the title) may carry the wording.
+            capstone_text = " ".join(
+                str(step.get(field) or "") for field in ("milestone", "topic", "title")
+            ).lower()
+            if "publish" not in capstone_text and "proof" not in capstone_text:
                 blocking.append(f"Step '{step_name}': the capstone milestone must be publishing proof.")
             if not _goal_capstone_ok(step, goal):
                 blocking.append(

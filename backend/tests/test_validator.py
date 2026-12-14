@@ -240,3 +240,38 @@ def test_roadmap_validator_accepts_a_clean_draft_and_notes_missing_resources():
     )
     assert report["valid"] is True
     assert not report["blocking"]
+
+
+def test_roadmap_capstone_accepts_publishing_wording_in_topic_or_title():
+    draft = _base_draft()
+    capstone = draft["steps"][-1]
+    # Prompt shape: the topic is the publishing proof, the milestone is the
+    # published evidence itself.
+    capstone["topic"] = "Publishing proof of SQL"
+    capstone["title"] = "Publish SQL proof"
+    capstone["milestone"] = "Public GitHub repository with the query notebook"
+
+    report = validate_roadmap(
+        draft,
+        gap=_gap(),
+        job_title="Junior AI Engineer",
+        company="Axiata Digital Labs",
+        allowed_urls={"https://example.com/sql"},
+    )
+    assert report["valid"] is True
+    assert not report["blocking"]
+
+    draft = _base_draft()
+    capstone = draft["steps"][-1]
+    capstone["topic"] = "SQL review"
+    capstone["title"] = "Share what you learned"
+    capstone["milestone"] = "A shared notebook"
+    report = validate_roadmap(
+        draft,
+        gap=_gap(),
+        job_title="Junior AI Engineer",
+        company="Axiata Digital Labs",
+        allowed_urls={"https://example.com/sql"},
+    )
+    assert report["valid"] is False
+    assert any("publishing proof" in issue for issue in report["blocking"])
