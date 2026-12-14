@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plotos · XMUM AI Agent Innovation Competition 2026 (v2)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   THEME · tokens from the Plotos product design system
+   ============================================================ */
+:root{
+  --stage-bg:#0F172A;
+  --canvas:#F8FAFC;
+  --warm:#F1F5F9;
+  --paper:#FFFFFF;
+  --mist:#E2E8F0;
+  --ink:#0F172A;
+  --carbon:#1E293B;
+  --graphite:#475569;
+  --pewter:#64748B;
+  --ember:#3730A3;
+  --ember-deep:#312E81;
+  --ember-50:#EEF2FF;
+  --ember-100:#E0E7FF;
+  --ember-200:#C7D2FE;
+  --positive:#059669;
+  --positive-50:#ECFDF5;
+  --positive-100:#A7F3D0;
+  --warning:#B45309;
+  --warning-50:#FFFBEB;
+  --warning-100:#FDE68A;
+  --danger:#BE123C;
+  --danger-50:#FFF1F2;
+  --danger-100:#FECDD3;
+  --serif:'Instrument Serif',Georgia,serif;
+  --sans:'Inter',ui-sans-serif,system-ui,sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+b{font-weight:600;}
+
+/* ============================================================
+   FIXED 16:9 STAGE (1920 x 1080, scaled to the window)
+   ============================================================ */
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--stage-bg);}
+.deck-viewport{position:fixed;inset:0;overflow:hidden;background:var(--stage-bg);}
+.deck-stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;transform-origin:0 0;background:var(--canvas);}
+.slide{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;display:block;visibility:hidden;opacity:0;pointer-events:none;}
+.slide.active,.slide.visible{visibility:visible;opacity:1;pointer-events:auto;z-index:1;}
+img,video,canvas{max-width:100%;max-height:100%;}
+
+@page{size:1920px 1080px;margin:0;}
+@media print{
+  html,body{width:1920px;height:auto;overflow:visible;background:#fff;}
+  .deck-viewport{position:static;overflow:visible;background:#fff;}
+  .deck-stage{position:static;width:auto;height:auto;transform:none!important;background:none;overflow:visible;}
+  .slide{position:relative;display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:1920px;height:1080px;break-after:page;page-break-after:always;}
+  .slide:last-child{break-after:auto;page-break-after:auto;}
+  .reveal{opacity:1!important;transform:none!important;transition:none!important;}
+  .progress,.edit-toggle,.edit-hotzone,.deck-controls{display:none!important;}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.2s!important;}
+}
+
+/* ============================================================
+   SHARED CHROME  (type floor: body 20px, labels 15px, in a 1920 stage)
+   ============================================================ */
+.slide{
+  background:radial-gradient(1200px 620px at 88% -12%,#EEF2FF 0%,rgba(238,242,255,0) 62%),var(--canvas);
+  color:var(--ink);
+  font-family:var(--sans);
+}
+.navbar{
+  position:absolute;top:0;left:0;right:0;height:78px;
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 76px;background:rgba(255,255,255,.94);
+  border-bottom:1px solid var(--mist);z-index:5;
+}
+.wordmark{font-family:var(--serif);font-size:40px;letter-spacing:-.035em;line-height:1;}
+.nav-meta{font-family:var(--mono);font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--pewter);}
+.nav-section{display:flex;align-items:center;gap:14px;font-size:18px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--ember);}
+.nav-section i{display:block;width:9px;height:9px;border-radius:50%;background:var(--positive);}
+
+.content{position:absolute;left:76px;right:76px;top:126px;bottom:88px;display:flex;flex-direction:column;gap:20px;}
+.fill{flex:1;min-height:0;}
+
+.kicker{font-size:18px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ember);}
+h1{font-family:var(--serif);font-weight:400;font-size:132px;line-height:1.01;letter-spacing:-.025em;}
+h1 em{font-style:italic;color:var(--ember);}
+h2{font-family:var(--serif);font-weight:400;font-size:88px;line-height:1.03;letter-spacing:-.025em;}
+h2 em{font-style:italic;color:var(--ember);}
+.lead{font-size:28px;line-height:1.5;color:var(--graphite);}
+.lead b{color:var(--ink);}
+
+.card{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:32px 34px;}
+.tag{font-family:var(--mono);font-size:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--pewter);}
+.card h3{margin-top:12px;font-size:32px;font-weight:600;letter-spacing:-.015em;line-height:1.2;}
+.card p{margin-top:12px;font-size:22px;line-height:1.45;color:var(--graphite);}
+.card p b{color:var(--ink);}
+.num{font-family:var(--mono);font-weight:500;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1;}
+.badge{display:inline-block;font-size:17px;font-weight:600;padding:8px 14px;border-radius:8px;border:1px solid;white-space:nowrap;}
+.badge.pos{background:var(--positive-50);border-color:var(--positive-100);color:var(--positive);}
+.badge.warn{background:var(--warning-50);border-color:var(--warning-100);color:var(--warning);}
+.badge.dan{background:var(--danger-50);border-color:var(--danger-100);color:var(--danger);}
+.badge.neu{background:var(--paper);border-color:var(--mist);color:var(--graphite);}
+.badge.brand{background:var(--ember-50);border-color:var(--ember-200);color:var(--ember);}
+.badges{display:flex;gap:10px;flex-wrap:wrap;}
+.dotline{display:flex;gap:14px;align-items:flex-start;font-size:22px;line-height:1.4;color:var(--graphite);}
+.dotline i{display:block;width:9px;height:9px;border-radius:50%;flex:0 0 9px;margin-top:11px;background:var(--ember);}
+.dotline.g i{background:var(--positive);}
+.dotline.w i{background:var(--warning);}
+.dotline b{color:var(--ink);}
+
+.foot{position:absolute;left:76px;bottom:32px;font-family:var(--mono);font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--pewter);}
+.pagenum{position:absolute;right:76px;bottom:30px;font-family:var(--mono);font-size:18px;letter-spacing:.06em;color:var(--pewter);font-variant-numeric:tabular-nums;}
+.progress{position:fixed;left:0;bottom:0;height:4px;background:var(--ember);width:0;z-index:1000;transition:width .35s var(--ease);}
+
+.shot{position:relative;border:1px solid var(--mist);border-radius:10px;overflow:hidden;background:linear-gradient(135deg,#F8FAFC 0%,#EEF2FF 100%);}
+.shot img{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;object-position:top left;display:block;z-index:2;}
+.shot.is-missing img{display:none;}
+.shot-fallback{
+  position:absolute;inset:0;z-index:1;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:28px;text-align:center;color:var(--graphite);
+  background:radial-gradient(600px 320px at 50% 0%,rgba(55,48,163,.08),transparent 70%),var(--warm);
+}
+.shot-fallback .fb-kicker{font-family:var(--mono);font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--ember);}
+.shot-fallback .fb-title{font-family:var(--serif);font-size:34px;color:var(--ink);line-height:1.15;}
+.shot-fallback .fb-path{font-family:var(--mono);font-size:14px;color:var(--pewter);background:var(--paper);border:1px solid var(--mist);border-radius:6px;padding:6px 12px;}
+
+.arrow-h,.arrow-v{display:flex;align-items:center;justify-content:center;}
+.arrow-h svg,.arrow-v svg{fill:none;stroke:var(--ember);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;}
+
+/* ============================================================
+   01 · COVER
+   ============================================================ */
+.cover-hero{position:absolute;left:76px;top:220px;width:800px;}
+.cover-hero h1{margin-top:26px;font-size:124px;}
+.cover-hero .lead{margin-top:32px;max-width:760px;}
+.cta-row{margin-top:44px;display:flex;align-items:center;gap:26px;}
+.cta{display:inline-flex;align-items:center;gap:14px;background:var(--ember);color:#fff;border-radius:12px;padding:20px 32px;font-size:22px;font-weight:600;letter-spacing:-.01em;text-decoration:none;transition:background .2s ease;}
+.cta:hover{background:var(--ember-deep);}
+.cta svg{width:22px;height:22px;stroke:#fff;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round;}
+.cta-quiet{font-size:21px;color:var(--pewter);}
+.cover-right{position:absolute;right:76px;top:172px;width:930px;display:flex;flex-direction:column;gap:26px;}
+.cover-shot{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:14px;}
+.cover-shot .bar{display:flex;align-items:center;gap:8px;padding:2px 4px 14px;}
+.cover-shot .bar span{width:11px;height:11px;border-radius:50%;background:var(--mist);display:block;}
+.cover-shot .bar .tag{margin-left:auto;font-size:15px;}
+.cover-shot .shot{aspect-ratio:16/10;}
+.cover-note{display:flex;justify-content:space-between;align-items:center;gap:20px;}
+.cover-note p{font-family:var(--serif);font-size:40px;letter-spacing:-.02em;color:var(--carbon);}
+.cover-note span{font-family:var(--mono);font-size:15px;letter-spacing:.05em;color:var(--pewter);text-align:right;}
+
+/* ============================================================
+   02 · PROBLEM
+   ============================================================ */
+.prob-top{display:grid;grid-template-columns:1.08fr .92fr;gap:20px;height:332px;flex:0 0 332px;}
+.prob-statement{display:flex;flex-direction:column;justify-content:space-between;padding:4px 0;}
+.prob-statement .lead{max-width:860px;}
+.prob-scope{display:flex;flex-direction:column;justify-content:space-between;padding:28px 32px;}
+.prob-scope .big{font-size:32px;line-height:1.3;color:var(--ink);letter-spacing:-.015em;margin-top:8px;}
+.prob-scope .big b{color:var(--ember);}
+.prob-scope .sub{font-size:20px;line-height:1.4;color:var(--graphite);margin-top:8px;}
+.prob-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.prob-cards .card{display:flex;flex-direction:column;padding:26px 32px;}
+.prob-cards .card h3{font-size:32px;}
+.prob-cards .card p{font-size:22px;}
+.prob-cards .stat-row{margin-top:auto;padding-top:14px;display:flex;align-items:baseline;justify-content:space-between;gap:14px;}
+.prob-cards .big-no{margin-top:0;font-size:62px;color:var(--ember);}
+.prob-cards .stat-cap{font-family:var(--mono);font-size:15px;letter-spacing:.05em;text-transform:uppercase;color:var(--pewter);text-align:right;}
+.big-no{margin-top:auto;font-family:var(--mono);font-size:88px;letter-spacing:-.04em;color:var(--ember-200);line-height:1;}
+.prob-foot{flex:0 0 116px;background:var(--ink);border-radius:16px;padding:0 40px;display:flex;align-items:center;justify-content:space-between;gap:30px;}
+.prob-foot p{font-family:var(--serif);font-size:44px;letter-spacing:-.02em;color:#fff;}
+.prob-foot p b{color:var(--ember-200);font-weight:400;font-style:italic;}
+.prob-foot .badge{background:transparent;border-color:#334155;color:#CBD5E1;}
+
+/* ============================================================
+   03 · USERS
+   ============================================================ */
+.user-grid{display:grid;grid-template-columns:.8fr 1.2fr;gap:20px;}
+.user-lead{display:flex;flex-direction:column;justify-content:space-between;gap:30px;padding:6px 0 4px;}
+.user-lead h2{margin-top:16px;}
+.user-stack{display:flex;flex-direction:column;gap:20px;}
+.user-stack .card{flex:1;display:flex;flex-direction:column;}
+.need-list{margin:auto 0;display:flex;flex-direction:column;gap:24px;}
+.need-list .dotline{font-size:26px;}
+.need-list .dotline i{margin-top:12px;}
+.shared{flex:0 0 140px;background:var(--ember-50);border:1px solid var(--ember-200);border-radius:16px;padding:0 38px;display:flex;align-items:center;justify-content:space-between;gap:36px;}
+.shared .tag{color:var(--ember);}
+.shared h3{margin-top:8px;font-size:32px;font-weight:600;letter-spacing:-.015em;}
+.shared p{margin-top:6px;font-size:22px;line-height:1.4;color:var(--graphite);}
+.chips{display:flex;gap:12px;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end;}
+.chips span{font-family:var(--mono);font-size:17px;background:var(--paper);border:1px solid var(--ember-200);border-radius:8px;padding:10px 15px;color:var(--ember-deep);}
+
+/* ============================================================
+   04 · SOLUTION
+   ============================================================ */
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;flex:0 0 auto;}
+.step{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:22px 24px 24px;display:flex;flex-direction:column;gap:10px;}
+.step .n{font-family:var(--mono);font-size:17px;letter-spacing:.06em;color:var(--ember);}
+.step h3{font-size:30px;font-weight:600;letter-spacing:-.015em;line-height:1.15;}
+.step p{font-size:20px;line-height:1.38;color:var(--graphite);}
+.step.on{background:var(--ember);border-color:var(--ember);}
+.step.on .n{color:var(--ember-200);}
+.step.on h3{color:#fff;}
+.step.on p{color:var(--ember-200);}
+.flow-result{display:grid;grid-template-columns:1.42fr 1fr;gap:20px;}
+.flow-shot{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:14px;display:flex;}
+.flow-shot .shot{flex:1;}
+.result-card{display:flex;flex-direction:column;justify-content:space-between;padding:28px 32px;}
+.result-card p{font-size:23px;}
+.result-card .list{display:flex;flex-direction:column;gap:18px;margin-top:24px;}
+.result-card .dotline{font-size:23px;}
+.result-card .dotline i{margin-top:11px;}
+.module-strip{
+  margin-top:18px;padding-top:16px;border-top:1px solid var(--mist);
+  font-size:19px;line-height:1.4;color:var(--graphite);
+}
+.module-strip b{color:var(--ember);}
+
+/* ============================================================
+   05 · AGENT LOOP
+   ============================================================ */
+.loop-head{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;}
+.loop-head h2{font-size:76px;}
+.loop-grid{display:grid;grid-template-columns:1fr 56px 1fr 56px 1fr 56px 1fr;align-items:stretch;flex:0 0 318px;}
+.loop-grid .card{display:flex;flex-direction:column;padding:26px 28px;}
+.loop-grid .card h3{margin-top:12px;}
+.loop-grid .card p{margin-top:10px;font-size:21px;}
+.loop-grid .card .foot-tag{margin-top:auto;padding-top:14px;font-family:var(--mono);font-size:14px;letter-spacing:.07em;text-transform:uppercase;color:var(--ember);}
+.loop-grid .arrow-h svg{width:40px;height:26px;}
+.loop-back{flex:0 0 88px;width:100%;margin-top:-4px;}
+.loop-back svg{width:100%;height:88px;display:block;overflow:visible;}
+.bound{background:var(--ember);border-radius:16px;padding:28px 44px;color:#fff;display:grid;grid-template-columns:.9fr 1.1fr;gap:50px;align-items:center;}
+.bound h3{font-size:40px;font-weight:600;letter-spacing:-.02em;}
+.bound p{margin-top:12px;font-size:22px;line-height:1.48;color:var(--ember-200);}
+.bound ul{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:18px 36px;}
+.bound li{font-size:21px;line-height:1.35;color:var(--ember-200);}
+.bound li b{display:block;color:#fff;font-size:17px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px;font-family:var(--mono);font-weight:500;}
+
+/* ============================================================
+   06 · ARCHITECTURE
+   ============================================================ */
+.arch{display:grid;grid-template-columns:1.15fr .85fr;gap:20px;}
+.stack{display:flex;flex-direction:column;}
+.stack .layer,.stack .split{flex:1;}
+.stack .conn{flex:0 0 40px;}
+.layer{background:var(--paper);border:1px solid var(--mist);border-radius:14px;padding:18px 26px;display:flex;align-items:center;gap:24px;min-width:0;}
+.layer .tag{flex:0 0 132px;font-size:15px;}
+.layer h3{font-size:29px;font-weight:600;letter-spacing:-.015em;line-height:1.15;}
+.layer p{font-size:20px;line-height:1.35;color:var(--graphite);margin-top:5px;}
+.layer.ink{background:var(--ink);border-color:var(--ink);}
+.layer.ink h3{color:#fff;}
+.layer.ink p{color:#A5B4C8;}
+.layer.ink .tag{color:#94A3B8;}
+.layer.brand{background:var(--ember-50);border-color:var(--ember-200);}
+.layer.brand .tag{color:var(--ember);}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.split .layer{flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;}
+.split .layer .tag{flex:0 0 auto;}
+.conn{display:flex;align-items:center;justify-content:center;}
+.conn svg{width:26px;height:32px;fill:none;stroke:var(--ember);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;}
+.arch-side{display:flex;flex-direction:column;gap:20px;min-height:0;}
+.rule{flex:1.15;display:flex;flex-direction:column;padding:28px 32px;}
+.rule h3{font-size:38px;line-height:1.1;}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:auto 0;}
+.duo > div{background:var(--warm);border:1px solid var(--mist);border-radius:12px;padding:22px 24px 24px;}
+.duo .tag{font-size:15px;}
+.duo .tag.ember{color:var(--ember);}
+.duo ul{list-style:none;margin-top:14px;display:flex;flex-direction:column;gap:10px;font-size:24px;color:var(--carbon);}
+.rule .badges{padding-top:8px;}
+.world-card{flex:.85;display:grid;grid-template-columns:1.05fr .95fr;gap:20px;padding:22px 24px;align-items:stretch;min-height:0;}
+.world-card .world-copy{display:flex;flex-direction:column;justify-content:space-between;}
+.world-card h3{font-size:28px;margin-top:8px;}
+.world-card p{font-size:19px;margin-top:8px;line-height:1.4;}
+.world-card .shot{min-height:160px;border-radius:12px;}
+.world-card .shot img{object-position:center center;}
+
+/* ============================================================
+   07 · DEMO
+   ============================================================ */
+.demo-head{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-end;}
+.demo-head h2{margin-top:10px;font-size:80px;}
+.demo-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.demo-card{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:14px 14px 22px;display:flex;flex-direction:column;gap:18px;min-height:0;}
+.demo-card .shot{flex:1;min-height:0;}
+.demo-card .txt{padding:0 12px;}
+.demo-card .time{font-family:var(--mono);font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--ember);}
+.demo-card h3{margin-top:8px;font-size:31px;font-weight:600;letter-spacing:-.015em;line-height:1.15;}
+.demo-card p{margin-top:8px;font-size:21px;line-height:1.4;color:var(--graphite);}
+.demo-note{flex:0 0 84px;background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:0 32px;display:flex;align-items:center;justify-content:space-between;gap:30px;}
+.demo-note p{font-size:22px;color:var(--graphite);}
+.demo-note p b{color:var(--ink);}
+
+/* ============================================================
+   08 · RELIABILITY
+   ============================================================ */
+.rel{display:grid;grid-template-columns:.8fr 1.2fr;gap:20px;}
+.rel-big{background:var(--ember);border-radius:16px;padding:44px 42px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;}
+.rel-big .tag{color:var(--ember-200);}
+.rel-big .num{font-size:214px;color:#fff;}
+.rel-big p{font-size:27px;line-height:1.45;color:var(--ember-200);margin-top:20px;}
+.rel-big p b{color:#fff;}
+.rel-big .badge{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3);color:#fff;}
+.rel-grid{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:20px;}
+.rel-grid .card{display:flex;flex-direction:column;padding:28px 32px;}
+.rel-grid .card h3{font-size:35px;}
+.rel-grid .card p{font-size:23px;}
+.rel-grid .big-no{font-size:66px;}
+
+/* ============================================================
+   09 · PRODUCTION
+   ============================================================ */
+.prod-top{display:grid;grid-template-columns:1fr 56px 1fr 56px 1fr;align-items:stretch;flex:0 0 330px;}
+.prod-card{display:flex;flex-direction:column;}
+.prod-card h3{font-size:44px;}
+.prod-card p{font-size:22px;}
+.prod-card .mono-big{margin-top:auto;padding-top:18px;font-family:var(--mono);font-size:20px;letter-spacing:-.01em;color:var(--ember);}
+.prod-top .arrow-h svg{width:40px;height:26px;}
+.prod-card.brand{background:var(--ember-50);border-color:var(--ember-200);}
+.prod-card.brand .tag{color:var(--ember);}
+.prod-card.dark{background:var(--ink);border-color:var(--ink);}
+.prod-card.dark .tag{color:#94A3B8;}
+.prod-card.dark h3{color:#fff;}
+.prod-card.dark p{color:#A5B4C8;}
+.prod-card.dark .mono-big{color:var(--ember-200);}
+.prod-bottom{display:grid;grid-template-columns:1.1fr .9fr;gap:20px;}
+.prod-bottom .card{display:flex;flex-direction:column;}
+.prod-bottom .list{display:flex;flex-direction:column;gap:24px;margin:auto 0;}
+.prod-bottom .dotline{font-size:25px;}
+.prod-bottom .dotline i{margin-top:12px;}
+.prod-bottom .card h3{font-size:38px;}
+.prod-bottom .card p{font-size:23px;}
+.caveat{background:var(--warning-50);border-color:var(--warning-100);}
+.caveat .tag{color:var(--warning);}
+.caveat .badge{margin-top:auto;align-self:flex-start;}
+
+/* ============================================================
+   10 · COST
+   ============================================================ */
+.cost{display:grid;grid-template-columns:1.34fr .66fr;gap:20px;}
+.cost-left{display:flex;flex-direction:column;gap:20px;min-height:0;}
+.cost-head{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:30px;}
+.cost-head h2{margin-top:10px;font-size:82px;}
+.cost-table{background:var(--paper);border:1px solid var(--mist);border-radius:16px;overflow:hidden;flex:1;display:flex;flex-direction:column;min-height:0;}
+.cost-row{display:grid;grid-template-columns:1.65fr .85fr .85fr .65fr;align-items:center;padding:0 34px;flex:1;border-bottom:1px solid var(--mist);}
+.cost-row:last-child{border-bottom:0;}
+.cost-row.head{flex:0 0 58px;background:var(--ink);}
+.cost-row.head span{font-family:var(--mono);font-size:16px;letter-spacing:.08em;text-transform:uppercase;color:#CBD5E1;}
+.cost-row .name{font-size:29px;font-weight:600;letter-spacing:-.015em;}
+.cost-row .name small{display:block;font-size:19px;font-weight:400;color:var(--pewter);margin-top:4px;letter-spacing:0;}
+.cost-row .v{font-family:var(--mono);font-size:33px;font-variant-numeric:tabular-nums;letter-spacing:-.03em;}
+.cost-row .v small{display:block;font-size:16px;color:var(--pewter);letter-spacing:0;margin-top:4px;}
+.cost-row .save{font-family:var(--mono);font-size:28px;color:var(--positive);font-weight:500;}
+.cost-row.total{background:var(--ember-50);}
+.cost-row.total .name,.cost-row.total .v{color:var(--ember-deep);}
+.cost-note{flex:0 0 auto;font-size:21px;line-height:1.45;color:var(--graphite);padding:0 6px;}
+.cost-note b{color:var(--ink);}
+.cost-side{display:flex;flex-direction:column;gap:20px;}
+.cost-side .big{flex:1;display:flex;flex-direction:column;justify-content:space-between;padding:28px 32px;}
+.cost-side .big .num{font-size:110px;color:var(--ember);}
+.cost-side .big .row{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--mist);padding-top:16px;font-family:var(--mono);font-size:17px;letter-spacing:.05em;text-transform:uppercase;color:var(--pewter);}
+.cost-side .big .row span:last-child{color:var(--positive);font-weight:500;}
+.cost-side .pilot{background:var(--ink);border-color:var(--ink);padding:28px 32px;}
+.cost-side .pilot .tag{color:#94A3B8;}
+.cost-side .pilot .num{font-size:52px;color:#fff;margin-top:12px;white-space:nowrap;}
+.cost-side .pilot p{color:#CBD5E1;margin-top:12px;font-size:20px;line-height:1.42;}
+.cost-side .pilot p b{color:#A7F3D0;}
+
+/* ============================================================
+   11 · IMPACT
+   ============================================================ */
+.impact-head{flex:0 0 auto;display:flex;align-items:flex-end;justify-content:space-between;gap:40px;}
+.impact-head h2{font-size:84px;}
+.impact-head .lead{max-width:560px;padding-bottom:10px;}
+.road{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;}
+.stage{background:var(--paper);border:1px solid var(--mist);border-radius:16px;padding:32px 30px;display:flex;flex-direction:column;position:relative;}
+.stage .no{font-family:var(--mono);font-size:104px;letter-spacing:-.04em;color:var(--ember-200);line-height:1;}
+.stage h3{margin-top:auto;font-size:40px;font-weight:600;letter-spacing:-.015em;line-height:1.12;}
+.stage p{margin-top:16px;font-size:25px;line-height:1.4;color:var(--graphite);}
+.no-row{display:flex;justify-content:space-between;align-items:flex-start;}
+.stage.now{background:var(--ember);border-color:var(--ember);}
+.stage.now .no{color:var(--ember-200);}
+.stage.now h3{color:#fff;}
+.stage.now p{color:var(--ember-200);}
+.gain{flex:0 0 150px;display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
+.gain > div{background:var(--ember-50);border:1px solid var(--ember-200);border-radius:16px;padding:0 28px;display:flex;flex-direction:column;justify-content:center;}
+.gain .tag{color:var(--ember);}
+.gain p{margin-top:8px;font-size:25px;line-height:1.35;color:var(--carbon);}
+
+/* ============================================================
+   12 · CLOSE
+   ============================================================ */
+.close{display:grid;grid-template-columns:1.12fr .88fr;gap:20px;}
+.close-dark{background:var(--ember-deep);border-radius:16px;padding:54px;color:#fff;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;}
+.close-dark .wordmark{font-size:64px;color:#fff;position:relative;z-index:2;}
+.close-dark h2{font-size:112px;color:#fff;max-width:760px;position:relative;z-index:2;}
+.close-dark h2 em{color:var(--ember-200);}
+.close-dark .footline{font-family:var(--mono);font-size:16px;letter-spacing:.06em;text-transform:uppercase;color:var(--ember-200);position:relative;z-index:2;line-height:1.5;}
+.close-radar{position:absolute;right:-110px;top:-70px;width:560px;height:560px;opacity:.5;max-width:none;max-height:none;}
+.close-radar circle{fill:none;stroke:rgba(199,210,254,.35);}
+.close-side{display:flex;flex-direction:column;gap:20px;}
+.url{display:inline-block;font-family:var(--mono);font-size:30px;color:var(--ember);margin-top:12px;letter-spacing:-.02em;text-decoration:none;}
+.url:hover{text-decoration:underline;}
+.qr-row{display:flex;align-items:center;gap:28px;margin-top:22px;}
+.qr{flex:0 0 auto;border:1px solid var(--mist);border-radius:12px;padding:8px;background:#fff;line-height:0;}
+.qr svg{width:206px;height:206px;display:block;max-width:none;max-height:none;}
+.qr-row p{margin:0;font-size:21px;line-height:1.45;color:var(--graphite);}
+.ask{flex:1;display:flex;flex-direction:column;}
+.ask-list{flex:1;display:flex;flex-direction:column;justify-content:space-around;margin-top:18px;}
+.ask-list div{display:flex;gap:18px;align-items:baseline;font-size:25px;line-height:1.3;color:var(--carbon);}
+.ask-list span{font-family:var(--mono);font-size:19px;color:var(--ember);}
+.ask .src{margin-top:14px;padding-top:16px;border-top:1px solid var(--mist);font-size:19px;line-height:1.45;color:var(--pewter);}
+
+/* ============================================================
+   REVEAL + EDIT MODE
+   ============================================================ */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .45s var(--ease),transform .45s var(--ease);}
+.reveal.on,.editing .reveal,.show-all .reveal{opacity:1;transform:none;}
+
+[contenteditable="true"]{outline:1px dashed var(--ember);outline-offset:6px;border-radius:2px;}
+.deck-controls{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:1000;display:flex;align-items:center;gap:10px;opacity:.38;transition:opacity .25s ease;}
+.deck-controls:hover,.deck-controls:focus-within{opacity:1;}
+.deck-controls button{width:44px;height:44px;border-radius:50%;border:1px solid var(--mist);background:#fff;color:var(--ember);cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:500;}
+.deck-controls button:hover,.deck-controls button.active{background:var(--ember);color:#fff;border-color:var(--ember);}
+.deck-controls svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;}
+.deck-controls .count{min-width:68px;text-align:center;font-family:var(--mono);font-size:14px;letter-spacing:.06em;color:var(--pewter);font-variant-numeric:tabular-nums;}
+.edit-hotzone{position:fixed;top:0;left:0;width:80px;height:80px;z-index:10000;}
+.edit-toggle{position:fixed;top:18px;left:18px;width:42px;height:42px;border-radius:10px;border:1px solid var(--mist);background:#fff;color:var(--graphite);cursor:pointer;opacity:0;pointer-events:none;transition:opacity .3s ease;z-index:10001;display:flex;align-items:center;justify-content:center;}
+.edit-toggle svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.edit-toggle.show,.edit-toggle.active{opacity:1;pointer-events:auto;}
+.edit-toggle.active{background:var(--ember);color:#fff;border-color:var(--ember);}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+  <main class="deck-stage" id="deckStage">
+
+    <!-- ===================== 01 · COVER ===================== -->
+    <!-- NOTES 0:00-0:20 · "We built Plotos: career intelligence that shows its work." -->
+    <section class="slide title-slide active">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-meta">XMUM AI Agent Innovation Competition 2026</div>
+      </div>
+
+      <div class="cover-hero">
+        <div class="kicker reveal" data-step="0">Evidence-first career intelligence</div>
+        <h1 class="reveal" data-step="0">Know your gap.<br><em>Prove</em> your path.</h1>
+        <p class="lead reveal" data-step="0">Plotos reads a CV and a curriculum, ranks real job ads, and shows what is covered, what is missing, and what to learn next.</p>
+        <div class="cta-row reveal" data-step="1">
+          <a class="cta" href="https://plotos-henna.vercel.app/" target="_blank" rel="noopener">Open the live prototype
+            <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <div class="cta-quiet">Ten-minute walkthrough</div>
+        </div>
+      </div>
+
+      <div class="cover-right">
+        <div class="cover-shot reveal" data-step="0">
+          <div class="bar"><span></span><span></span><span></span><div class="tag">plotos-henna.vercel.app</div></div>
+          <div class="shot">
+            <img src="demo_pic/report_pic/home_landingpage.png" data-fallback="https://github.com/user-attachments/assets/76a19dec-8f29-4526-9bf0-0cb5aa7cd054" alt="Plotos landing page">
+            <div class="shot-fallback"><div class="fb-kicker">Plotos · Landing</div><div class="fb-title">Understand the market. Identify your gaps.</div><div class="fb-path">demo_pic/report_pic/home_landingpage.png</div></div>
+          </div>
+        </div>
+        <div class="cover-note reveal" data-step="1">
+          <p>Your next step, with evidence.</p>
+          <span>Ryanto · Himawan · Matthew · Lucylynne</span>
+        </div>
+      </div>
+
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">01 / 12</div>
+    </section>
+
+    <!-- ===================== 02 · PROBLEM ===================== -->
+    <!-- NOTES 0:20-1:15 · Fragmentation + chatbot hallucinations + exploratory survey (n=15). -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>The problem</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="prob-top">
+          <div class="prob-statement">
+            <div>
+              <div class="kicker reveal" data-step="0">Problem definition</div>
+              <h2 class="reveal" data-step="0" style="margin-top:16px">Students <em>guess</em><br>the gap.</h2>
+            </div>
+            <p class="lead reveal" data-step="0">A degree outline, a live job ad, and a CV each tell a different story. Nobody reconciles them.</p>
+          </div>
+          <div class="card prob-scope reveal" data-step="1">
+            <div class="tag">Why not portals or ChatGPT?</div>
+            <div>
+              <p class="big">Not a job board. Not a <b>guessing chatbot</b>.</p>
+              <p class="sub">Portals ignore university syllabi. General chatbots invent URLs and shift scores across prompts.</p>
+            </div>
+            <div class="badges">
+              <span class="badge brand">4 live job engines</span>
+              <span class="badge neu">Deterministic Python math</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="prob-cards fill">
+          <div class="card reveal" data-step="2">
+            <div class="tag">01 · Uncertainty</div>
+            <h3>Unsure if skills are enough</h3>
+            <p>Job boards, degree handbooks, and career blogs never line up against a student's own syllabus.</p>
+            <div class="stat-row">
+              <div class="big-no">10/15</div>
+              <div class="stat-cap">unsure their skills<br>meet employer needs</div>
+            </div>
+          </div>
+          <div class="card reveal" data-step="2">
+            <div class="tag">02 · Trust gap</div>
+            <h3>AI advice without citations</h3>
+            <p>"Learn Python" does not say which employer asked, in which live ad, or how often it appears.</p>
+            <div class="stat-row">
+              <div class="big-no">11/15</div>
+              <div class="stat-cap">require clear sources<br>to trust AI advice</div>
+            </div>
+          </div>
+          <div class="card reveal" data-step="2">
+            <div class="tag">03 · Wasted effort</div>
+            <h3>Wrong skills, learned too late</h3>
+            <p>Students chase irrelevant skills or spot gaps in Year 4, when electives can no longer change.</p>
+            <div class="stat-row">
+              <div class="big-no">13/15</div>
+              <div class="stat-cap">spent time on a skill<br>irrelevant to the role</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="prob-foot reveal" data-step="3">
+          <p>Not a lack of information. A lack of <b>reconciliation</b>.</p>
+          <span class="badge">Exploratory student survey · n = 15 (indicative)</span>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">02 / 12</div>
+    </section>
+
+    <!-- ===================== 03 · USERS ===================== -->
+    <!-- NOTES 1:15-1:55 · Two users: student (early + final year) and career centre. Same evidence. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Who it is for</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="user-grid fill">
+          <div class="user-lead">
+            <div>
+              <div class="kicker reveal" data-step="0">Target users</div>
+              <h2 class="reveal" data-step="0">Year one<br>to <em>final year.</em></h2>
+            </div>
+            <p class="lead reveal" data-step="0">Two groups, one evidence base: students planning skills across their degree, and career teams planning support.</p>
+          </div>
+
+          <div class="user-stack">
+            <div class="card reveal" data-step="1">
+              <div class="tag">Students · Years 1–2 &amp; final year</div>
+              <div class="need-list">
+                <div class="dotline"><i></i><span><b>Which skills</b> actually appear in live ads for the target role</span></div>
+                <div class="dotline"><i></i><span><b>Which courses</b> already cover them—now or scheduled later</span></div>
+                <div class="dotline"><i></i><span><b>What to build and prove next</b>, in priority order</span></div>
+              </div>
+            </div>
+            <div class="card reveal" data-step="1">
+              <div class="tag">Career Services · faculty committees</div>
+              <div class="need-list">
+                <div class="dotline"><i></i><span><b>Live market signal</b> with citations, not last year's survey</span></div>
+                <div class="dotline"><i></i><span><b>Coverage gaps</b> between current electives and hiring demand</span></div>
+                <div class="dotline"><i></i><span><b>Repeatable snapshots</b> for advising and syllabus reviews</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="shared reveal" data-step="2">
+          <div>
+            <div class="tag">Shared evidence base</div>
+            <h3>One pipeline, two outputs</h3>
+            <p>A student and their adviser look at the same audited numbers.</p>
+          </div>
+          <div class="chips">
+            <span>Ranked jobs</span>
+            <span>Coverage map</span>
+            <span>Cited gaps</span>
+            <span>Explore D1–D6</span>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">03 / 12</div>
+    </section>
+
+    <!-- ===================== 04 · SOLUTION ===================== -->
+    <!-- NOTES 1:55-2:50 · Walk the five steps. Point at the ranked jobs screenshot + note Explore & 3D World. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>The solution</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="flow">
+          <div class="step reveal" data-step="0"><div class="n">01</div><h3>Upload</h3><p>CV and optional curriculum PDF, parsed in memory.</p></div>
+          <div class="step reveal" data-step="0"><div class="n">02</div><h3>Confirm</h3><p>Every extracted skill and course is editable first.</p></div>
+          <div class="step reveal" data-step="0"><div class="n">03</div><h3>Rank jobs</h3><p>Live ads scored in Python, never by the LLM.</p></div>
+          <div class="step reveal" data-step="0"><div class="n">04</div><h3>Prove the gap</h3><p>Prove, learn, or scheduled in later semesters.</p></div>
+          <div class="step on reveal" data-step="0"><div class="n">05</div><h3>Plan &amp; prove</h3><p>Learn → Build → Prove roadmap + capstone review.</p></div>
+        </div>
+
+        <div class="flow-result fill">
+          <div class="flow-shot reveal" data-step="1">
+            <div class="shot">
+              <img src="demo_pic/report_pic/ranked_job2.png" alt="Ranked job postings with market snapshot">
+              <div class="shot-fallback"><div class="fb-kicker">Step 3 · Market Snapshot</div><div class="fb-title">Ranked Live Jobs &amp; Skill Demand</div><div class="fb-path">demo_pic/report_pic/ranked_job2.png</div></div>
+            </div>
+          </div>
+          <div class="card result-card reveal" data-step="2">
+            <div>
+              <div class="tag">What the student gets</div>
+              <h3>A shortlist they can defend</h3>
+              <p>Each posting carries a reproducible score, matched skills, and cited gaps.</p>
+              <div class="list">
+                <div class="dotline g"><i></i><span><b>Deterministic scores</b> computed in Python</span></div>
+                <div class="dotline w"><i></i><span><b>Verified links &amp; quotes</b> in roadmaps and capstone review</span></div>
+                <div class="dotline"><i></i><span><b>Human-gated saves</b>—nothing persists without approval</span></div>
+              </div>
+              <div class="module-strip"><b>Plus:</b> No-CV <b>Explore Mode (D1–D6)</b> &amp; a shared <b>3D World</b> campus with Share Wall.</div>
+            </div>
+            <div class="badges">
+              <span class="badge pos">Covered</span>
+              <span class="badge warn">Needs proof</span>
+              <span class="badge dan">Missing</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">04 / 12</div>
+    </section>
+
+    <!-- ===================== 05 · AGENT ===================== -->
+    <!-- NOTES 2:50-3:40 · Plan, act, observe, refine. Autonomy is bounded to max 1 retry. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Why it is an agent</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="loop-head reveal" data-step="0">
+          <h2>Plan. Act. Observe. <em>Refine.</em></h2>
+          <span class="badge pos">Autonomy with a ceiling</span>
+        </div>
+
+        <div class="loop-grid">
+          <div class="card reveal" data-step="1">
+            <div class="tag">01 · Plan</div>
+            <h3>Plan the search</h3>
+            <p>LangGraph normalises the role and location and plans targeted queries instead of guessing from memory.</p>
+            <div class="foot-tag">agent · profile + market</div>
+          </div>
+          <div class="arrow-h reveal" data-step="1"><svg viewBox="0 0 40 26"><path d="M3 13h32M25 4l10 9-10 9"/></svg></div>
+          <div class="card reveal" data-step="1">
+            <div class="tag">02 · Act</div>
+            <h3>Call real tools</h3>
+            <p>SerpApi queries 4 engines in parallel, with Tavily fallback and in-memory PDF parsing.</p>
+            <div class="foot-tag">tools · serpapi (4) + tavily</div>
+          </div>
+          <div class="arrow-h reveal" data-step="2"><svg viewBox="0 0 40 26"><path d="M3 13h32M25 4l10 9-10 9"/></svg></div>
+          <div class="card reveal" data-step="2">
+            <div class="tag">03 · Observe</div>
+            <h3>Validate evidence</h3>
+            <p>Python deduplicates ads, checks sample size, verifies quotes and URLs, and rejects bad JSON.</p>
+            <div class="foot-tag">validator · python</div>
+          </div>
+          <div class="arrow-h reveal" data-step="2"><svg viewBox="0 0 40 26"><path d="M3 13h32M25 4l10 9-10 9"/></svg></div>
+          <div class="card reveal" data-step="2">
+            <div class="tag">04 · Refine</div>
+            <h3>Retry or stop</h3>
+            <p>Thin or invalid output triggers at most one bounded retry or a clear fallback—never invented data.</p>
+            <div class="foot-tag">control · max 1 retry</div>
+          </div>
+        </div>
+
+        <div class="loop-back reveal" data-step="2">
+          <svg viewBox="0 0 1768 88" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M1568 2 V44 Q1568 58 1552 58 H216 Q200 58 200 44 V14" fill="none" stroke="var(--ember)" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="2 9"/>
+            <path d="M190 24 L200 8 L210 24" fill="none" stroke="var(--ember)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="574" y="36" width="620" height="44" rx="22" fill="#F8FAFC" stroke="#C7D2FE"/>
+            <text x="884" y="65" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="18" letter-spacing="1" fill="#475569">BOUNDED RETRY · MAX 1 PASS · NO INVENTED CLAIMS</text>
+          </svg>
+        </div>
+
+        <div class="bound reveal fill" data-step="3">
+          <div>
+            <h3>Bounded on purpose</h3>
+            <p>Autonomy covers research and drafting. Anything that updates the saved profile, skill level, or roadmap waits for a human click.</p>
+          </div>
+          <ul>
+            <li><b>Confirm</b>Profile &amp; courses before scoring</li>
+            <li><b>Approve</b>Roadmap &amp; capstone skill upgrades</li>
+            <li><b>Override</b>Any extracted field</li>
+            <li><b>Stop</b>No evidence, no claim</li>
+          </ul>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">05 / 12</div>
+    </section>
+
+    <!-- ===================== 06 · ARCHITECTURE ===================== -->
+    <!-- NOTES 3:40-4:20 · Four layers + Deterministic scoring rule + Shared 3D World showcase. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Architecture</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="arch fill">
+          <div class="stack">
+            <div class="layer reveal" data-step="0"><div class="tag">Client</div><div><h3>React 19 + Vite + Three.js</h3><p>Assessment, Explore, Workspace, and embedded 3D campus over REST, SSE &amp; WebSocket</p></div></div>
+            <div class="conn reveal" data-step="0"><svg viewBox="0 0 26 32"><path d="M13 2v23M5 18l8 9 8-9"/></svg></div>
+            <div class="layer brand reveal" data-step="0"><div class="tag">API &amp; Agent</div><div><h3>FastAPI + LangGraph</h3><p>Compiled 8-step assessment graph, parallel Explore D1–D6 pipeline, streamed SSE</p></div></div>
+            <div class="conn reveal" data-step="1"><svg viewBox="0 0 26 32"><path d="M13 2v23M5 18l8 9 8-9"/></svg></div>
+            <div class="split reveal" data-step="1">
+              <div class="layer"><div class="tag">Reasoning</div><div><h3>DeepSeek</h3><p>PDF parsing, extraction &amp; drafting—always validated after</p></div></div>
+              <div class="layer"><div class="tag">Evidence</div><div><h3>SerpApi (4) + Tavily</h3><p>Google Jobs, Glassdoor, Indeed, Upwork + cited web facts</p></div></div>
+            </div>
+            <div class="conn reveal" data-step="1"><svg viewBox="0 0 26 32"><path d="M13 2v23M5 18l8 9 8-9"/></svg></div>
+            <div class="layer ink reveal" data-step="1"><div class="tag">Data</div><div><h3>24 tables · SQLite locally, PostgreSQL live</h3><p>Shared cross-user role caches, cost ledger, and episodic memory</p></div></div>
+          </div>
+
+          <div class="arch-side">
+            <div class="card rule reveal" data-step="2">
+              <div class="tag">Design rule</div>
+              <h3>The model never does arithmetic</h3>
+              <p>Scores, demand shares, and quote checks run in Python. The LLM proposes; code verifies.</p>
+              <div class="duo">
+                <div>
+                  <div class="tag">LLM does</div>
+                  <ul><li>PDF extraction</li><li>Prose &amp; plan</li><li>Capstone rubric</li></ul>
+                </div>
+                <div>
+                  <div class="tag ember">Python does</div>
+                  <ul><li>Match scores</li><li>Demand %</li><li>Quote &amp; URL checks</li></ul>
+                </div>
+              </div>
+              <div class="badges">
+                <span class="badge pos">Schema checked</span>
+                <span class="badge neu">Citation bound</span>
+              </div>
+            </div>
+
+            <div class="card world-card reveal" data-step="3">
+              <div class="world-copy">
+                <div>
+                  <div class="tag">Shared 3D World</div>
+                  <h3>Peer campus, 0 LLM calls</h3>
+                  <p>Three.js floating islands, Share Wall, and WebSocket chat (up to 32 live users) with portals into every career tool.</p>
+                </div>
+                <div class="badges"><span class="badge brand">Runs in WebGL</span></div>
+              </div>
+              <div class="shot">
+                <img src="demo_pic/report_pic/world.png" data-fallback="https://github.com/user-attachments/assets/edbad4b1-bbe4-4c3b-9cc0-14f8b9412849" alt="Plotos 3D World floating campus">
+                <div class="shot-fallback"><div class="fb-kicker">Plotos World</div><div class="fb-title">3D Campus &amp; Share Wall</div><div class="fb-path">Three.js · WebGL</div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">06 / 12</div>
+    </section>
+
+    <!-- ===================== 07 · DEMO ===================== -->
+    <!-- NOTES 4:20-6:45 · Live demo. Warm cache already primed. 3 steps only.
+         Step 1: upload both PDFs, edit one extracted field.
+         Step 2: open one job, show matched skills, then one gap marked needs proof.
+         Step 3: open verified roadmap + capstone review, approve it, show Explore D1-D6.
+         Backup: 1080p recording of the same flow, plus an offline deterministic mode if venue Wi-Fi drops. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Live demo</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="demo-head">
+          <div>
+            <div class="kicker reveal" data-step="0">Live walkthrough · about two minutes</div>
+            <h2 class="reveal" data-step="0">Three steps, <em>one</em> story.</h2>
+          </div>
+          <span class="badge pos reveal" data-step="0">Warm cache primed</span>
+        </div>
+
+        <div class="demo-grid fill">
+          <div class="demo-card reveal" data-step="1">
+            <div class="shot">
+              <img src="demo_pic/report_pic/intake.png" alt="Upload and confirmation screen">
+              <div class="shot-fallback"><div class="fb-kicker">Step 1 · Intake</div><div class="fb-title">PDF Upload &amp; Confirmation</div><div class="fb-path">demo_pic/report_pic/intake.png</div></div>
+            </div>
+            <div class="txt">
+              <div class="time">Step 1 · 40 sec</div>
+              <h3>CV in, profile confirmed</h3>
+              <p>Upload CV and curriculum PDFs, then edit one extracted field before scoring runs.</p>
+            </div>
+          </div>
+          <div class="demo-card reveal" data-step="1">
+            <div class="shot">
+              <img src="demo_pic/report_pic/career_gap.png" alt="Career gap analysis screen">
+              <div class="shot-fallback"><div class="fb-kicker">Step 2 · Gaps</div><div class="fb-title">Ranked Jobs &amp; Course Coverage</div><div class="fb-path">demo_pic/report_pic/career_gap.png</div></div>
+            </div>
+            <div class="txt">
+              <div class="time">Step 2 · 50 sec</div>
+              <h3>Ranked jobs and the gap</h3>
+              <p>Inspect one ranked job, matched skills, and a priority gap separated into learn vs. prove.</p>
+            </div>
+          </div>
+          <div class="demo-card reveal" data-step="1">
+            <div class="shot">
+              <img src="demo_pic/report_pic/roadmap2.png" alt="Roadmap with verified learning links">
+              <div class="shot-fallback"><div class="fb-kicker">Step 3 · Roadmap</div><div class="fb-title">Verified Roadmap &amp; Explore</div><div class="fb-path">demo_pic/report_pic/roadmap2.png</div></div>
+            </div>
+            <div class="txt">
+              <div class="time">Step 3 · 50 sec</div>
+              <h3>Roadmap, capstone &amp; Explore</h3>
+              <p>Approve one sourced roadmap step, preview capstone proof, and glance at Explore D1–D6.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="demo-note reveal" data-step="2">
+          <p><b>Resilient demo:</b> 1080p backup recording ready, plus deterministic offline mode if venue Wi-Fi drops.</p>
+          <span class="badge neu">Live URL + offline fallback</span>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">07 / 12</div>
+    </section>
+
+    <!-- ===================== 08 · RELIABILITY ===================== -->
+    <!-- NOTES 6:45-7:35 · 201 backend tests + Playwright E2E. We do not trust raw LLM output. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Reliability</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="rel fill">
+          <div class="rel-big reveal" data-step="0">
+            <div class="tag">Automated verification</div>
+            <div>
+              <div class="num">201</div>
+              <p><b>Backend tests passing</b><br>23 files · offline mode · plus Playwright E2E &amp; strict TypeScript build</p>
+            </div>
+            <div class="badges">
+              <span class="badge">Auth &amp; SSRF</span>
+              <span class="badge">Scoring</span>
+              <span class="badge">Quote checks</span>
+              <span class="badge">Fallbacks</span>
+            </div>
+          </div>
+
+          <div class="rel-grid">
+            <div class="card reveal" data-step="1">
+              <div class="tag">Guardrail</div>
+              <h3>Schema &amp; quote checks</h3>
+              <p>Malformed JSON retries once; capstone review verifies every cited quote word-for-word before upgrading a skill.</p>
+              <div class="big-no">01</div>
+            </div>
+            <div class="card reveal" data-step="1">
+              <div class="tag">Honesty</div>
+              <h3>Low sample is stated</h3>
+              <p>Roles with fewer than 30 postings show a low-sample warning (<i>N</i> &lt; 30), never false certainty.</p>
+              <div class="big-no">02</div>
+            </div>
+            <div class="card reveal" data-step="2">
+              <div class="tag">Fallback</div>
+              <h3>Degrades, not fabricates</h3>
+              <p>Per-engine circuit breakers, Tavily/stale-cache fallbacks, and clean errors on bad PDFs or timeouts.</p>
+              <div class="big-no">03</div>
+            </div>
+            <div class="card reveal" data-step="2">
+              <div class="tag">Cost guard</div>
+              <h3>Spend is visible live</h3>
+              <p>Every LLM token and search call is metered in real time against the RM150 budget cap.</p>
+              <div class="big-no">04</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">08 / 12</div>
+    </section>
+
+    <!-- ===================== 09 · PRODUCTION ===================== -->
+    <!-- NOTES 7:35-8:20 · Deployed, not localhost. State the single-instance limit honestly.
+         Env vars if asked: VITE_API_URL, PLOTOS_CORS_ORIGINS, PLOTOS_DATABASE_URL. Cost endpoint: /api/cost. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Production</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="prod-top">
+          <div class="card prod-card reveal" data-step="0">
+            <div class="tag">Frontend</div>
+            <h3>Vercel</h3>
+            <p>Static React + Three.js bundle. No GPU server to run or patch.</p>
+            <div class="mono-big">plotos-henna.vercel.app</div>
+          </div>
+          <div class="arrow-h reveal" data-step="0"><svg viewBox="0 0 40 26"><path d="M3 13h32M25 4l10 9-10 9"/></svg></div>
+          <div class="card prod-card brand reveal" data-step="0">
+            <div class="tag">Backend</div>
+            <h3>Render</h3>
+            <p>FastAPI + LangGraph with a 5-minute GitHub Actions keep-alive ping.</p>
+            <div class="mono-big">/api/health · /api/cost</div>
+          </div>
+          <div class="arrow-h reveal" data-step="0"><svg viewBox="0 0 40 26"><path d="M3 13h32M25 4l10 9-10 9"/></svg></div>
+          <div class="card prod-card dark reveal" data-step="0">
+            <div class="tag">Database</div>
+            <h3>PostgreSQL</h3>
+            <p>24 durable tables live. SQLite for local dev via one env var.</p>
+            <div class="mono-big">PLOTOS_DATABASE_URL</div>
+          </div>
+        </div>
+
+        <div class="prod-bottom fill">
+          <div class="card reveal" data-step="1">
+            <div class="tag">What runs where</div>
+            <h3>Small on purpose</h3>
+            <div class="list">
+              <div class="dotline g"><i></i><span>No graphics server: the 3D campus renders in browser WebGL</span></div>
+              <div class="dotline g"><i></i><span>Secrets stay in hosting dashboards, CORS pinned to Vercel</span></div>
+              <div class="dotline g"><i></i><span>Raw PDFs are parsed in memory and never written to disk</span></div>
+            </div>
+          </div>
+          <div class="card caveat reveal" data-step="2">
+            <div class="tag">Known limit</div>
+            <h3>One instance, one worker</h3>
+            <p>SSE streams, 3D WebSocket room (32 users), and rate limits live in one process. Multi-worker scaling needs Redis.</p>
+            <div class="list" style="gap:18px;margin:auto 0">
+              <div class="dotline w"><i></i><span>Free-tier cold start: 30 to 60 seconds after idle sleep</span></div>
+              <div class="dotline w"><i></i><span>In-memory caches reset on restart (DB cache persists)</span></div>
+            </div>
+            <span class="badge warn">Documented, not hidden</span>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">09 / 12</div>
+    </section>
+
+    <!-- ===================== 10 · COST ===================== -->
+    <!-- NOTES 8:20-8:50 · Synced with submitted proposal benchmark: Cold RM1.66 (115.3s) vs Warm RM0.31 (19.9s) -> 81% cheaper, 5.8x faster.
+         Be transparent: 100 unshared cold+warm = RM197.07 (RM47 over RM150 cap); cohort role-cache sharing brings it well inside RM150. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Cost</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="cost fill">
+          <div class="cost-left">
+            <div class="cost-head">
+              <div>
+                <div class="kicker reveal" data-step="0">Measured cost &amp; latency benchmark</div>
+                <h2 class="reveal" data-step="0">Cheap on <em>repeat.</em></h2>
+              </div>
+              <span class="badge neu reveal" data-step="0">47 LLM calls · 209k tokens</span>
+            </div>
+
+            <div class="cost-table reveal" data-step="1">
+              <div class="cost-row head"><span>Workflow</span><span>Cold</span><span>Warm</span><span>Saved</span></div>
+              <div class="cost-row">
+                <div class="name">Assessment<small>profile, matching, gaps, roadmap</small></div>
+                <div class="v">RM0.88<small>72.7 s</small></div>
+                <div class="v">RM0.31<small>19.8 s</small></div>
+                <div class="save">65%</div>
+              </div>
+              <div class="cost-row">
+                <div class="name">Explore<small>dimensions D1 to D6</small></div>
+                <div class="v">RM0.78<small>42.6 s</small></div>
+                <div class="v">RM0.00<small>0.05 s</small></div>
+                <div class="save">100%</div>
+              </div>
+              <div class="cost-row total">
+                <div class="name">Full session<small>one assessment plus one Explore</small></div>
+                <div class="v">RM1.66<small>115.3 s</small></div>
+                <div class="v">RM0.31<small>19.9 s</small></div>
+                <div class="save">81%</div>
+              </div>
+            </div>
+
+            <p class="cost-note reveal" data-step="1"><b>Measured, not estimated.</b> Same benchmark as the submitted report (USD 1 = RM4.70). Role + location caches never key on personal CV data.</p>
+          </div>
+
+          <div class="cost-side">
+            <div class="card big reveal" data-step="2">
+              <div class="tag">Warm repeat session</div>
+              <div class="num">RM0.31</div>
+              <div class="row"><span>5.8× faster</span><span>81% lower</span></div>
+              <p style="margin-top:0">Reuses cached job postings, extractions, and Explore briefs.</p>
+            </div>
+            <div class="card pilot reveal" data-step="2">
+              <div class="tag">100-student pilot vs. RM150 cap</div>
+              <div class="num">RM197 → &lt;RM60</div>
+              <p><b>RM197.07</b> unshared worst-case (100 cold+warm). <b>Cohort role-cache sharing</b> brings 100 students well inside the RM150 cap.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">10 / 12</div>
+    </section>
+
+    <!-- ===================== 11 · IMPACT ===================== -->
+    <!-- NOTES 8:50-9:30 · Start with one faculty, then the campus. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Impact</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="impact-head">
+          <h2 class="reveal" data-step="0">One faculty first.<br><em>Then</em> the campus.</h2>
+          <p class="lead reveal" data-step="0">Same engine, different curriculum. Nothing is hardcoded to computer science.</p>
+        </div>
+
+        <div class="road fill">
+          <div class="stage now reveal" data-step="1">
+            <div class="no-row"><div class="no">01</div><span class="badge" style="background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.3);color:#fff">Start here</span></div>
+            <h3>One programme</h3>
+            <p>Prove the evidence loop on a single degree and its course map.</p>
+          </div>
+          <div class="stage reveal" data-step="1">
+            <div class="no">02</div>
+            <h3>One faculty</h3>
+            <p>Add elective coverage so advisers see which gaps are teachable.</p>
+          </div>
+          <div class="stage reveal" data-step="2">
+            <div class="no">03</div>
+            <h3>Career centre pilot</h3>
+            <p>Run real advising sessions on ranked data. Measure time saved.</p>
+          </div>
+          <div class="stage reveal" data-step="2">
+            <div class="no">04</div>
+            <h3>Campus-wide</h3>
+            <p>Every XMUM faculty plus BM &amp; Mandarin support—only source docs change.</p>
+          </div>
+        </div>
+
+        <div class="gain reveal" data-step="3">
+          <div><div class="tag">Students</div><p>An evidence trail to show an employer</p></div>
+          <div><div class="tag">Career centre</div><p>Sessions that start from ranked data</p></div>
+          <div><div class="tag">Faculty</div><p>See which electives close a hiring gap</p></div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">11 / 12</div>
+    </section>
+
+    <!-- ===================== 12 · CLOSE ===================== -->
+    <!-- NOTES 9:30-10:00 · Ask for the pilot. Point at the live URL & QR code. -->
+    <section class="slide">
+      <div class="navbar">
+        <div class="wordmark">plotos</div>
+        <div class="nav-section"><i></i>Close</div>
+        <div class="nav-meta">AI Agent Competition 2026</div>
+      </div>
+      <div class="content">
+        <div class="close fill">
+          <div class="close-dark reveal" data-step="0">
+            <svg class="close-radar" viewBox="0 0 500 500" aria-hidden="true">
+              <circle cx="250" cy="250" r="90"/><circle cx="250" cy="250" r="170"/>
+              <circle cx="250" cy="250" r="250"/>
+              <circle cx="250" cy="250" r="7" fill="rgba(199,210,254,.9)" stroke="none"/>
+            </svg>
+            <div class="wordmark">plotos</div>
+            <h2>Try it with<br>your <em>own</em> CV.</h2>
+            <div class="footline">Ryanto Luhur · Himawan Krisna · Matthew Jeremy · Lucylynne Razalie<br>Xiamen University Malaysia · IEC AI Agent Competition 2026</div>
+          </div>
+
+          <div class="close-side">
+            <div class="card reveal" data-step="0">
+              <div class="tag">Live prototype</div>
+              <a class="url" href="https://plotos-henna.vercel.app/" target="_blank" rel="noopener">plotos-henna.vercel.app</a>
+              <div class="qr-row">
+                <div class="qr" aria-label="QR code for https://plotos-henna.vercel.app/"><svg shape-rendering="crispEdges" viewBox="0 0 33 33" class="segno"><path fill="#fff" d="M0 0h33v33H0z"/><path class="qrline" stroke="#0f172a" stroke-width="1" d="M2 2.5h7M10 2.5h1M14 2.5h4M20 2.5h3M24 2.5h7M2 3.5h1M8 3.5h1M10 3.5h2M13 3.5h3M18 3.5h3M22 3.5h1M24 3.5h1M30 3.5h1M2 4.5h1M4 4.5h3M8 4.5h1M11 4.5h1M13 4.5h2M18 4.5h1M20 4.5h1M22 4.5h1M24 4.5h1M26 4.5h3M30 4.5h1M2 5.5h1M4 5.5h3M8 5.5h1M10 5.5h2M14 5.5h1M16 5.5h2M19 5.5h1M22 5.5h1M24 5.5h1M26 5.5h3M30 5.5h1M2 6.5h1M4 6.5h3M8 6.5h1M11 6.5h2M14 6.5h1M16 6.5h1M18 6.5h4M24 6.5h1M26 6.5h3M30 6.5h1M2 7.5h1M8 7.5h1M11 7.5h1M13 7.5h3M17 7.5h3M21 7.5h1M24 7.5h1M30 7.5h1M2 8.5h7M10 8.5h1M12 8.5h1M14 8.5h1M16 8.5h1M18 8.5h1M20 8.5h1M22 8.5h1M24 8.5h7M10 9.5h1M12 9.5h1M17 9.5h3M21 9.5h1M2 10.5h1M4 10.5h2M7 10.5h3M11 10.5h1M13 10.5h1M15 10.5h1M17 10.5h1M19 10.5h2M24 10.5h1M27 10.5h1M29 10.5h2M2 11.5h2M5 11.5h2M9 11.5h2M12 11.5h1M14 11.5h4M20 11.5h2M23 11.5h4M30 11.5h1M2 12.5h1M4 12.5h2M7 12.5h3M15 12.5h1M18 12.5h1M23 12.5h3M28 12.5h2M2 13.5h3M7 13.5h1M11 13.5h1M13 13.5h1M18 13.5h1M20 13.5h2M23 13.5h1M25 13.5h1M30 13.5h1M2 14.5h1M4 14.5h1M6 14.5h4M11 14.5h2M16 14.5h2M19 14.5h1M25 14.5h1M27 14.5h2M5 15.5h1M12 15.5h3M16 15.5h1M18 15.5h2M21 15.5h1M23 15.5h2M28 15.5h3M2 16.5h3M8 16.5h3M12 16.5h1M14 16.5h2M17 16.5h2M20 16.5h2M24 16.5h3M28 16.5h3M4 17.5h2M9 17.5h1M12 17.5h3M16 17.5h1M18 17.5h1M21 17.5h2M24 17.5h2M29 17.5h1M2 18.5h3M8 18.5h1M10 18.5h1M13 18.5h1M16 18.5h2M20 18.5h3M25 18.5h3M29 18.5h1M3 19.5h1M6 19.5h2M14 19.5h1M16 19.5h1M18 19.5h2M22 19.5h1M25 19.5h1M27 19.5h3M2 20.5h1M4 20.5h3M8 20.5h1M10 20.5h1M13 20.5h1M15 20.5h4M24 20.5h1M26 20.5h1M28 20.5h1M4 21.5h1M10 21.5h1M12 21.5h8M21 21.5h1M23 21.5h1M26 21.5h1M28 21.5h1M3 22.5h4M8 22.5h1M11 22.5h1M13 22.5h7M22 22.5h7M10 23.5h1M12 23.5h1M19 23.5h2M22 23.5h1M26 23.5h5M2 24.5h7M10 24.5h2M13 24.5h1M16 24.5h1M20 24.5h3M24 24.5h1M26 24.5h2M29 24.5h1M2 25.5h1M8 25.5h1M10 25.5h1M12 25.5h1M14 25.5h3M18 25.5h1M22 25.5h1M26 25.5h2M30 25.5h1M2 26.5h1M4 26.5h3M8 26.5h1M11 26.5h1M14 26.5h1M17 26.5h3M22 26.5h5M28 26.5h2M2 27.5h1M4 27.5h3M8 27.5h1M10 27.5h3M14 27.5h1M17 27.5h3M21 27.5h3M25 27.5h3M30 27.5h1M2 28.5h1M4 28.5h3M8 28.5h1M10 28.5h1M13 28.5h1M18 28.5h1M25 28.5h1M28 28.5h1M30 28.5h1M2 29.5h1M8 29.5h1M11 29.5h4M16 29.5h2M22 29.5h3M26 29.5h2M29 29.5h1M2 30.5h7M10 30.5h4M15 30.5h1M18 30.5h1M20 30.5h3M25 30.5h1M27 30.5h1M29 30.5h1"/></svg></div>
+                <p>Free-tier cold start takes under a minute. Try Explore Mode immediately with no CV required.</p>
+              </div>
+            </div>
+            <div class="card ask reveal" data-step="1">
+              <div class="tag">Ask us about</div>
+              <div class="ask-list">
+                <div><span>01</span>Why this is an agent, not a chatbot or form</div>
+                <div><span>02</span>How quotes, URLs, and scores are verified</div>
+                <div><span>03</span>Cohort cache sharing &amp; the RM150 budget</div>
+                <div><span>04</span>What is still limited, what is live today</div>
+              </div>
+              <p class="src">Source code, 201 tests, and the full benchmark are in our submitted report.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="foot">Team Plotos · Xiamen University Malaysia</div>
+      <div class="pagenum">12 / 12</div>
+    </section>
+
+  </main>
+</div>
+
+<div class="progress" id="progress"></div>
+<div class="deck-controls" id="deckControls" title="Shortcuts: Space/→ Next · ← Prev · A Show all · F Fullscreen · E Edit">
+  <button id="prevBtn" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <span class="count" id="stepCount"></span>
+  <button id="nextBtn" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button id="allBtn" aria-label="Toggle show all elements" title="Show all on slide (A)">ALL</button>
+</div>
+<div class="edit-hotzone" id="hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)" aria-label="Toggle edit mode">
+  <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg>
+</button>
+
+<script>
+/* ============================================================
+   SLIDE CONTROLLER  (grouped beats; headers visible immediately)
+   Elements with data-step="0" appear as soon as the slide opens.
+   Each click advances to the next data-step group (2-3 beats/slide).
+   Press "A" (or click ALL / add ?all) to toggle instant full slides.
+   ============================================================ */
+(function(){
+  const stage = document.getElementById('deckStage');
+  const slides = [...document.querySelectorAll('.slide')];
+  const progress = document.getElementById('progress');
+  const toggle = document.getElementById('editToggle');
+  const hotzone = document.getElementById('hotzone');
+  const counter = document.getElementById('stepCount');
+  const allBtn = document.getElementById('allBtn');
+  const EDITABLE = 'h1,h2,h3,p,li,.tag,.time,.kicker,.badge,.num,.chips span,.ask-list div,.stat-cap,.module-strip';
+  let showAll = /[?&]all\b/.test(location.search);
+  let i = 0, shown = 0, hideTimer = null, wheelLock = false;
+  const isEdit = () => document.body.classList.contains('editing');
+
+  /* Resilient image fallback: local -> optional hosted fallback -> clean styled frame */
+  document.querySelectorAll('.shot img').forEach(img => {
+    const box = img.closest('.shot');
+    const onFail = () => {
+      const fb = img.dataset.fallback;
+      if (fb && img.dataset.triedFallback !== '1') {
+        img.dataset.triedFallback = '1';
+        img.src = fb;
+      } else if (box) {
+        box.classList.add('is-missing');
+      }
+    };
+    img.addEventListener('error', onFail);
+    if (img.complete && img.naturalWidth === 0) onFail();
+  });
+
+  /* Build grouped reveal beats per slide using data-step (0 = auto-shown on entry) */
+  const steps = slides.map(s => {
+    const byStep = new Map();
+    s.querySelectorAll('.reveal').forEach(el => {
+      const k = Number.parseInt(el.dataset.step ?? '1', 10);
+      if (!byStep.has(k)) byStep.set(k, []);
+      byStep.get(k).push(el);
+    });
+    return [...byStep.keys()].sort((a, b) => a - b).map(k => ({
+      key: k,
+      els: byStep.get(k)
+    }));
+  });
+
+  function paint(n, k){
+    const list = steps[n];
+    const limit = showAll ? list.length : k;
+    list.forEach((group, idx) => group.els.forEach(el => el.classList.toggle('on', idx < limit)));
+    shown = k;
+    counter.textContent = (!showAll && list.length > 1) ? `${k} / ${list.length}` : `${n + 1} / ${slides.length}`;
+  }
+
+  function scale(){
+    const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+    stage.style.transform = `translate(${(innerWidth - 1920 * f) / 2}px,${(innerHeight - 1080 * f) / 2}px) scale(${f})`;
+  }
+
+  /* mode: 'start' reveals step 0 immediately; 'full' shows every group */
+  function show(n, mode){
+    i = Math.max(0, Math.min(n, slides.length - 1));
+    slides.forEach((s, k) => {
+      s.classList.toggle('active', k === i);
+      s.classList.toggle('visible', k === i);
+    });
+    const list = steps[i];
+    const initial = (list.length && list[0].key === 0) ? 1 : 0;
+    if (mode === 'start' && !showAll) {
+      list.forEach(g => g.els.forEach(el => el.classList.remove('on')));
+      void slides[i].offsetWidth;
+      paint(i, initial);
+    } else {
+      paint(i, list.length);
+    }
+    progress.style.width = `${((i + 1) / slides.length) * 100}%`;
+    try { history.replaceState(null, '', `#${i + 1}`); } catch (e) {}
+  }
+
+  function next(){
+    if (!showAll && shown < steps[i].length) paint(i, shown + 1);
+    else if (i < slides.length - 1) show(i + 1, 'start');
+  }
+  function prev(){
+    const list = steps[i];
+    const minStep = (list.length && list[0].key === 0) ? 1 : 0;
+    if (!showAll && shown > minStep) paint(i, shown - 1);
+    else if (i > 0) show(i - 1, 'full');
+  }
+  function toggleAll(){
+    showAll = !showAll;
+    document.body.classList.toggle('show-all', showAll);
+    allBtn.classList.toggle('active', showAll);
+    paint(i, showAll ? steps[i].length : Math.max(1, shown));
+  }
+  function setEdit(on){
+    document.body.classList.toggle('editing', on);
+    toggle.classList.toggle('active', on);
+    if (on) toggle.classList.add('show');
+    slides.forEach(s => s.querySelectorAll(EDITABLE).forEach(el => {
+      if (on) el.setAttribute('contenteditable', 'true'); else el.removeAttribute('contenteditable');
+    }));
+    if (!on && document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  }
+  function fullscreen(){
+    if (document.fullscreenElement) document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+  }
+
+  addEventListener('resize', scale);
+  addEventListener('keydown', e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.isContentEditable) { if (e.key === 'Escape') setEdit(false); return; }
+    const k = e.key;
+    if (['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(k)) { e.preventDefault(); next(); }
+    else if (['ArrowLeft','ArrowUp','PageUp','Backspace'].includes(k)) { e.preventDefault(); prev(); }
+    else if (k === 'Home') show(0, 'start');
+    else if (k === 'End') show(slides.length - 1, 'full');
+    else if (k.toLowerCase() === 'a') toggleAll();
+    else if (k.toLowerCase() === 'e') setEdit(!isEdit());
+    else if (k.toLowerCase() === 'f') fullscreen();
+  });
+  addEventListener('wheel', e => {
+    if (isEdit() || wheelLock || Math.abs(e.deltaY) < 24) return;
+    wheelLock = true;
+    setTimeout(() => { wheelLock = false; }, 450);
+    e.deltaY > 0 ? next() : prev();
+  }, { passive: true });
+  let x0 = null;
+  addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+  addEventListener('touchend', e => {
+    if (x0 === null || isEdit()) { x0 = null; return; }
+    const d = e.changedTouches[0].clientX - x0;
+    if (Math.abs(d) > 50) d < 0 ? next() : prev();
+    x0 = null;
+  });
+  document.querySelector('.deck-viewport').addEventListener('click', e => {
+    if (isEdit() || e.button !== 0) return;
+    if (e.target.closest('button,a,[contenteditable]')) return;
+    if (String(window.getSelection()).length) return;
+    next();
+  });
+  document.getElementById('nextBtn').addEventListener('click', e => { e.stopPropagation(); next(); });
+  document.getElementById('prevBtn').addEventListener('click', e => { e.stopPropagation(); prev(); });
+  allBtn.addEventListener('click', e => { e.stopPropagation(); toggleAll(); });
+  addEventListener('hashchange', () => {
+    const n = parseInt(location.hash.replace('#',''), 10);
+    if (Number.isFinite(n) && n - 1 !== i) show(n - 1, 'start');
+  });
+
+  toggle.addEventListener('click', e => { e.stopPropagation(); setEdit(!isEdit()); });
+  const reveal = () => { clearTimeout(hideTimer); toggle.classList.add('show'); };
+  const conceal = () => { hideTimer = setTimeout(() => { if (!isEdit()) toggle.classList.remove('show'); }, 400); };
+  hotzone.addEventListener('mouseenter', reveal);
+  hotzone.addEventListener('mouseleave', conceal);
+  toggle.addEventListener('mouseenter', reveal);
+  toggle.addEventListener('mouseleave', conceal);
+
+  if (showAll) {
+    document.body.classList.add('show-all');
+    allBtn.classList.add('active');
+  }
+  const start = parseInt(location.hash.replace('#',''), 10);
+  scale();
+  show(Number.isFinite(start) ? start - 1 : 0, 'start');
+})();
+</script>
+</body>
+</html>
