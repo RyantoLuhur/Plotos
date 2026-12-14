@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -109,3 +109,46 @@ class GapsResponse(CamelModel):
     evidenced: list[EvidencedSkill] = Field(default_factory=list)
     validator: dict[str, Any] = Field(default_factory=dict)
     sample: dict[str, Any] = Field(default_factory=dict)
+
+
+class RawJobSearchRequest(CamelModel):
+    query: str = Field(..., min_length=1, max_length=120)
+    location: str = Field(default="Worldwide", max_length=120)
+    search_mode: Literal["standard", "freelance"] = "standard"
+
+
+class RawJobItem(CamelModel):
+    id: str
+    title: str
+    company: str
+    location: str = ""
+    source: str = ""
+    source_engine: str | None = None
+    date_found: str = ""
+    posting_date: str = ""
+    posted_ago: str | None = None
+    employment_type: str | None = None
+    work_mode: str | None = None
+    salary_range: str | None = None
+    salary_info: dict[str, Any] | None = None
+    company_logo_url: str | None = None
+    company_rating: float | None = None
+    platform_tags: list[str] = Field(default_factory=list)
+    original_url: str = ""
+    apply_options: list[dict[str, str]] = Field(default_factory=list)
+    description: str = ""
+    job_highlights: list[dict[str, Any]] = Field(default_factory=list)
+    is_older: bool = False
+
+
+class RawJobSearchResponse(CamelModel):
+    query: str
+    location: str
+    search_mode: str = "standard"
+    provider: str = ""
+    searched_at: str = ""
+    cached: bool = False
+    total_found: int = 0
+    notice: str = ""
+    warnings: list[str] = Field(default_factory=list)
+    jobs: list[RawJobItem] = Field(default_factory=list)

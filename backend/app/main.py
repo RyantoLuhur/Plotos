@@ -111,6 +111,7 @@ def create_app() -> FastAPI:
             or path.startswith(f"{prefix}/sharewall")
             or (path == f"{prefix}/users" and request.method == "POST")
             or (path == f"{prefix}/explore" and request.method == "POST")
+            or (path == f"{prefix}/jobs/search-raw" and request.method == "POST")
         ):
             return await call_next(request)
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, streamSse } from "../api/client";
+import { CareerSearchPanel } from "./BrowseJobsPage";
 import { ExploreD6Section } from "../components/ExploreD6Section";
 import { ExploreHeader } from "../components/ExploreHeader";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
@@ -16,6 +17,8 @@ import type {
 
 interface ExplorePageProps {
   onBackHome: () => void;
+  onUploadCv?: () => void;
+  initialTab?: "explore" | "search";
   onViewProfile?: (profile: ExploreProfileResponse) => void;
   onFindPostings?: (profile: ExploreProfileResponse) => void;
   onCompareProfile?: (profile: ExploreProfileResponse) => void;
@@ -134,6 +137,8 @@ const DIMENSION_CONFIG: Record<
 
 export function ExplorePage({
   onBackHome,
+  onUploadCv,
+  initialTab = "explore",
   onViewProfile,
   onFindPostings,
   onCompareProfile,
@@ -142,6 +147,7 @@ export function ExplorePage({
   onExploreReset,
   onBusyChange,
 }: ExplorePageProps) {
+  const [exploreModeTab, setExploreModeTab] = useState<"explore" | "search">(initialTab);
   const [pageState, setPageState] = useState<PageState>("input");
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("Worldwide");
@@ -387,11 +393,67 @@ export function ExplorePage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumeExplore?.exploreId, resumeExplore?.token]);
 
+  const renderModeTabs = () => (
+    <div
+      className="border-b"
+      style={{ backgroundColor: "var(--color-paper)", borderColor: "var(--color-mist)" }}
+    >
+      <div className="max-w-[1060px] mx-auto px-5 sm:px-8 flex items-center gap-2 py-2.5">
+        <div
+          role="tablist"
+          aria-label="Explore mode"
+          className="inline-flex items-center gap-1 rounded-[10px] p-1 border"
+          style={{ backgroundColor: "var(--color-fog)", borderColor: "var(--color-mist)" }}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={exploreModeTab === "explore"}
+            onClick={() => setExploreModeTab("explore")}
+            className="px-3.5 py-1.5 text-xs font-semibold rounded-[8px] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: exploreModeTab === "explore" ? "var(--color-paper)" : "transparent",
+              color: exploreModeTab === "explore" ? "var(--color-ink)" : "var(--color-graphite)",
+            }}
+          >
+            Explore a Career
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={exploreModeTab === "search"}
+            onClick={() => setExploreModeTab("search")}
+            className="px-3.5 py-1.5 text-xs font-semibold rounded-[8px] transition-colors cursor-pointer"
+            style={{
+              backgroundColor: exploreModeTab === "search" ? "var(--color-paper)" : "transparent",
+              color: exploreModeTab === "search" ? "var(--color-ink)" : "var(--color-graphite)",
+            }}
+          >
+            Career Search
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (exploreModeTab === "search") {
+    return (
+      <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
+        <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
+        <main className="flex-1">
+          <CareerSearchPanel onUploadCv={onUploadCv ?? onBackHome} />
+        </main>
+      </div>
+    );
+  }
+
   /* ---------------------------------------------------------------- input */
   if (pageState === "input") {
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
           <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
@@ -485,6 +547,7 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
           <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
@@ -602,6 +665,7 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
           <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
@@ -678,6 +742,7 @@ export function ExplorePage({
     return (
       <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
         <ExploreHeader onBackHome={onBackHome} />
+        {renderModeTabs()}
 
         <main className="flex-1 py-10 sm:py-14">
           <div className="max-w-[1060px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">
@@ -776,6 +841,7 @@ export function ExplorePage({
   return (
     <div className="workspace-screen min-h-screen flex flex-col" style={{ backgroundColor: "var(--color-fog)" }}>
       <ExploreHeader onBackHome={onBackHome} />
+      {renderModeTabs()}
 
       <main className="flex-1 pt-8 pb-28 sm:py-12">
         <div className="max-w-[1160px] mx-auto px-5 sm:px-8 space-y-6 explore-enter">

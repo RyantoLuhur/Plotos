@@ -52,7 +52,7 @@ import {
   type SkillItem,
 } from "./types/assessment";
 
-type RouteView = "landing" | "world" | "explore" | "sharewall" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
+type RouteView = "landing" | "world" | "explore" | "browse-jobs" | "sharewall" | "upload" | "confirm" | "jobs" | "gaps" | "roadmap";
 
 const RouteFallback = () => (
   <div className="min-h-screen flex items-center justify-center text-sm" style={{ backgroundColor: "var(--color-warm-fog)", color: "var(--color-graphite)" }}>
@@ -146,6 +146,9 @@ function readRouteFromUrl(): { view: RouteView } {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (path === "/explore") {
     return { view: "explore" };
+  }
+  if (path === "/browse-jobs") {
+    return { view: "browse-jobs" };
   }
   if (path === "/world") {
     return { view: "world" };
@@ -448,6 +451,7 @@ export function App() {
     const url = new URL(path, window.location.origin);
     let view: RouteView = "upload";
     if (url.pathname === "/explore") view = "explore";
+    else if (url.pathname === "/browse-jobs") view = "browse-jobs";
     else if (url.pathname === "/sharewall") view = "sharewall";
     else if (url.pathname === "/upload" || url.pathname === "/live") view = "upload";
     else if (url.pathname === "/confirm") view = "confirm";
@@ -1262,11 +1266,14 @@ export function App() {
     );
   }
 
-  if (route.view === "explore") {
+  if (route.view === "explore" || route.view === "browse-jobs") {
     return (
       <Suspense fallback={<RouteFallback />}>
         <ExplorePage
+          key={route.view}
+          initialTab={route.view === "browse-jobs" ? "search" : "explore"}
           onBackHome={navigateHome}
+          onUploadCv={() => navigateToUpload()}
           resumeExplore={exploreResume}
           onExploreStart={trackExplore}
           onExploreReset={() => setExploreResume(null)}
