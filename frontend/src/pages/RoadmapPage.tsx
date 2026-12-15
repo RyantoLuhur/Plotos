@@ -478,7 +478,7 @@ export function RoadmapPage({
           { method: "POST", body: JSON.stringify(body) },
         );
         if (run?.id) {
-          setGenPhase("Menyiapkan roadmap…");
+          setGenPhase("Preparing roadmap…");
           onRoadmapRun?.({
             runId: run.id,
             jobId: activeJobId,

@@ -26,10 +26,10 @@ logger = logging.getLogger(__name__)
 _TASKS: set[asyncio.Task[None]] = set()
 
 _PHASE_MESSAGES = {
-    "links": "Mencari resource belajar…",
-    "llm_roadmap": "Menyusun langkah roadmap…",
-    "steps": "Menyusun langkah",
-    "validate": "Memvalidasi roadmap…",
+    "links": "Searching for learning resources…",
+    "llm_roadmap": "Structuring roadmap steps…",
+    "steps": "Building steps…",
+    "validate": "Validating roadmap…",
 }
 
 
