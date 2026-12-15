@@ -3205,7 +3205,7 @@ const PORTAL_INFO = {
   },
   hub: {
     label: 'Plotos Hub',
-    route: '/upload',
+    route: '/upload?live=true',
     copy: 'Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.',
   },
   sharewall: {
@@ -3217,7 +3217,7 @@ const PORTAL_INFO = {
 
 const worldBridgeState = {
   lastStep: 0,
-  resumePath: '/upload',
+  resumePath: '/upload?live=true',
   resumeLabel: 'Start at Step 1 · Upload CV',
 };
 
@@ -3263,8 +3263,8 @@ const portalCloseEl = portalOverlay.querySelector('.portal-close');
 let activePortal = null;
 
 function destinationFor(key) {
-  if (key === 'hub') return worldBridgeState.resumePath || '/upload';
-  return PORTAL_INFO[key]?.route || '/upload';
+  if (key === 'hub') return worldBridgeState.resumePath || '/upload?live=true';
+  return PORTAL_INFO[key]?.route || '/upload?live=true';
 }
 
 function refreshPortalCopy() {
@@ -3380,7 +3380,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 const PORTAL_PAGE = {
   academy: () => '/account',
   explore: () => '/explore',
-  hub: () => worldBridgeState.resumePath || '/upload',
+  hub: () => worldBridgeState.resumePath || '/upload?live=true',
   sharewall: () => '/sharewall',
 };
 
@@ -3437,7 +3437,7 @@ window.addEventListener('message', (event) => {
   if (data.type === 'plotos:state' && data.state) {
     const state = data.state;
     worldBridgeState.lastStep = Number(state.lastStep) || 0;
-    worldBridgeState.resumePath = String(state.resumePath || '/upload');
+    worldBridgeState.resumePath = String(state.resumePath || '/upload?live=true');
     worldBridgeState.resumeLabel = String(state.resumeLabel || 'Start at Step 1 · Upload CV');
     refreshPortalCopy();
     return;

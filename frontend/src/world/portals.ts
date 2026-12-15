@@ -41,7 +41,7 @@ export const PORTALS: Record<PortalKey, PortalDefinition> = {
     shortLabel: "Intake",
     description:
       "Run the evidence-based skill assessment, compare real postings, inspect gaps, and build a focused roadmap.",
-    route: "/upload",
+    route: "/upload?live=true",
     accent: "#e38b4d",
   },
   sharewall: {
@@ -190,7 +190,7 @@ export function deriveAcademyResumePath(): string {
     }
   }
 
-  return "/upload";
+  return "/upload?live=true";
 }
 
 export function readWorldResumeState(): WorldResumeState {

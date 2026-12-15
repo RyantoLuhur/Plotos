@@ -685,7 +685,7 @@ export function AccountPage() {
                             No confirmed profile yet.
                           </p>
                           <a
-                            href="/upload"
+                            href="/upload?live=true"
                             className="inline-flex items-center gap-1 text-xs font-semibold underline underline-offset-2"
                             style={{ color: "var(--color-ember)" }}
                           >

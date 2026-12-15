@@ -133,12 +133,13 @@ function readLiveSession(): PersistedLiveSession {
 function isLiveRoute(): boolean {
   if (IS_DUMMY_MODE) return false;
   try {
-    return window.location.pathname === "/live" ||
-      new URLSearchParams(window.location.search).get("live") === "true" ||
-      sessionStorage.getItem(LIVE_MODE_KEY) === "1";
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("demo") === "true" || params.get("live") === "false") {
+      return false;
+    }
+    return true;
   } catch {
-    return window.location.pathname === "/live" ||
-      new URLSearchParams(window.location.search).get("live") === "true";
+    return true;
   }
 }
 
@@ -217,7 +218,7 @@ function resetAssessmentOnReload() {
 
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
   if (["/confirm", "/jobs", "/gaps", "/roadmap"].includes(path)) {
-    window.history.replaceState({}, "", "/upload");
+    window.history.replaceState({}, "", IS_DUMMY_MODE ? "/upload" : "/upload?live=true");
   }
 }
 
@@ -1176,7 +1177,7 @@ export function App() {
 
   const navigateStep = (step: 1 | 2 | 3 | 4 | 5) => {
     if (step === 1) {
-      window.history.pushState({}, "", "/upload");
+      window.history.pushState({}, "", liveMode ? "/upload?live=true" : "/upload");
       runTransition(() => setRoute({ view: "upload" }));
     } else if (step === 2) {
       window.history.pushState({}, "", "/confirm");
