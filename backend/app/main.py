@@ -2,8 +2,9 @@ from contextlib import asynccontextmanager
 import asyncio
 import logging
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.responses import JSONResponse
 from sqlalchemy import update
 from sqlalchemy.orm import Session
@@ -191,6 +192,14 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(api_router, prefix=settings.api_prefix)
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        logging.exception("Unhandled error on %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": f"Internal server error ({type(exc).__name__})."},
+        )
 
     @app.get("/", tags=["meta"])
     def root() -> dict[str, str]:
