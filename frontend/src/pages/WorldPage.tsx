@@ -169,9 +169,12 @@ export function WorldPage({ onExit, onEnterPortal, inboxItems, onInboxRead }: Wo
     return () => window.removeEventListener("focus", refresh);
   }, []);
 
-  // Push the per-visitor inbox into the world whenever it changes.
+  // Push the per-visitor inbox and latest resume state into the world whenever it changes.
   useEffect(() => {
     if (!ready) return;
+    const next = readWorldResumeState();
+    setResume(next);
+    sendToWorld({ type: "plotos:state", state: next });
     sendToWorld({ type: "plotos:inbox", items: inboxItems ?? [] });
     // sendToWorld only reads the iframe ref, so it does not need to be a dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps

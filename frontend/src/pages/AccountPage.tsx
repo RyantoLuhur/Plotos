@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, IS_DUMMY_MODE, storeAccessToken, type ApiError } from "../api/client";
+import {
+  api,
+  clearAuthSession,
+  getAccountId,
+  getUserId,
+  IS_DUMMY_MODE,
+  setAccountId,
+  setUserId,
+  storeAccessToken,
+  type ApiError,
+} from "../api/client";
 import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/CapstoneReviewModal";
 import { JobDetailDrawer } from "../components/JobDetailDrawer";
 import { PlotosMark } from "../components/PlotosMark";
@@ -89,6 +99,7 @@ interface Library {
 }
 
 function clearSession() {
+  clearAuthSession();
   for (const store of [localStorage, sessionStorage]) {
     for (const key of Object.keys(store)) {
       if (key.startsWith("plotos:")) store.removeItem(key);
@@ -110,7 +121,7 @@ const STATUS_LABELS: Record<ApplicationStatus, string> = {
 };
 
 export function AccountPage() {
-  const [account, setAccount] = useState(localStorage.getItem("plotos:account"));
+  const [account, setAccount] = useState(getAccountId());
   const [register, setRegister] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -185,10 +196,10 @@ export function AccountPage() {
           body: JSON.stringify({ email: email.trim(), password }),
         },
       );
-      if (result.id !== localStorage.getItem("plotos:userId")) clearSession();
+      if (result.id !== getUserId()) clearSession();
       storeAccessToken(result.accessToken);
-      localStorage.setItem("plotos:userId", result.id);
-      localStorage.setItem("plotos:account", result.id);
+      setUserId(result.id);
+      setAccountId(result.id);
       setAccount(result.id);
       setPassword("");
       const nextParam = new URLSearchParams(window.location.search).get("next");

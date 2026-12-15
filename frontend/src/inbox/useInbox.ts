@@ -33,6 +33,7 @@ export interface WorldInboxItem {
   id: string;
   kind: InboxKind;
   title: string;
+  href: string;
   status: InboxStatus;
   createdAt: number;
   portal: "hub" | "explore";
@@ -274,10 +275,11 @@ export function useInbox() {
 }
 
 export function toWorldItems(items: InboxItem[]): WorldInboxItem[] {
-  return items.map(({ id, kind, title, status, createdAt, portal, read }) => ({
+  return items.map(({ id, kind, title, href, status, createdAt, portal, read }) => ({
     id,
     kind,
     title,
+    href,
     status,
     createdAt,
     portal,

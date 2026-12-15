@@ -1,3 +1,4 @@
+import { getAccountId } from "../api/client";
 import { PlotosMark } from "./PlotosMark";
 import { readMaxStep } from "../world/portals";
 interface WorkspaceStepperProps {
@@ -104,7 +105,7 @@ export function WorkspaceStepper({
               outlineColor: "var(--color-ember)",
             }}
           >
-            {localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}
+            {getAccountId() ? "My workspace" : "Sign in"}
           </a>
           {!embedded && (
             <button

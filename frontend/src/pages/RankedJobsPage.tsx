@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { api } from "../api/client";
+import { api, getUserId } from "../api/client";
 import { JobDetailDrawer } from "../components/JobDetailDrawer";
 import { CareerCoachCard } from "../components/CareerCoachCard";
 import { TabLoadingSkeleton } from "../components/TabLoadingSkeleton";
@@ -337,7 +337,7 @@ export function RankedJobsPage({
     }
   };
 
-  const owner = liveMode ? localStorage.getItem("plotos:userId") : null;
+  const owner = liveMode ? getUserId() : null;
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
   const [bookmarkError, setBookmarkError] = useState("");
   useEffect(() => {

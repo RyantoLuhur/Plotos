@@ -3219,6 +3219,7 @@ const worldBridgeState = {
   lastStep: 0,
   resumePath: '/upload?live=true',
   resumeLabel: 'Start at Step 1 · Upload CV',
+  explorePath: '/explore',
 };
 
 function notifyHost(type, payload = {}) {
@@ -3379,7 +3380,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 // Which real Plotos page each building shows inside the fantasy modal.
 const PORTAL_PAGE = {
   academy: () => '/account',
-  explore: () => '/explore',
+  explore: () => worldBridgeState.explorePath || '/explore',
   hub: () => worldBridgeState.resumePath || '/upload?live=true',
   sharewall: () => '/sharewall',
 };
@@ -3883,6 +3884,20 @@ function openInboxItem(item) {
   if (!item) return;
   // Option B: teleport to the building, then let the visitor enter with T.
   const portal = item.portal === 'explore' ? 'explore' : 'hub';
+  if (item.kind === 'assessment') {
+    worldBridgeState.lastStep = Math.max(worldBridgeState.lastStep || 0, 3);
+    worldBridgeState.resumePath = '/jobs';
+    worldBridgeState.resumeLabel = 'Step 3 · Ranked jobs';
+    refreshPortalCopy();
+  } else if (item.kind === 'roadmap' && item.href) {
+    worldBridgeState.lastStep = Math.max(worldBridgeState.lastStep || 0, 5);
+    worldBridgeState.resumePath = String(item.href);
+    refreshPortalCopy();
+  } else if (item.kind === 'explore' && item.href) {
+    worldBridgeState.explorePath = String(item.href);
+  } else if (item.kind === 'career-search') {
+    worldBridgeState.explorePath = '/browse-jobs';
+  }
   closeMessages();
   teleportTo(portal);
   notifyHost('plotos:inbox-read', { id: item.id });
@@ -3914,11 +3929,27 @@ function setInboxItems(next) {
     id: String(item.id ?? ''),
     kind: String(item.kind ?? 'assessment'),
     title: String(item.title ?? 'Plotos update'),
+    href: typeof item.href === 'string' ? item.href : '',
     status: String(item.status ?? 'running'),
     createdAt: Number(item.createdAt) || Date.now(),
     portal: item.portal === 'explore' ? 'explore' : 'hub',
     read: Boolean(item.read),
   }));
+  const hasActiveAssessment = inboxItems.some(
+    (item) => item.kind === 'assessment' && (item.status === 'ready' || item.status === 'running'),
+  );
+  if (hasActiveAssessment && (!worldBridgeState.resumePath || worldBridgeState.resumePath.startsWith('/upload'))) {
+    worldBridgeState.lastStep = Math.max(worldBridgeState.lastStep || 0, 3);
+    worldBridgeState.resumePath = '/jobs';
+    worldBridgeState.resumeLabel = 'Step 3 · Ranked jobs';
+    refreshPortalCopy();
+  }
+  const activeExplore = inboxItems.find(
+    (item) => item.kind === 'explore' && (item.status === 'ready' || item.status === 'running') && item.href,
+  );
+  if (activeExplore && (!worldBridgeState.explorePath || worldBridgeState.explorePath === '/explore')) {
+    worldBridgeState.explorePath = String(activeExplore.href);
+  }
   renderInbox();
   announceInboxReady();
 }

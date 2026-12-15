@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { getAccountId } from "../api/client";
 import { InteractiveGlobe } from "../components/InteractiveGlobe";
 import { PlotosMark } from "../components/PlotosMark";
 import { ScrollJourney } from "../components/ScrollJourney";
@@ -49,7 +50,7 @@ export function LandingPage({ onStart, onExplore, onEnterWorld }: { onStart: () 
       <nav aria-label="Main navigation" className={menu ? "main-links is-open" : "main-links"} id="main-links">
         <button onClick={() => scrollPreview("requirements")}>Preview</button><button onClick={onExplore}>Explore Roles</button><button onClick={() => { setMenu(false); document.getElementById("how-it-works")?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" }); }}>How it works</button>
       </nav>
-      <div className="nav-actions"><a className="nav-signin" href="/account">{localStorage.getItem("plotos:account") ? "My workspace" : "Sign in"}</a>{!embedded && <button className="nav-signin" onClick={onEnterWorld}>3D world</button>}<button className="hardware-button compact" onClick={onStart}>Check my skills</button><button className="menu-toggle" aria-controls="main-links" aria-expanded={menu} aria-label={menu ? "Close navigation" : "Open navigation"} onClick={() => setMenu(!menu)}>{menu ? "×" : "☰"}</button></div>
+      <div className="nav-actions"><a className="nav-signin" href="/account">{getAccountId() ? "My workspace" : "Sign in"}</a>{!embedded && <button className="nav-signin" onClick={onEnterWorld}>3D world</button>}<button className="hardware-button compact" onClick={onStart}>Check my skills</button><button className="menu-toggle" aria-controls="main-links" aria-expanded={menu} aria-label={menu ? "Close navigation" : "Open navigation"} onClick={() => setMenu(!menu)}>{menu ? "×" : "☰"}</button></div>
     </div></header>
 
     <main id="main-content">

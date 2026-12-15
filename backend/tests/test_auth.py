@@ -133,3 +133,24 @@ def test_create_user_endpoint_is_rate_limited(client, monkeypatch):
     )
     assert second.status_code == 429
     reset_rate_limits()
+
+
+def test_rate_limiter_isolates_distinct_bearer_tokens_on_same_ip():
+    reset_rate_limits()
+    req_user_a = SimpleNamespace(
+        headers={"x-forwarded-for": "203.0.113.55", "authorization": "Bearer token-user-a"},
+        client=SimpleNamespace(host="127.0.0.1"),
+    )
+    req_user_b = SimpleNamespace(
+        headers={"x-forwarded-for": "203.0.113.55", "authorization": "Bearer token-user-b"},
+        client=SimpleNamespace(host="127.0.0.1"),
+    )
+
+    enforce_rate_limit(req_user_a, bucket="shared-ip-test", limit_per_minute=1)
+    # Different Bearer token from the exact same IP must get its own bucket.
+    enforce_rate_limit(req_user_b, bucket="shared-ip-test", limit_per_minute=1)
+
+    with pytest.raises(HTTPException) as exc_info:
+        enforce_rate_limit(req_user_a, bucket="shared-ip-test", limit_per_minute=1)
+    assert exc_info.value.status_code == 429
+    reset_rate_limits()

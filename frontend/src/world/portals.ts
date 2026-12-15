@@ -179,7 +179,8 @@ export function deriveAcademyResumePath(): string {
   }
 
   if (lastPath.startsWith("/jobs") || lastStep >= 3) {
-    if (saved.backendJobs?.length || saved.intakeData) {
+    const storedRunId = session?.getItem("plotos:runId");
+    if (saved.backendJobs?.length || saved.intakeData || storedRunId) {
       return "/jobs";
     }
   }

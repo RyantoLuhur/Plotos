@@ -28,7 +28,18 @@ const WorldPage = lazy(() =>
 const ShareWallPage = lazy(() =>
   import("./pages/ShareWallPage").then((m) => ({ default: m.ShareWallPage })),
 );
-import { api, IS_DUMMY_MODE, storeAccessToken, streamSse, uploadPdf } from "./api/client";
+import {
+  api,
+  clearAuthSession,
+  getAccessToken,
+  getAccountId,
+  getUserId,
+  IS_DUMMY_MODE,
+  setUserId,
+  storeAccessToken,
+  streamSse,
+  uploadPdf,
+} from "./api/client";
 import { DESIGN_SNAPSHOT } from "./data/designSnapshot";
 import { deriveAcademyResumePath, recordReachedStep, stepForView, type PortalKey } from "./world/portals";
 import { toWorldItems, useInbox } from "./inbox/useInbox";
@@ -76,10 +87,61 @@ interface ExploreResumeState {
   location?: string;
 }
 
+function readStoredInboxExploreItems(): Array<{
+  kind?: string;
+  runId?: string;
+  token?: string;
+  target?: string;
+  status?: string;
+}> {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem("plotos:inbox:v1") ?? "[]");
+    return Array.isArray(raw) ? raw : [];
+  } catch {
+    return [];
+  }
+}
+
 function readExploreResume(): ExploreResumeState | null {
   try {
+    const inboxList = readStoredInboxExploreItems();
+    const urlExploreId = new URLSearchParams(window.location.search).get("exploreId")?.trim();
+    if (urlExploreId) {
+      const match = inboxList.find(
+        (item) => item?.kind === "explore" && item.runId === urlExploreId,
+      );
+      return {
+        exploreId: urlExploreId,
+        token: match?.token,
+        query: match?.target,
+      };
+    }
+
     const raw = JSON.parse(sessionStorage.getItem(EXPLORE_RESUME_KEY) ?? "null");
-    return raw && typeof raw.exploreId === "string" ? raw : null;
+    if (raw && typeof raw.exploreId === "string") {
+      const match = inboxList.find(
+        (item) => item?.kind === "explore" && item.runId === raw.exploreId,
+      );
+      return {
+        ...raw,
+        token: raw.token || match?.token,
+      };
+    }
+
+    const latest = inboxList.find(
+      (item) =>
+        item?.kind === "explore" &&
+        typeof item.runId === "string" &&
+        (item.status === "ready" || item.status === "running"),
+    );
+    if (latest?.runId) {
+      return {
+        exploreId: latest.runId,
+        token: latest.token,
+        query: latest.target,
+      };
+    }
+    return null;
   } catch {
     return null;
   }
@@ -542,14 +604,16 @@ export function App() {
     query: string;
     location: string;
   }) => {
-    // Keep the run alive while the visitor walks around the campus. Re-entering
+    // Keep the run alive while the visitor walks around the world. Re-entering
     // the Explore building resumes this run instead of resetting the page.
-    setExploreResume({
+    const nextResume: ExploreResumeState = {
       exploreId: info.exploreId,
       token: info.runToken,
       query: info.query,
       location: info.location,
-    });
+    };
+    writeExploreResume(nextResume);
+    setExploreResume(nextResume);
     trackInbox({
       id: `explore:${info.exploreId}`,
       kind: "explore",
@@ -612,7 +676,7 @@ export function App() {
 
   const requireSignedIn = (nextPath: string) => {
     if (IS_DUMMY_MODE) return true;
-    const hasAccount = Boolean(localStorage.getItem("plotos:account") && localStorage.getItem("plotos:accessToken"));
+    const hasAccount = Boolean(getAccountId() && getAccessToken());
     if (hasAccount) return true;
     window.location.assign(`/account?next=${encodeURIComponent(nextPath)}`);
     return false;
@@ -627,7 +691,7 @@ export function App() {
       try {
         sessionStorage.setItem(LIVE_MODE_KEY, "1");
         sessionStorage.removeItem(LIVE_SESSION_KEY);
-        if (!localStorage.getItem("plotos:account")) localStorage.removeItem("plotos:userId");
+        if (!getAccountId()) clearAuthSession();
         sessionStorage.removeItem("plotos:runId");
       } catch { /* Session storage is optional. */ }
     } else {
@@ -775,7 +839,7 @@ export function App() {
     const currentYear = studyStatus === "studying" ? (intake?.studyYear ?? "Year 3") : null;
     const trimmedRole = intake?.targetRole?.trim() || "";
     const trimmedLocation = intake?.locationPreference?.trim() || "";
-    const existingUserId = localStorage.getItem("plotos:userId");
+    const existingUserId = getUserId();
 
     if (existingUserId) {
       try {
@@ -813,10 +877,8 @@ export function App() {
         const status = (error as { status?: number }).status;
         if (status !== 401 && status !== 403 && status !== 404) throw error;
         // Clear stale session/account state if the backend DB was reset or token expired.
-        localStorage.removeItem("plotos:userId");
-        localStorage.removeItem("plotos:account");
+        clearAuthSession();
         sessionStorage.removeItem("plotos:runId");
-        localStorage.removeItem("plotos:accessToken");
         setBackendJobs(null);
         setBackendMarket(null);
       }
@@ -838,7 +900,7 @@ export function App() {
       }),
     });
     storeAccessToken(user.accessToken);
-    localStorage.setItem("plotos:userId", user.id);
+    setUserId(user.id);
     await api(`/users/${user.id}/confirm`, {
       method: "POST",
       body: JSON.stringify({ profile: skillPayload.length > 0, curriculum: Boolean(intake?.curriculumFile && coursePayload.length > 0) }),
@@ -914,6 +976,30 @@ export function App() {
       });
       if (!run?.id) throw new Error("The backend did not return an assessment run.");
       sessionStorage.setItem("plotos:runId", run.id);
+      recordReachedStep(3, "/jobs");
+      try {
+        const existingRaw = JSON.parse(sessionStorage.getItem(LIVE_SESSION_KEY) ?? "{}");
+        sessionStorage.setItem(
+          LIVE_SESSION_KEY,
+          JSON.stringify({
+            ...existingRaw,
+            version: 1,
+            intakeData: nextIntake
+              ? {
+                  ...nextIntake,
+                  cvFile: nextIntake.cvFile
+                    ? { name: nextIntake.cvFile.name, sizeBytes: nextIntake.cvFile.sizeBytes, isSample: nextIntake.cvFile.isSample }
+                    : null,
+                  curriculumFile: nextIntake.curriculumFile
+                    ? { name: nextIntake.curriculumFile.name, sizeBytes: nextIntake.curriculumFile.sizeBytes, isSample: nextIntake.curriculumFile.isSample }
+                    : null,
+                }
+              : existingRaw.intakeData,
+          }),
+        );
+      } catch {
+        // Best-effort session persistence.
+      }
       trackAssessment(run.id, `${trimmedRole} · ranked jobs`);
 
       await waitForRunCompletion(run.id, (message) => setSearchStatus(message));
@@ -1113,8 +1199,56 @@ export function App() {
     }
   }
 
+  const hydratedRunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!liveMode || route.view !== "jobs" || backendJobs !== null || searchBusy) return;
+    const latestInboxAssessment = inboxItems.find(
+      (item) => item.kind === "assessment" && item.status !== "failed",
+    );
+    const pendingRunId = sessionStorage.getItem("plotos:runId") || latestInboxAssessment?.runId || "";
+    if (!pendingRunId || hydratedRunRef.current === pendingRunId) return;
+
+    hydratedRunRef.current = pendingRunId;
+    let cancelled = false;
+    setSearchBusy(true);
+    setSearchError("");
+    setSearchStatus("Loading your job search results...");
+
+    void (async () => {
+      try {
+        const runResult = await api<{ status: string; error?: string | null }>(`/runs/${pendingRunId}`);
+        if (cancelled) return;
+        if (runResult.status === "failed") {
+          setSearchError(runResult.error || "The live assessment failed.");
+          return;
+        }
+        if (runResult.status !== "completed") {
+          setSearchStatus("Resuming live job search...");
+          await waitForRunCompletion(pendingRunId, (message) => {
+            if (!cancelled) setSearchStatus(message);
+          });
+        }
+        if (cancelled) return;
+        await loadRunResults(pendingRunId, intakeData);
+      } catch (reason) {
+        if (!cancelled) {
+          setSearchError((reason as Error).message);
+        }
+      } finally {
+        if (!cancelled) {
+          setSearchBusy(false);
+          setSearchStatus("");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [liveMode, route.view, backendJobs, searchBusy, inboxItems]);
+
   const runReassess = async () => {
-    const userId = localStorage.getItem("plotos:userId");
+    const userId = getUserId();
     if (!liveMode || !userId) return;
     setReassessBusy(true);
     try {
@@ -1137,7 +1271,7 @@ export function App() {
 
   const navigateToGaps = (job: JobPostingItem) => {
     if (liveMode) {
-      const userId = localStorage.getItem("plotos:userId");
+      const userId = getUserId();
       if (userId) {
         void api(`/users/${userId}/target-job`, {
           method: "POST",
@@ -1235,7 +1369,7 @@ export function App() {
     }
     setSkills(nextSkills);
     if (liveMode) {
-      const userId = localStorage.getItem("plotos:userId");
+      const userId = getUserId();
       if (userId) {
         try {
           await api(`/users/${userId}/skills`, {
@@ -1275,7 +1409,7 @@ export function App() {
 
   const deleteCvData = async () => {
     if (liveMode) {
-      const userId = localStorage.getItem("plotos:userId");
+      const userId = getUserId();
       if (userId) {
         try {
           await api(`/users/${userId}/cv?scope=all`, { method: "DELETE" });
@@ -1296,7 +1430,7 @@ export function App() {
     setIntakeData((prev) => (prev ? { ...prev, cvFile: { name: "CV deleted", sizeBytes: 0 } } : null));
     try {
       sessionStorage.removeItem(LIVE_SESSION_KEY);
-      if (!localStorage.getItem("plotos:account")) localStorage.removeItem("plotos:userId");
+      if (!getAccountId()) clearAuthSession();
       sessionStorage.removeItem("plotos:runId");
       sessionStorage.removeItem("plotos:selectedJobId");
     } catch { /* ignore */ }
@@ -1339,7 +1473,13 @@ export function App() {
           onExploreStart={trackExplore}
           onCareerSearchStart={trackCareerSearch}
           onCareerSearchComplete={completeCareerSearch}
-          onExploreReset={() => setExploreResume(null)}
+          onExploreReset={() => {
+            writeExploreResume(null);
+            setExploreResume(null);
+            if (window.location.search.includes("exploreId=")) {
+              window.history.replaceState({}, "", "/explore");
+            }
+          }}
           onBusyChange={setExploreBusy}
           onFindPostings={() => {
             navigateToUpload();

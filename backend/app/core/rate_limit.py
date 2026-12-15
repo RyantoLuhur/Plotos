@@ -11,6 +11,7 @@ Redis dependency would add ops cost without changing behavior.
 from __future__ import annotations
 
 from collections import deque
+import hashlib
 import threading
 import time
 
@@ -37,6 +38,17 @@ def client_identifier(request: Request) -> str:
     return "unknown"
 
 
+def rate_limit_subject(request: Request) -> str:
+    """Scope rate limits per authenticated Bearer token, falling back to client IP."""
+    auth = request.headers.get("authorization", "").strip()
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+        if token:
+            digest = hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+            return f"bearer:{digest}"
+    return client_identifier(request)
+
+
 def enforce_rate_limit(
     request: Request,
     *,
@@ -56,7 +68,7 @@ def enforce_rate_limit(
     ):
         return
 
-    client = client_identifier(request)
+    client = rate_limit_subject(request)
     now = time.monotonic()
     cutoff = now - _WINDOW_SECONDS
     key = (bucket, client)

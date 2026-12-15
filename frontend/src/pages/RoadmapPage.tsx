@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, streamSse, type ApiError } from "../api/client";
+import { api, getUserId, streamSse, type ApiError } from "../api/client";
 import { CapstoneReviewModal, type CapstoneReviewResponse } from "../components/CapstoneReviewModal";
 import { DuolingoSkillTree } from "../components/DuolingoSkillTree";
 import { RoadmapIntakeSheet } from "../components/RoadmapIntakeSheet";
@@ -426,7 +426,7 @@ export function RoadmapPage({
 
   useEffect(() => {
     if (!liveMode) return;
-    const userId = localStorage.getItem("plotos:userId");
+    const userId = getUserId();
     if (!userId) return;
     let cancelled = false;
     void api<{ learnerPreferences?: LearnerPreferences }>(`/users/${userId}/library`)
@@ -448,7 +448,7 @@ export function RoadmapPage({
 
   const rememberPreferences = useCallback((context: LearnerContext | null) => {
     if (!context) return;
-    const userId = localStorage.getItem("plotos:userId");
+    const userId = getUserId();
     if (!liveMode || !userId) return;
     if (!context.learningStyle?.length && context.freeOnly === undefined) return;
     void api(`/users/${userId}/learner-preferences`, {

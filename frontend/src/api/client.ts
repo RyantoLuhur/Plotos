@@ -1,6 +1,75 @@
 const API_BASE = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
 const ACCESS_TOKEN_KEY = "plotos:accessToken";
+const USER_ID_KEY = "plotos:userId";
+const ACCOUNT_KEY = "plotos:account";
 export const IS_DUMMY_MODE = import.meta.env.VITE_ENABLE_LIVE_API === "false";
+
+function readSessionPinned(key: string): string | null {
+  try {
+    const pinned = sessionStorage.getItem(key);
+    if (pinned) return pinned;
+    const shared = localStorage.getItem(key);
+    if (shared) {
+      sessionStorage.setItem(key, shared);
+      return shared;
+    }
+    return null;
+  } catch {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+}
+
+function writeSessionPinned(key: string, value: string): void {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
+}
+
+export function getAccessToken(): string | null {
+  return readSessionPinned(ACCESS_TOKEN_KEY);
+}
+
+export function getUserId(): string | null {
+  return readSessionPinned(USER_ID_KEY);
+}
+
+export function setUserId(userId: string): void {
+  writeSessionPinned(USER_ID_KEY, userId);
+}
+
+export function getAccountId(): string | null {
+  return readSessionPinned(ACCOUNT_KEY);
+}
+
+export function setAccountId(accountId: string): void {
+  writeSessionPinned(ACCOUNT_KEY, accountId);
+}
+
+export function clearAuthSession(): void {
+  for (const key of [ACCESS_TOKEN_KEY, USER_ID_KEY, ACCOUNT_KEY]) {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
+  }
+}
 
 export type ApiError = Error & { status?: number; detail?: unknown };
 
@@ -47,7 +116,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error("Dummy website mode is active: live API calls are disabled.");
   }
   const headers = new Headers(init.headers);
-  const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+  const accessToken = getAccessToken();
   if (accessToken && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
@@ -128,7 +197,7 @@ export function sseUrl(path: string): string {
 }
 
 export function storeAccessToken(token: string): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  writeSessionPinned(ACCESS_TOKEN_KEY, token);
 }
 
 export type StreamEvent = { id?: string; event: string; data: string };
@@ -153,7 +222,7 @@ export function streamSse(
     while (!controller.signal.aborted) {
       try {
         const headers = new Headers({ Accept: "text/event-stream" });
-        const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+        const accessToken = getAccessToken();
         if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
         if (extraHeaders) {
           for (const [k, v] of Object.entries(extraHeaders)) {
