@@ -102,6 +102,7 @@ export function CareerSearchPanel({
   onSearchStart,
   onSearchComplete,
 }: CareerSearchPanelProps) {
+  const embedded = typeof window !== "undefined" && window.self !== window.top;
   const [savedInitial] = useState<StoredCareerSearch>(() => readStoredCareerSearch());
   const [roleInput, setRoleInput] = useState(savedInitial.roleInput ?? "");
   const [locationInput, setLocationInput] = useState(savedInitial.locationInput ?? "Worldwide");
@@ -425,7 +426,7 @@ export function CareerSearchPanel({
           </form>
         </section>
 
-        {busy && (
+        {busy && embedded && (
           <div
             role="status"
             aria-live="polite"
